@@ -117,6 +117,10 @@ export interface Participant {
 export interface BenchMeta {
   generatedAt: string;
   runs: string[];
+  /**
+   * `cores` — логические процессоры (`os.cpus().length`), то есть потоки, а не физические ядра:
+   * у Intel i7-11700 их 16 при 8 ядрах.
+   */
   machine: { cpu: string; cores: number; memoryGb: number; platform: string };
   browser: string;
   headless: string;

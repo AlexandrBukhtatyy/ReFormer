@@ -10,8 +10,8 @@
       "runs": 9,
       "passes": 9,
       "score": 1,
-      "minutesTotal": 5.8,
-      "minutesMedian": 0.51,
+      "minutesTotal": 5.7817,
+      "minutesMedian": 0.5109,
       "costTotal": null,
       "costMedian": null,
       "costPerPass": null,
@@ -23,19 +23,19 @@
         "create": {
           "runs": 3,
           "passes": 3,
-          "minutesMedian": 1.06,
+          "minutesMedian": 1.06195,
           "costTotal": null
         },
         "edit": {
           "runs": 3,
           "passes": 3,
-          "minutesMedian": 0.41,
+          "minutesMedian": 0.40621666666666667,
           "costTotal": null
         },
         "delete": {
           "runs": 3,
           "passes": 3,
-          "minutesMedian": 0.42,
+          "minutesMedian": 0.42396666666666666,
           "costTotal": null
         }
       },
@@ -54,8 +54,8 @@
           "runs": 3,
           "passes": 3,
           "score": 1,
-          "minutesTotal": 3.1,
-          "minutesMedian": 1.06,
+          "minutesTotal": 3.082216666666666,
+          "minutesMedian": 1.06195,
           "costTotal": null,
           "costMedian": null,
           "costPerPass": null,
@@ -91,8 +91,8 @@
           "runs": 3,
           "passes": 3,
           "score": 1,
-          "minutesTotal": 1.4,
-          "minutesMedian": 0.42,
+          "minutesTotal": 1.37865,
+          "minutesMedian": 0.42396666666666666,
           "costTotal": null,
           "costMedian": null,
           "costPerPass": null,
@@ -128,8 +128,8 @@
           "runs": 3,
           "passes": 3,
           "score": 1,
-          "minutesTotal": 1.3,
-          "minutesMedian": 0.41,
+          "minutesTotal": 1.3208333333333333,
+          "minutesMedian": 0.40621666666666667,
           "costTotal": null,
           "costMedian": null,
           "costPerPass": null,
@@ -156,14 +156,14 @@
     }
   ],
   "runs": [
-    {"arm":"mcp-dsl","scenario":"registration-create","target":"core","kind":"create","repeat":1,"pass":true,"score":1,"minutes":1.08,"cost":null,"output":1265,"input":67652,"turns":9},
-    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":1,"pass":true,"score":1,"minutes":1.06,"cost":null,"output":1203,"input":48683,"turns":7},
-    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":1,"pass":true,"score":1,"minutes":0.94,"cost":null,"output":1058,"input":57869,"turns":8},
-    {"arm":"mcp-dsl","scenario":"registration-edit","target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.41,"cost":null,"output":421,"input":23483,"turns":4},
-    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.51,"cost":null,"output":606,"input":23681,"turns":4},
-    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4,"cost":null,"output":476,"input":23572,"turns":4},
-    {"arm":"mcp-dsl","scenario":"registration-delete","target":"core","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.42,"cost":null,"output":516,"input":22349,"turns":4},
-    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.3,"cost":null,"output":183,"input":21400,"turns":4},
-    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.65,"cost":null,"output":641,"input":37111,"turns":6}
+    {"arm":"mcp-dsl","scenario":"registration-create","target":"core","kind":"create","repeat":1,"pass":true,"score":1,"minutes":1.08035,"cost":null,"output":1265,"input":67652,"turns":9},
+    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":1,"pass":true,"score":1,"minutes":1.06195,"cost":null,"output":1203,"input":48683,"turns":7},
+    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":1,"pass":true,"score":1,"minutes":0.9399166666666666,"cost":null,"output":1058,"input":57869,"turns":8},
+    {"arm":"mcp-dsl","scenario":"registration-edit","target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.40621666666666667,"cost":null,"output":421,"input":23483,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.5109,"cost":null,"output":606,"input":23681,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.40371666666666667,"cost":null,"output":476,"input":23572,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-delete","target":"core","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.42396666666666666,"cost":null,"output":516,"input":22349,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.30395,"cost":null,"output":183,"input":21400,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.6507333333333334,"cost":null,"output":641,"input":37111,"turns":6}
   ]
 }

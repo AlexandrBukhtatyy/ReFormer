@@ -14,9 +14,9 @@
           "best": null,
           "noisy": false,
           "cells": {
-            "react": [465.8,462.2,481.7,null,0],
-            "vue": [556.8,544.48,574,null,0],
-            "angular": [619.3,611.1,631.9,null,0]
+            "react": [465.75,462.2,481.7,null,0],
+            "vue": [556.75,544.48,574,null,0],
+            "angular": [619.25,611.1,631.9,null,0]
           }
         },
         {
@@ -66,9 +66,9 @@
           "best": null,
           "noisy": false,
           "cells": {
-            "react": [20.16,19.49,20.59,null,0],
-            "vue": [30.78,28.84,32.11,null,0],
-            "angular": [18.16,17.6,19.13,null,0]
+            "react": [20.159999999999997,19.49,20.59,null,0],
+            "vue": [30.777499999999996,28.84,32.11,null,0],
+            "angular": [18.165,17.6,19.13,null,0]
           }
         },
         {
@@ -92,9 +92,9 @@
           "best": null,
           "noisy": false,
           "cells": {
-            "react": [29.3,28.66,30.81,null,0],
-            "vue": [113.3,109.9,116.49,null,0],
-            "angular": [91.63,90.14,94.14,null,0]
+            "react": [29.299999999999997,28.66,30.81,null,0],
+            "vue": [113.325,109.9,116.49,null,0],
+            "angular": [91.625,90.14,94.14,null,0]
           }
         },
         {
@@ -104,7 +104,11 @@
           "id": "heap",
           "best": null,
           "noisy": false,
-          "cells": {"react":[2992,2992,2992,null,0],"vue":[4348,4346,4349,null,0],"angular":[4679,4679,4679,null,0]}
+          "cells": {
+            "react": [2992.08984375,2992,2992,null,0],
+            "vue": [4348.48046875,4346,4349,null,0],
+            "angular": [4679.19921875,4679,4679,null,0]
+          }
         }
       ],
       "renders": []
@@ -121,9 +125,9 @@
           "best": null,
           "noisy": true,
           "cells": {
-            "react": [566.6,554.7,595.8,null,0],
-            "vue": [606.8,593.1,644.6,null,0],
-            "angular": [699.3,685.9,720.3,null,0]
+            "react": [566.65,554.7,595.8,null,0],
+            "vue": [606.8499999999999,593.1,644.6,null,0],
+            "angular": [699.25,685.9,720.3,null,0]
           }
         },
         {
@@ -148,8 +152,8 @@
           "noisy": false,
           "cells": {
             "react": [13.2,12.93,15.28,null,0],
-            "vue": [19.4,17.64,21.31,null,0],
-            "angular": [13.38,12.53,15.01,null,0]
+            "vue": [19.400000000000002,17.64,21.31,null,0],
+            "angular": [13.375,12.53,15.01,null,0]
           }
         },
         {
@@ -160,9 +164,9 @@
           "best": null,
           "noisy": true,
           "cells": {
-            "react": [14.38,12.450000000000001,15.66,null,0],
-            "vue": [18.8,17.8,19.8,null,0],
-            "angular": [12.07,11.54,13.95,null,0]
+            "react": [14.375,12.450000000000001,15.66,null,0],
+            "vue": [18.799999999999997,17.8,19.8,null,0],
+            "angular": [12.075,11.54,13.95,null,0]
           }
         },
         {
@@ -173,9 +177,9 @@
           "best": null,
           "noisy": true,
           "cells": {
-            "react": [157.3,141.3,166.4,null,0],
-            "vue": [241.9,209.4,283.2,null,0],
-            "angular": [261.8,245.9,283.6,null,0]
+            "react": [157.35,141.3,166.4,null,0],
+            "vue": [241.89999999999998,209.4,283.2,null,0],
+            "angular": [261.75,245.9,283.6,null,0]
           }
         },
         {
@@ -187,7 +191,7 @@
           "noisy": false,
           "cells": {
             "react": [50.35,48.28,58.35,null,0],
-            "vue": [48.6,47.13,50.02,null,0],
+            "vue": [48.599999999999994,47.13,50.02,null,0],
             "angular": [64.25,62.2,66.42,null,0]
           }
         },
@@ -198,7 +202,11 @@
           "id": "settle",
           "best": null,
           "noisy": false,
-          "cells": {"react":[1012,983.8,1061,null,0],"vue":[1362,1301,1385,null,0],"angular":[1145,1106,1191,null,0]}
+          "cells": {
+            "react": [1011.85,983.8,1061,null,0],
+            "vue": [1361.5500000000002,1301,1385,null,0],
+            "angular": [1145.1999999999998,1106,1191,null,0]
+          }
         },
         {
           "phase": "array-type-last",
@@ -209,8 +217,8 @@
           "noisy": true,
           "cells": {
             "react": [14.35,12.29,16.14,null,0],
-            "vue": [23.53,19.38,25.91,null,0],
-            "angular": [22.18,20.86,26.11,null,0]
+            "vue": [23.525000000000002,19.38,25.91,null,0],
+            "angular": [22.175,20.86,26.11,null,0]
           }
         },
         {
@@ -221,8 +229,8 @@
           "best": null,
           "noisy": false,
           "cells": {
-            "react": [48.23,45.53,51.33,null,0],
-            "vue": [109.47,102.7,124.9,null,0],
+            "react": [48.225,45.53,51.33,null,0],
+            "vue": [109.475,102.7,124.9,null,0],
             "angular": [110.45,103.8,123.5,null,0]
           }
         },
@@ -233,18 +241,22 @@
           "id": "heap",
           "best": null,
           "noisy": false,
-          "cells": {"react":[3661,3659,3661,null,0],"vue":[4643,4643,4643,null,0],"angular":[4991,4990,4993,null,0]}
+          "cells": {
+            "react": [3660.5234375,3659,3661,null,0],
+            "vue": [4643.44140625,4643,4643,null,0],
+            "angular": [4991.37109375,4990,4993,null,0]
+          }
         }
       ],
       "renders": []
     }
   ],
   "bundle": [
-    {"lib":"react","form":"credit","gzip":197.6,"overBaselineGzip":null},
-    {"lib":"vue","form":"credit","gzip":180.8,"overBaselineGzip":null},
-    {"lib":"angular","form":"credit","gzip":192.7,"overBaselineGzip":null},
-    {"lib":"react","form":"registration","gzip":184.3,"overBaselineGzip":null},
-    {"lib":"vue","form":"registration","gzip":167.5,"overBaselineGzip":null},
-    {"lib":"angular","form":"registration","gzip":178.5,"overBaselineGzip":null}
+    {"lib":"react","form":"credit","gzip":197.5751953125,"overBaselineGzip":null},
+    {"lib":"vue","form":"credit","gzip":180.7568359375,"overBaselineGzip":null},
+    {"lib":"angular","form":"credit","gzip":192.7431640625,"overBaselineGzip":null},
+    {"lib":"react","form":"registration","gzip":184.2578125,"overBaselineGzip":null},
+    {"lib":"vue","form":"registration","gzip":167.4765625,"overBaselineGzip":null},
+    {"lib":"angular","form":"registration","gzip":178.521484375,"overBaselineGzip":null}
   ]
 }

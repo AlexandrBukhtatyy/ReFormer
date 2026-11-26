@@ -1045,7 +1045,11 @@
     "message": "Machine"
   },
   "benchmark.env.machineValue": {
-    "message": "{cpu}, {cores} cores, {memory} GB"
+    "message": "{cpu}, {threads}, {memory} GB"
+  },
+  "benchmark.env.threads": {
+    "message": "thread|threads",
+    "description": "Логические процессоры машины замера (os.cpus().length), формы по числу"
   },
   "benchmark.env.browser": {
     "message": "Browser"

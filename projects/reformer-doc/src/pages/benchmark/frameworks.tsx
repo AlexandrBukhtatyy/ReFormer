@@ -24,7 +24,7 @@ import BarChart from '@site/src/components/benchmark/BarChart';
 import TraceCharts from '@site/src/components/benchmark/TraceCharts';
 import { libStyle } from '@site/src/components/benchmark/colors';
 import { type BenchText, useBenchText } from '@site/src/components/benchmark/i18n';
-import { LibSwatches, formatDate } from '@site/src/components/benchmark/parts';
+import { LibSwatches, MachineValue, formatDate } from '@site/src/components/benchmark/parts';
 import {
   FRAMEWORKS_PARITY_TESTS as PARITY_TESTS,
   FRAMEWORKS_SET,
@@ -173,16 +173,7 @@ function Hero(): ReactNode {
               <Translate id="benchmark.env.machine">Машина</Translate>
             </dt>
             <dd>
-              <Translate
-                id="benchmark.env.machineValue"
-                values={{
-                  cpu: meta.machine.cpu,
-                  cores: meta.machine.cores,
-                  memory: meta.machine.memoryGb,
-                }}
-              >
-                {'{cpu}, {cores} ядер, {memory} ГБ'}
-              </Translate>
+              <MachineValue machine={meta.machine} />
             </dd>
           </div>
           <div>

@@ -7,8 +7,32 @@ import { isDashed, libStyle } from './colors';
 import { type Tile, sizeClaim } from './highlights';
 import { useBenchText } from './i18n';
 import { useParticipants } from './participants';
-import { CORE, fmt, libLabel } from './types';
+import { type BenchMeta, CORE, fmt, libLabel } from './types';
 import styles from './bench.module.css';
+
+/**
+ * «Intel i7-11700, 16 потоков, 32 ГБ» — машина замера. Число — логические процессоры
+ * (`os.cpus().length`), поэтому «потоков», а не «ядер»: у i7-11700 16 потоков при 8 ядрах.
+ */
+export function MachineValue({ machine }: { machine: BenchMeta['machine'] }): ReactNode {
+  const { selectMessage } = usePluralForm();
+  const threads = `${machine.cores} ${selectMessage(
+    machine.cores,
+    translate({
+      id: 'benchmark.env.threads',
+      message: 'поток|потока|потоков',
+      description: 'Логические процессоры машины замера (os.cpus().length), формы по числу',
+    })
+  )}`;
+  return (
+    <Translate
+      id="benchmark.env.machineValue"
+      values={{ cpu: machine.cpu, threads, memory: machine.memoryGb }}
+    >
+      {'{cpu}, {threads}, {memory} ГБ'}
+    </Translate>
+  );
+}
 
 /** «A, B и C» / «A, B and C». */
 export function joinNames(names: string[], isEn: boolean): string {
