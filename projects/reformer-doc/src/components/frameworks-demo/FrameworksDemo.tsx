@@ -23,7 +23,7 @@ import {
 import clsx from 'clsx';
 import Link from '@docusaurus/Link';
 import Translate, { translate } from '@docusaurus/Translate';
-import useBaseUrl from '@docusaurus/useBaseUrl';
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import { useColorMode } from '@docusaurus/theme-common';
 import CodeBlock from '@theme/CodeBlock';
 import IconExternalLink from '@theme/Icon/ExternalLink';
@@ -102,9 +102,15 @@ function sharedTabTitle(id: SharedTab['id']): string {
   }
 }
 
-/** Адрес страниц форм: на разработке — сервер forms-benchmark, в сборке — рядом с сайтом. */
+/**
+ * Адрес страниц форм: на разработке — сервер forms-benchmark, в сборке — рядом с сайтом. Формы
+ * выкладываются один раз на сайт — в `<baseUrl>/benchmark-apps/`, без префикса локали, поэтому
+ * адрес строится от базы основной локали: `useBaseUrl` в английской версии дал бы
+ * `/en/benchmark-apps/`, а там 404.
+ */
 function useAppsBase(): string {
-  const published = useBaseUrl('/benchmark-apps/');
+  const { i18n } = useDocusaurusContext();
+  const published = `${i18n.localeConfigs[i18n.defaultLocale].baseUrl}benchmark-apps/`;
   return process.env.NODE_ENV === 'development' ? 'http://127.0.0.1:4180/demo/' : published;
 }
 
