@@ -33,12 +33,20 @@ export const readNdjson = (file) =>
 /** Каталог прогона: в нём есть phases.ndjson. */
 export const isRunDir = (dir) => existsSync(path.join(dir, 'phases.ndjson'));
 
-/** Последний прогон каждой формы в results/. */
+/**
+ * Прогон только трасс (`BENCH_ITERATIONS=0`, для `--traces`): замеров в нём нет, и таблицы отчёта
+ * из него вышли бы пустыми.
+ */
+const isTraceOnly = (dir) =>
+  JSON.parse(readFileSync(path.join(dir, 'env.json'), 'utf8')).config?.iterations === 0;
+
+/** Последний прогон замеров каждой формы в results/: прогоны только трасс пропускаются. */
 export function latestRuns() {
   const dirs = existsSync(resultsDir)
-    ? readdirSync(resultsDir).filter(
-        (d) => /_[a-z]+_[0-9a-z]+$/.test(d) && isRunDir(path.join(resultsDir, d))
-      )
+    ? readdirSync(resultsDir).filter((d) => {
+        const dir = path.join(resultsDir, d);
+        return /_[a-z]+_[0-9a-z]+$/.test(d) && isRunDir(dir) && !isTraceOnly(dir);
+      })
     : [];
   const latest = {};
   for (const d of dirs.sort()) latest[d.split('_')[1]] = d;

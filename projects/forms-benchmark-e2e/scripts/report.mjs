@@ -9,14 +9,15 @@
  * сырые мс сессии; калибровка скорости машины (calibration.mjs) показывается отдельным разделом и
  * их не нормирует — нормировка только при сравнении отчётов (compare.mjs).
  *
- * Опции: --runs <dir>[,<dir>] (по умолчанию — последний прогон каждой формы), --traces <dir>[,<dir>]
+ * Опции: --runs <dir>[,<dir>] (по умолчанию — последний прогон замеров каждой формы; прогон только
+ * трасс пропускается), --traces <dir>[,<dir>]
  * (графики трейсов формы — из этого прогона, а не из прогона замеров), --publish (копия в
  * docs/benchmarks/forms/ и данные отчёта /benchmark/forms на сайте — site-data.mjs).
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { holm } from './stats.mjs';
-import { FORM_ABOUT, HEADLINE, NOTES, byFormOrder } from './metrics.mjs';
+import { FORM_ABOUT, HEADLINE, NOTES, byFormOrder, threadsText } from './metrics.mjs';
 import { renderHtml } from './report-html.mjs';
 import {
   COMPARE_TO,
@@ -187,7 +188,7 @@ push(
   '',
   `Сформирован ${summary.generatedAt.slice(0, 16).replace('T', ' ')} UTC по прогонам: ${summary.runs.map((r) => `\`${r}\``).join(', ')}.`,
   '',
-  `**Машина:** ${envFirst.machine.cpu}, ${envFirst.machine.cores} ядер, ${envFirst.machine.memoryGb} ГБ, ${envFirst.machine.platform}. ` +
+  `**Машина:** ${envFirst.machine.cpu}, ${threadsText(envFirst.machine.cores)}, ${envFirst.machine.memoryGb} ГБ, ${envFirst.machine.platform}. ` +
     `**Браузер:** ${envFirst.runtime.browser} (${envFirst.runtime.headless}). **Node** ${envFirst.runtime.node}.`,
   `**Прогонов:** ${envFirst.config.iterations} на участника и профиль CPU (+${envFirst.config.warmup} прогрев), ` +
     `троттлинг CPU ${envFirst.config.cpuRates.map((c) => `${c}x`).join(', ')}, ввод с интервалом ${envFirst.config.cadenceMs} мс, ` +

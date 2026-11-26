@@ -77,6 +77,20 @@ const fixed = (v, d) => stable(v, (x) => x.toFixed(d));
 /** Процент как в отчёте (pctAbs/pct — до десятых процента). */
 const share = (v) => stable(v, (x) => (x * 100).toFixed(1));
 
+/**
+ * Число, из которого сайт сам считает другие, — как есть, без округления. `stable` годится лишь для
+ * числа, которое показывают как есть: сайт делит медианы (отношение к ReFormer core и его среднее
+ * геометрическое в тепловой карте), вычитает baseline (память на лендинге) и показывает КБ целыми,
+ * и из округлённого под показ выходило округление от округлённого — 167,48 КБ хранилось как 167.5
+ * и показывалось как 168, разность медиан памяти 471,2 КБ — как 472. Обрезать нельзя и до 12 цифр:
+ * медиана 4.074999999999999 (среднее 4.07 и 4.08 в двоичной дроби) стала бы 4.075 и показалась бы
+ * как 4.08, а report.md из того же числа пишет 4.07. Из этих чисел сайт округляет один раз — при
+ * показе, как и отчёт.
+ */
+const exact = (v) => (v === null || v === undefined || !Number.isFinite(v) ? null : v);
+/** Байты → КБ для производных и любого округления на сайте. */
+const kb = (bytes) => exact(bytes / 1024);
+
 /** Значок отчёта → число: 1 — значимо хуже ReFormer core (▲), −1 — значимо лучше (▼), 0 — нет. */
 const markerToSig = (m) => (m === '▲' ? 1 : m === '▼' ? -1 : 0);
 
@@ -126,9 +140,12 @@ function meta(summary) {
   };
 }
 
-/** Ячейка — кортеж `[медиана, q25, q75, отношение к лучшему, значимость]`: так файл вдвое меньше. */
+/**
+ * Ячейка — кортеж `[медиана, q25, q75, отношение к лучшему, значимость]`: так файл вдвое меньше.
+ * Медиана — `exact`: из неё сайт считает отношения и разности; квартили только показываются.
+ */
 const cellOf = (c, unit) => [
-  sig(c.median, unit),
+  exact(c.median),
   sig(c.q25, unit),
   sig(c.q75, unit),
   // Без ранжирования (набор frameworks) — ни отношения к лучшему, ни значимости.
@@ -245,15 +262,16 @@ function bundleOf(bundle) {
     .map((e) => ({
       lib: e.id,
       form: e.form,
-      raw: fixed(e.js.raw / 1024, 1),
-      gzip: fixed(e.js.gzip / 1024, 1),
-      brotli: fixed(e.js.brotli / 1024, 1),
-      overBaselineGzip: e.overBaseline ? fixed(e.overBaseline.gzip / 1024, 1) : null,
+      // КБ — `kb`: сайт показывает их и с десятыми, и целыми, и вычисляет из них.
+      raw: kb(e.js.raw),
+      gzip: kb(e.js.gzip),
+      brotli: kb(e.js.brotli),
+      overBaselineGzip: e.overBaseline ? kb(e.overBaseline.gzip) : null,
       top: Object.entries(e.packages)
         .filter(([k]) => !k.startsWith('[') && !suite.bundleHidePackages.includes(k))
         .sort((a, b) => b[1] - a[1])
         .slice(0, 5)
-        .map(([k, v]) => [k, fixed(v / 1024, 1)]),
+        .map(([k, v]) => [k, kb(v)]),
     }));
 }
 

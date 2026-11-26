@@ -9,7 +9,7 @@
  * Исключение — раздел трейсов (traces-html.mjs): там линии участников во времени, и цвет
  * различает участников.
  */
-import { FORM_ABOUT, FORM_ORDER, HEADLINE, NOTES } from './metrics.mjs';
+import { FORM_ABOUT, FORM_ORDER, HEADLINE, NOTES, threadsText } from './metrics.mjs';
 import { DRIFT_THRESHOLD, RUN_DRIFT_SHARE, describeFlags, pct, pctAbs } from './calibration.mjs';
 import { DIRTY_SHARE, describeBackgroundFlags, neighbourText } from './background.mjs';
 import { TRACE_CSS, TRACE_SCRIPT, traceSection } from './traces-html.mjs';
@@ -448,7 +448,7 @@ export function renderHtml(summary, labels, traces = {}) {
   }
 
   const meta = env
-    ? `${esc(env.machine.cpu)}, ${env.machine.cores} ядер · ${esc(env.runtime.browser)} · ${env.config.iterations} прогонов на участника · CPU ${env.config.cpuRates.join(', ')}x`
+    ? `${esc(env.machine.cpu)}, ${threadsText(env.machine.cores)} · ${esc(env.runtime.browser)} · ${env.config.iterations} прогонов на участника · CPU ${env.config.cpuRates.join(', ')}x`
     : '';
 
   return `<!doctype html>
