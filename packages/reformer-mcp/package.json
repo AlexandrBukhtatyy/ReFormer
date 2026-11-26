@@ -46,7 +46,7 @@
     "model-context-protocol"
   ],
   "author": "Alexandr Bukhtatyy",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/AlexandrBukhtatyy/ReFormer.git",

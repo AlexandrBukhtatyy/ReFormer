@@ -9,7 +9,7 @@ through it an assistant creates and changes forms built on `@reformer/*`. The se
 work, builds the form module, checks the types and answers API questions, and the assistant does not
 need to read the library sources.
 
-The service is closed and paid. The open [`@reformer/mcp`](#packages) client (MIT) connects it to
+The service is closed and paid. The open [`@reformer/mcp`](#packages) client connects it to
 your IDE: the reference, the tools and the form build run in the service, and everything that
 concerns your files stays on your machine.
 
@@ -148,7 +148,7 @@ editor. Each tool is described in detail in [Tools](./tools).
 
 | Package                 | License | What for                                                                                                                                                |
 | ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@reformer/mcp`         | MIT     | the service client for IDEs, the `reformer-mcp` binary: form files, type-checking, the spec and reports stay local, everything else runs in the service |
+| `@reformer/mcp`         | —       | the service client for IDEs, the `reformer-mcp` binary: form files, type-checking, the spec and reports stay local, everything else runs in the service |
 | `@reformer/form-intent` | MIT     | the `FormIntent` contract for your own tools: types, normalization, printing validation and behavior rules to code, layout document types, `findCycle`  |
 
 The `FormIntent` compiler (parsing the model's answer, the `form_build` verdict, building the module)
