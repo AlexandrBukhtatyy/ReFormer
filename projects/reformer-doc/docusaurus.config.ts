@@ -26,6 +26,9 @@ const require = createRequire(import.meta.url);
  *    экземпляром. Нода, созданная ядром из чанка страницы, была чужой для `FormField` из
  *    основного бандла (глобальные MDX-компоненты): проверка ставила замечания, поле их не
  *    видело. В `docusaurus start` объединения нет — там всё работало, что и прятало поломку.
+ * 5. Живые формы замера MCP (`src/components/mcp-benchmark/_generated/`) предзаполнены образцом:
+ *    `plugins/mcp-prefill-loader.cjs` оборачивает фабрику модели прогона, не трогая файл на диске
+ *    и его `?raw` во вкладке «Код».
  */
 function reformerLiveDemoPlugin(): Plugin<void> {
   // Каталог установленного пакета. Некоторые пакеты (@preact/signals-core,
@@ -85,6 +88,12 @@ function reformerLiveDemoPlugin(): Plugin<void> {
               // упал бы на разборе `export default "…"` как JSON.
               type: 'javascript/auto',
               use: [require.resolve('./plugins/raw-source-loader.cjs')],
+            },
+            {
+              test: /[\\/]mcp-benchmark[\\/]_generated[\\/][^\\/]+[\\/][^\\/]+[\\/]form[\\/]model\.ts$/,
+              resourceQuery: { not: [/raw/] },
+              enforce: 'pre',
+              use: [require.resolve('./plugins/mcp-prefill-loader.cjs')],
             },
           ],
         },

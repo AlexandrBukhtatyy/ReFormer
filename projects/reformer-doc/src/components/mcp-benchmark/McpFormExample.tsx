@@ -49,7 +49,7 @@ const TEXT = {
     loadFailed: 'Не удалось загрузить форму',
     renderFailed: 'Форма упала при отрисовке',
     caption:
-      'Модуль прогона без правок. Кнопка отправки проверяет форму; отправка — заглушка из api.ts, которую сервер оставляет под ваш запрос: значения формы уходят в консоль браузера.',
+      'Модуль прогона без правок. Поля заполнены образцом, которым стенд проверял прогон, — в самом модуле они пустые. Кнопка отправки проверяет форму; отправка — заглушка из api.ts, которую сервер оставляет под ваш запрос: значения формы уходят в консоль браузера.',
   },
   en: {
     stack: 'Stack',
@@ -68,7 +68,7 @@ const TEXT = {
     loadFailed: 'Could not load the form',
     renderFailed: 'The form crashed while rendering',
     caption:
-      'The module of the run, unedited. The submit button validates the form; sending is the api.ts stub the server leaves for your request: the form values go to the browser console.',
+      'The module of the run, unedited. The fields are prefilled with the sample the bench checked the run with; in the module itself they are empty. The submit button validates the form; sending is the api.ts stub the server leaves for your request: the form values go to the browser console.',
   },
 } as const;
 
