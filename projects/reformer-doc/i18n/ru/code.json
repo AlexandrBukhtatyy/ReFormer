@@ -5,9 +5,6 @@
   "homepage.getStarted": {
     "message": "Начать"
   },
-  "homepage.tryPlayground": {
-    "message": "Песочница"
-  },
   "theme.common.skipToMainContent": {
     "message": "Перейти к основному содержимому",
     "description": "The skip to content label used for accessibility, allowing to rapidly navigate to main content with keyboard tab/enter navigation"

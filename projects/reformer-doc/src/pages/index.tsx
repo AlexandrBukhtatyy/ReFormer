@@ -28,24 +28,22 @@ function HomepageHeader() {
         <p className={styles.heroLead}>
           <Translate id="homepage.lead">
             Модель на сигналах — источник истины. Одна схема связывает поля, правила и поведение
-            формы. Рисуйте форму вручную, по схеме или из JSON.
+            формы. ReFormer — фреймворк-агностик: одна и та же форма работает в React, Vue и
+            Angular. Рисуйте форму вручную, по схеме или из JSON.
           </Translate>
         </p>
         <div className={styles.buttons}>
           <Link className="button button--secondary button--lg" to="/docs/">
             <Translate id="homepage.getStarted">Начать</Translate>
           </Link>
-          <Link className="button button--outline button--secondary button--lg" to="/docs/examples">
+          <Link
+            className="button button--outline button--secondary button--lg"
+            to="/benchmark/frameworks/demo"
+          >
             <Translate id="homepage.examples">Примеры</Translate>
           </Link>
           <Link className="button button--outline button--secondary button--lg" to="/benchmark">
             <Translate id="homepage.benchmark">Бенчмарк</Translate>
-          </Link>
-          <Link
-            className="button button--outline button--secondary button--lg"
-            href="https://stackblitz.com/~/github.com/AlexandrBukhtatyy/ReFormer/tree/main/projects/react-playground?file=projects/react-playground/src/App.tsx"
-          >
-            <Translate id="homepage.tryPlayground">Попробовать</Translate>
           </Link>
         </div>
       </div>

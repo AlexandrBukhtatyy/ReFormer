@@ -855,16 +855,13 @@
     "message": "Reactive forms library with signals"
   },
   "homepage.lead": {
-    "message": "A signal-based model is the single source of truth. One schema ties together fields, rules and form behavior. Render the form by hand, from a schema or from JSON."
+    "message": "A signal-based model is the single source of truth. One schema ties together fields, rules and form behavior. ReFormer is framework-agnostic: the same form runs in React, Vue and Angular. Render the form by hand, from a schema or from JSON."
   },
   "homepage.getStarted": {
     "message": "Get Started"
   },
   "homepage.examples": {
     "message": "Examples"
-  },
-  "homepage.tryPlayground": {
-    "message": "Try Playground"
   },
   "homepage.benchmark": {
     "message": "Benchmark"
