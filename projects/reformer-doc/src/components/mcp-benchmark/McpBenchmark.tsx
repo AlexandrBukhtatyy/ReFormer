@@ -584,6 +584,11 @@ function SummaryTiles({ view }: { view: View }): ReactNode {
   const pct = (s: ArmSummary) => Math.round(percent(s.passes, s.runs));
   const ratio = (a: number | null, b: number | null) =>
     a === null || b === null || b === 0 ? '—' : t.times(fmtRatio(a / b));
+  // Время — средним прогоном: в плечах бывает разное число действительных прогонов (у локальной
+  // модели 25 против 27), и отношение сумм завысило бы плечо с меньшим числом. При равном числе
+  // это то же отношение сумм.
+  const perRun = (s: ArmSummary) => (s.runs > 0 ? s.minutesTotal / s.runs : null);
+  const sameRuns = none.runs === dsl.runs;
   // Локальная модель стоимости не считает: плитка показывает платную модель на тех же задачах.
   const paid =
     dsl.costTotal === null
@@ -626,8 +631,8 @@ function SummaryTiles({ view }: { view: View }): ReactNode {
       value: `${pct(dsl)}%`,
       caption:
         lang === 'en'
-          ? `of runs pass every check with MCP ${t.vs} ${pct(none)}% without MCP`
-          : `прогонов проходят все проверки с MCP ${t.vs} ${pct(none)}% без MCP`,
+          ? `of runs pass the required checks with MCP ${t.vs} ${pct(none)}% without MCP`
+          : `прогонов проходят обязательные проверки с MCP ${t.vs} ${pct(none)}% без MCP`,
       note:
         lang === 'en'
           ? `mean check score ${dsl.score.toFixed(3)} ${t.vs} ${none.score.toFixed(3)}`
@@ -635,11 +640,14 @@ function SummaryTiles({ view }: { view: View }): ReactNode {
     },
     {
       kicker: t.speed,
-      value: ratio(none.minutesTotal, dsl.minutesTotal),
-      caption:
-        lang === 'en'
+      value: ratio(perRun(none), perRun(dsl)),
+      caption: sameRuns
+        ? lang === 'en'
           ? `faster: ${fmtMinutes(dsl.minutesTotal, lang)} for ${dsl.runs} runs ${t.vs} ${fmtMinutes(none.minutesTotal, lang)}`
-          : `быстрее: ${fmtMinutes(dsl.minutesTotal, lang)} на ${t.runs(dsl.runs)} ${t.vs} ${fmtMinutes(none.minutesTotal, lang)}`,
+          : `быстрее: ${fmtMinutes(dsl.minutesTotal, lang)} на ${t.runs(dsl.runs)} ${t.vs} ${fmtMinutes(none.minutesTotal, lang)}`
+        : lang === 'en'
+          ? `faster per run on average: ${fmtMinutes(dsl.minutesTotal, lang)} for ${dsl.runs} runs ${t.vs} ${fmtMinutes(none.minutesTotal, lang)} for ${none.runs}`
+          : `быстрее в среднем на прогон: ${fmtMinutes(dsl.minutesTotal, lang)} на ${t.runs(dsl.runs)} ${t.vs} ${fmtMinutes(none.minutesTotal, lang)} на ${t.runs(none.runs)}`,
       note:
         lang === 'en'
           ? `median run: ${fmtMinutes(dsl.minutesMedian, lang)} ${t.vs} ${fmtMinutes(none.minutesMedian, lang)}`
@@ -1193,9 +1201,18 @@ function modelInfoLine(model: ModelInfo, lang: Lang): string {
   const scenarios = data.scenarios.length;
   const targets = data.targets.length;
   const arms = data.arms.length;
+  // Недействительные прогоны (сбой канала агента) в данные не идут: прогонов бывает меньше
+  // произведения осей — тогда «N действительных из M».
+  const planned = scenarios * targets * data.repeats * arms;
+  const many = data.batches.length > 1;
+  const runsEn = runs < planned ? `${runs} valid runs of ${planned}` : `${runs} runs`;
+  const runsRu =
+    runs < planned
+      ? `${runs} ${plural(runs, 'действительный прогон', 'действительных прогона', 'действительных прогонов')} из ${planned}`
+      : `${runs} ${plural(runs, 'прогон', 'прогона', 'прогонов')}`;
   return lang === 'en'
-    ? `${date} · ${model.label} (${model.note.en}) · ${runs} runs: ${scenarios} scenarios × ${targets} stacks × ${data.repeats} ${data.repeats === 1 ? 'repeat' : 'repeats'} × ${arms} ${arms === 1 ? 'arm' : 'arms'} · batch ${data.batches.join(', ')}`
-    : `${date} · ${model.label} (${model.note.ru}) · ${runs} ${plural(runs, 'прогон', 'прогона', 'прогонов')}: ${scenarios} ${plural(scenarios, 'сценарий', 'сценария', 'сценариев')} × ${targets} ${plural(targets, 'стек', 'стека', 'стеков')} × ${data.repeats} ${plural(data.repeats, 'повтор', 'повтора', 'повторов')} × ${arms} ${plural(arms, 'плечо', 'плеча', 'плеч')} · батч ${data.batches.join(', ')}`;
+    ? `${date} · ${model.label} (${model.note.en}) · ${runsEn}: ${scenarios} scenarios × ${targets} stacks × ${data.repeats} ${data.repeats === 1 ? 'repeat' : 'repeats'} × ${arms} ${arms === 1 ? 'arm' : 'arms'} · ${many ? 'batches' : 'batch'} ${data.batches.join(', ')}`
+    : `${date} · ${model.label} (${model.note.ru}) · ${runsRu}: ${scenarios} ${plural(scenarios, 'сценарий', 'сценария', 'сценариев')} × ${targets} ${plural(targets, 'стек', 'стека', 'стеков')} × ${data.repeats} ${plural(data.repeats, 'повтор', 'повтора', 'повторов')} × ${arms} ${plural(arms, 'плечо', 'плеча', 'плеч')} · ${many ? 'батчи' : 'батч'} ${data.batches.join(', ')}`;
 }
 
 /** Условия прогонов: строка на модель — дата, где гоняли, сколько прогонов, батч. */

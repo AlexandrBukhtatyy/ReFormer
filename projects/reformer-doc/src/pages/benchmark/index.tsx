@@ -99,7 +99,10 @@ function FormsMeta(): ReactNode {
 
 /** Основной замер — Claude Sonnet (список моделей отчёта — mcp-benchmark/models.ts). */
 const mcp = mcpJson as unknown as McpBenchData;
-const MCP_MODELS: Record<string, string> = { sonnet: 'Claude Sonnet', opus: 'Claude Opus' };
+const MCP_MODELS: Record<string, string> = {
+  sonnet: 'Claude Sonnet 5.5',
+  opus: 'Claude Opus 5.5',
+};
 const NO_MCP = mcp.summary['no-mcp'];
 const WITH_MCP = mcp.summary['mcp-dsl'];
 
@@ -110,7 +113,7 @@ function McpStats(): ReactNode {
         value={`${passRate(WITH_MCP)}%`}
         caption={
           <Translate id="benchmark.hub.mcp.quality" values={{ none: passRate(NO_MCP) }}>
-            {'прогонов проходят все проверки с MCP против {none}% без него'}
+            {'прогонов проходят обязательные проверки с MCP против {none}% без него'}
           </Translate>
         }
       />

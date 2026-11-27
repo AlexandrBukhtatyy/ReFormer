@@ -39,7 +39,7 @@ const TEXT = {
       !run.pass
         ? `не пройден, счёт ${percent(run.score)}`
         : run.score === 1
-          ? 'все проверки пройдены'
+          ? 'обязательные проверки пройдены'
           : `пройден, счёт ${percent(run.score)}`,
     calls: (n: number) => `${n} ${plural(n, 'вызов', 'вызова', 'вызовов')} MCP`,
     prompt: 'Промпт агента',
@@ -58,7 +58,7 @@ const TEXT = {
       !run.pass
         ? `failed, score ${percent(run.score)}`
         : run.score === 1
-          ? 'all checks passed'
+          ? 'required checks passed'
           : `passed, score ${percent(run.score)}`,
     calls: (n: number) => `${n} MCP ${n === 1 ? 'call' : 'calls'}`,
     prompt: 'Agent prompt',

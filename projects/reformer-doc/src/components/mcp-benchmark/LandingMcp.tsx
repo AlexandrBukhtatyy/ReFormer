@@ -112,7 +112,7 @@ export default function LandingMcp(): ReactNode {
             value={`${H.quality.dsl}%`}
             claim={
               <Translate id="homepage.mcp.quality.claim" values={{ none: H.quality.none }}>
-                {'прогонов проходят все проверки с MCP — без него {none}%'}
+                {'прогонов проходят обязательные проверки с MCP — без него {none}%'}
               </Translate>
             }
             context={

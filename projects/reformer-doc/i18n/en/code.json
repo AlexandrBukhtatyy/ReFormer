@@ -952,7 +952,7 @@
     "message": "Quality"
   },
   "homepage.mcp.quality.claim": {
-    "message": "of runs pass every check with MCP — {none}% without it"
+    "message": "of runs pass the required checks with MCP — {none}% without it"
   },
   "homepage.mcp.quality.context": {
     "message": "Creating a form: {dsl} of {runs} with MCP against {none} of {runs} without it"
@@ -1543,7 +1543,7 @@
     "description": "Plural forms of the word after the run count on the MCP report card"
   },
   "benchmark.hub.mcp.quality": {
-    "message": "of runs pass every check with MCP against {none}% without it"
+    "message": "of runs pass the required checks with MCP against {none}% without it"
   },
   "benchmark.hub.mcp.speed": {
     "message": "faster with MCP: time of all runs"
@@ -1978,7 +1978,7 @@
     "message": "Token savings"
   },
   "homepage.hidden.tokens.text": {
-    "message": "With MCP, creating a form takes about 6 times fewer tokens. Form code is 2–2.5 times shorter — less for the model to read and write."
+    "message": "With MCP, creating a form takes almost 9 times fewer tokens. Form code is 2–2.5 times shorter — less for the model to read and write."
   },
   "homepage.hidden.bugs.title": {
     "message": "Fewer bugs by design"

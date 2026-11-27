@@ -54,15 +54,21 @@ export interface ModelInfo {
 export const MODELS: ModelInfo[] = [
   {
     id: 'sonnet',
-    label: 'Claude Sonnet',
-    note: { ru: 'Claude Code, API Anthropic', en: 'Claude Code, Anthropic API' },
+    label: 'Claude Sonnet 5.5',
+    note: {
+      ru: 'Claude Code по подписке, стоимость — оценка по ценам API',
+      en: 'Claude Code on a subscription, cost is an API-price estimate',
+    },
     color: 'var(--mcp-model-1)',
     data: sonnet as unknown as McpBenchData,
   },
   {
     id: 'opus',
-    label: 'Claude Opus',
-    note: { ru: 'Claude Code, API Anthropic', en: 'Claude Code, Anthropic API' },
+    label: 'Claude Opus 5.5',
+    note: {
+      ru: 'Claude Code по подписке, стоимость — оценка по ценам API',
+      en: 'Claude Code on a subscription, cost is an API-price estimate',
+    },
     color: 'var(--mcp-model-2)',
     data: opus as unknown as McpBenchData,
   },
