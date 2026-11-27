@@ -29,8 +29,13 @@ const require = createRequire(import.meta.url);
  * 5. Живые формы замера MCP (`src/components/mcp-benchmark/_generated/`) предзаполнены образцом:
  *    `plugins/mcp-prefill-loader.cjs` оборачивает фабрику модели прогона, не трогая файл на диске
  *    и его `?raw` во вкладке «Код».
+ * 6. Визард живых форм замера MCP не прокручивает окно: файлам `_generated/` вместо
+ *    `@reformer/ui-kit` достаётся `src/components/mcp-benchmark/embedded-ui-kit.tsx` — тот же кит,
+ *    но `FormWizard` с `scrollToTop={false}`. Иначе «Далее» уводил к началу отчёта.
  */
 function reformerLiveDemoPlugin(): Plugin<void> {
+  // Кит для живых форм замера MCP: визард без прокрутки окна (пункт 6).
+  const embeddedUiKit = require.resolve('./src/components/mcp-benchmark/embedded-ui-kit.tsx');
   // Каталог установленного пакета. Некоторые пакеты (@preact/signals-core,
   // @radix-ui/*) не экспортируют './package.json' — тогда резолвим entry и
   // поднимаемся до node_modules/<pkg>.
@@ -94,6 +99,18 @@ function reformerLiveDemoPlugin(): Plugin<void> {
               resourceQuery: { not: [/raw/] },
               enforce: 'pre',
               use: [require.resolve('./plugins/mcp-prefill-loader.cjs')],
+            },
+            {
+              // `resolve` правила действует на импорты внутри подходящих модулей: кит подменяется
+              // только файлам прогонов, сама подмена берёт настоящий `@reformer/ui-kit`.
+              test: /[\\/]mcp-benchmark[\\/]_generated[\\/].+\.tsx?$/,
+              resourceQuery: { not: [/raw/] },
+              resolve: {
+                alias: {
+                  '@reformer/ui-kit$': embeddedUiKit,
+                  '@reformer/ui-kit/form-wizard$': embeddedUiKit,
+                },
+              },
             },
           ],
         },
