@@ -5,7 +5,7 @@
  * Aria-метки опциональные, по умолчанию — из словаря локали.
  */
 
-import type { FC, KeyboardEvent } from 'react';
+import { useEffect, useRef, type FC, type KeyboardEvent } from 'react';
 import type {
   FormWizardIndicatorStepWithState,
   FormWizardIndicatorRenderProps,
@@ -38,6 +38,10 @@ export interface StepIndicatorProps extends FormWizardIndicatorRenderProps {
  * вызывает `goToStep`; недоступные шаги приглушены и не кликабельны. Разметка
  * доступна для скринридеров (`role="navigation"`, `aria-current="step"`,
  * настраиваемые aria-метки).
+ *
+ * Шаги, которые не влезают в ширину, прокручиваются по горизонтали внутри плашки, а не
+ * раздвигают раскладку. Текущий шаг после смены прокручивается в видимую часть плашки — только
+ * по горизонтали, страница не сдвигается.
  *
  * Рендерится из headless-слота `<FormWizard.Indicator>` через render-prop
  * (`steps` со статусами и `goToStep` приходят автоматически). Готовый
@@ -92,10 +96,26 @@ export const StepIndicator: FC<StepIndicatorProps> = ({
     if (step.canNavigate) goToStep(step.number);
   };
 
+  // Текущий шаг — в видимую часть плашки, когда шаги прокручиваются. Прокрутка самой плашки, а не
+  // `scrollIntoView`: тот двигал бы и страницу по вертикали.
+  const navRef = useRef<HTMLDivElement>(null);
+  const currentNumber = steps.find((step) => step.isCurrent)?.number;
+  useEffect(() => {
+    const nav = navRef.current;
+    const current = nav?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!nav || !current || nav.scrollWidth <= nav.clientWidth) return;
+    const navBox = nav.getBoundingClientRect();
+    const stepBox = current.getBoundingClientRect();
+    if (stepBox.left >= navBox.left && stepBox.right <= navBox.right) return;
+    const left = nav.scrollLeft + stepBox.left - navBox.left - (navBox.width - stepBox.width) / 2;
+    nav.scrollTo?.({ left, behavior: 'smooth' });
+  }, [currentNumber]);
+
   return (
     <div
+      ref={navRef}
       data-slot="step-indicator"
-      className={`flex items-center justify-between p-4 bg-muted rounded-lg ${className || ''}`}
+      className={`flex items-center justify-between overflow-x-auto [scrollbar-width:thin] p-4 bg-muted rounded-lg ${className || ''}`}
       data-testid="step-indicator"
       role="navigation"
       aria-label={navAriaLabel ?? t('kit.formWizard.stepsNav')}
@@ -127,7 +147,7 @@ export const StepIndicator: FC<StepIndicatorProps> = ({
           </div>
           {index < steps.length - 1 && (
             <div
-              className={`flex-1 h-0.5 mx-2 ${step.isCompleted ? 'bg-primary' : 'bg-border'}`}
+              className={`flex-1 min-w-4 h-0.5 mx-2 ${step.isCompleted ? 'bg-primary' : 'bg-border'}`}
               aria-hidden="true"
             />
           )}

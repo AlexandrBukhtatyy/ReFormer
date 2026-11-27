@@ -212,7 +212,7 @@ describe('StepIndicator', () => {
     );
     expect(html).not.toMatch(/(bg|text)-green-/);
     // Линия после завершённого шага — акцент темы.
-    expect(html).toMatch(/class="flex-1 h-0\.5 mx-2 bg-primary"/);
+    expect(html).toMatch(/class="flex-1 min-w-4 h-0\.5 mx-2 bg-primary"/);
   });
 });
 
