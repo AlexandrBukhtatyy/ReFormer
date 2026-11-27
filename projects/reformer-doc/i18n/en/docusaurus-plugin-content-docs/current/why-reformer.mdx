@@ -252,10 +252,6 @@ ReFormer does not solve everything and is not faster everywhere. Full numbers ar
 - **There is a learning curve.** One value has three access points: `model.email`, `model.$.email`
   and `form.email`. Their roles take some understanding — see
   [Signals, proxies and levels](/docs/core-concepts/levels).
-- **MCP owns the form as a whole.** By default the files in the form folder belong to the server:
-  it reverts a hand edit to its own version on the next build. From there, keep the form either
-  through MCP or by hand. A form written by hand from scratch cannot be picked up by MCP for
-  editing yet.
 - **MCP and the builder lay out files differently.** The API standard is one, but each has its own
   form folder layout.
 - **The builder runs in Chromium only.** It needs the File System Access API.
