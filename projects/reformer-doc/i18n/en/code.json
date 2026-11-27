@@ -345,40 +345,37 @@
     "message": "fields, issues, steps"
   },
   "diagram.m1.title": {
-    "message": "M1 architecture: four layers of a form"
+    "message": "M1 architecture: a chain of proxies"
   },
   "diagram.m1.caption": {
-    "message": "Each layer is described separately and meets in createForm. Model and schema say what data is collected, validation whether it is correct, behavior how it reacts."
+    "message": "The model is plugged into the slot of the model proxy, which exposes an interface: values, signals and methods. The form, table, language and theme proxies and your own state work the same way: the slot holds the model proxy or one of its signals, the band below is their own interface."
   },
   "diagram.m1.model": {
     "message": "Model"
   },
-  "diagram.m1.modelHint": {
-    "message": "form values"
+  "diagram.m1.modelProxy": {
+    "message": "Model proxy"
   },
-  "diagram.m1.schema": {
-    "message": "Schema"
+  "diagram.m1.modelSlot": {
+    "message": "slot for the model"
   },
-  "diagram.m1.schemaHint1": {
-    "message": "a tree of nodes:"
+  "diagram.m1.interface": {
+    "message": "interface"
   },
-  "diagram.m1.schemaHint2": {
-    "message": "field ↔ component"
+  "diagram.m1.formProxy": {
+    "message": "Form proxy"
   },
-  "diagram.m1.validation": {
-    "message": "Validation"
+  "diagram.m1.tableProxy": {
+    "message": "Table proxy"
   },
-  "diagram.m1.validationHint": {
-    "message": "rules"
+  "diagram.m1.languageProxy": {
+    "message": "Language proxy"
   },
-  "diagram.m1.behavior": {
-    "message": "Behavior"
+  "diagram.m1.themeProxy": {
+    "message": "Theme proxy"
   },
-  "diagram.m1.behaviorHint": {
-    "message": "reactions to changes"
-  },
-  "diagram.m1.form": {
-    "message": "the form: field nodes on top of model signals"
+  "diagram.m1.customState": {
+    "message": "Your own state"
   },
   "diagram.computed.reads": {
     "message": "reads"

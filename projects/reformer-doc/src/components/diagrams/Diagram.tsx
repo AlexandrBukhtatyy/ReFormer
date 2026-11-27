@@ -6,6 +6,8 @@ import styles from './diagram.module.css';
 /**
  * Примитивы нарисованных схем сайта: рамка-фигура, блок, стрелка, группа, подпись и терминал.
  *
+ * Цепочку обёрток рисует `ProxyBox`: рамка со слотом (что прокси оборачивает) и полосой интерфейса.
+ *
  * Цвета — только переменные темы Infima (`--ifm-*`) в `diagram.module.css`, поэтому одна и та же
  * схема верна в светлой и тёмной теме без второго варианта. Подписи передаются строками, а
  * сами схемы берут их из `translate()` — при переводе сайта картинку не перерисовывают.
@@ -128,6 +130,168 @@ export function Box({ x, y, width, height, title, subtitle, to, variant = 'defau
           {line}
         </text>
       ))}
+    </g>
+  );
+  return to ? <a href={href}>{body}</a> : body;
+}
+
+/** Отступ слота от рамки прокси и его высота. */
+const SLOT_INSET = 10;
+const SLOT_HEIGHT = 38;
+/** Шаг строк членов интерфейса, выписанных столбиком. */
+const MEMBER_LINE = 17;
+
+export interface SlotProps {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Пояснение мелким шрифтом: для чего гнездо («слот для модели»). */
+  hint?: string;
+  /** Что лежит в гнезде — моноширинным: `model`, `model.$.users`. Не переводится. */
+  code?: string;
+}
+
+/** Слот: пунктирное гнездо внутри блока — то, что блок оборачивает; в него входит стрелка. */
+export function Slot({ x, y, width, height, hint, code }: SlotProps) {
+  const cx = x + width / 2;
+  const lines = (hint === undefined ? 0 : 1) + (code === undefined ? 0 : 1);
+  const firstY = y + height / 2 + 4 - ((lines - 1) * 16) / 2;
+  return (
+    <g className={styles.slot}>
+      <rect x={x} y={y} width={width} height={height} rx={6} />
+      {hint !== undefined && (
+        <text x={cx} y={firstY} textAnchor="middle" className={styles.arrowLabel}>
+          {hint}
+        </text>
+      )}
+      {code !== undefined && (
+        <text
+          x={cx}
+          y={hint === undefined ? firstY : firstY + 16}
+          textAnchor="middle"
+          className={styles.code}
+        >
+          {code}
+        </text>
+      )}
+    </g>
+  );
+}
+
+export interface ProxyBoxProps {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Название прокси — между слотом и полосой интерфейса. */
+  title: string;
+  /** Слот вверху блока; `width` — уже рамки (по умолчанию — во всю ширину с отступами). */
+  slot: { hint?: string; code?: string; width?: number };
+  /** Члены интерфейса — имена API, не переводятся. */
+  members: readonly string[];
+  /** Подпись полосы интерфейса. */
+  membersLabel: string;
+  /** Высота полосы интерфейса у нижнего края. */
+  bandHeight: number;
+  /**
+   * `row` — члены строкой через точку, подпись слева (широкий блок); `column` — столбиком под
+   * подписью (узкий блок).
+   */
+  membersLayout?: 'row' | 'column';
+  /** Внутренняя ссылка сайта (`/docs/...`): блок становится кликабельным. */
+  to?: string;
+  /** `accent` — главный блок схемы, `ghost` — свой, необязательный (пунктир, без заливки полосы). */
+  variant?: 'default' | 'accent' | 'ghost';
+}
+
+/**
+ * Прокси: рамка со слотом вверху — что прокси оборачивает — и полосой интерфейса внизу — что он
+ * отдаёт наружу. Стрелку от предыдущего звена ведите в слот (`y + 10` — его верх).
+ */
+export function ProxyBox({
+  x,
+  y,
+  width,
+  height,
+  title,
+  slot,
+  members,
+  membersLabel,
+  bandHeight,
+  membersLayout = 'column',
+  to,
+  variant = 'default',
+}: ProxyBoxProps) {
+  const href = useBaseUrl(to ?? '/');
+  const cx = x + width / 2;
+  const slotWidth = slot.width ?? width - 2 * SLOT_INSET;
+  const slotY = y + SLOT_INSET;
+  const bandY = y + height - bandHeight;
+  // Название — посередине между слотом и полосой.
+  const titleY = (slotY + SLOT_HEIGHT + bandY) / 2 + 5;
+  // Полоса — внутрь рамки на полобводки, чтобы обводка рамки осталась видна.
+  const bx = x + 0.75;
+  const bw = width - 1.5;
+  const bottom = y + height - 0.75;
+  const r = 7.5;
+  const band = [
+    `M ${bx} ${bandY} H ${bx + bw} V ${bottom - r}`,
+    `Q ${bx + bw} ${bottom} ${bx + bw - r} ${bottom} H ${bx + r}`,
+    `Q ${bx} ${bottom} ${bx} ${bottom - r} Z`,
+  ].join(' ');
+  const row = membersLayout === 'row';
+  // Строкой: подпись у левого края, члены — по центру оставшейся ширины (подпись короче 84px).
+  const rowY = bandY + bandHeight / 2 + 4;
+  const rowCenter = (x + 100 + x + width - 16) / 2;
+
+  const body = (
+    <g className={clsx(to && styles.link)}>
+      <g className={clsx(styles.box, styles[variant])}>
+        <rect x={x} y={y} width={width} height={height} rx={8} />
+      </g>
+      {variant !== 'ghost' && (
+        <>
+          <path d={band} className={variant === 'accent' ? styles.bandAccent : styles.band} />
+          <line x1={bx} x2={bx + bw} y1={bandY} y2={bandY} className={styles.bandLine} />
+        </>
+      )}
+      <Slot
+        x={cx - slotWidth / 2}
+        y={slotY}
+        width={slotWidth}
+        height={SLOT_HEIGHT}
+        hint={slot.hint}
+        code={slot.code}
+      />
+      <text x={cx} y={titleY} textAnchor="middle" className={styles.boxTitle}>
+        {title}
+      </text>
+      <text
+        x={row ? x + 16 : cx}
+        y={row ? rowY : bandY + 18}
+        textAnchor={row ? 'start' : 'middle'}
+        className={styles.arrowLabel}
+      >
+        {membersLabel}
+      </text>
+      {row ? (
+        <text x={rowCenter} y={rowY} textAnchor="middle" className={styles.code}>
+          {members.join('  ·  ')}
+        </text>
+      ) : (
+        members.map((member, index) => (
+          <text
+            key={member}
+            x={cx}
+            y={bandY + 38 + index * MEMBER_LINE}
+            textAnchor="middle"
+            className={styles.code}
+          >
+            {member}
+          </text>
+        ))
+      )}
     </g>
   );
   return to ? <a href={href}>{body}</a> : body;

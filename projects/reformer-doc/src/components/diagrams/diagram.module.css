@@ -51,6 +51,41 @@
   stroke-width: 2;
 }
 
+/* Слот прокси — пунктирное гнездо без заливки: сквозь него видна подложка рамки. */
+.slot rect {
+  fill: none;
+  stroke: var(--ifm-color-emphasis-400);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+/* Наведение на ссылку красит рамку прокси, а не гнездо внутри неё. */
+.link:hover .slot rect {
+  stroke: var(--ifm-color-emphasis-400);
+  stroke-width: 1.5;
+}
+
+/* Полоса интерфейса у нижнего края прокси: чуть плотнее подложки своей рамки. */
+.band {
+  fill: var(--ifm-color-emphasis-200);
+}
+
+.bandAccent {
+  fill: color-mix(in srgb, var(--ifm-color-primary) 24%, var(--ifm-background-surface-color));
+}
+
+.bandLine {
+  stroke: var(--ifm-color-emphasis-400);
+  stroke-width: 1;
+}
+
+/* Имена API внутри схемы: что в слоте, члены интерфейса. */
+.code {
+  fill: var(--ifm-font-color-base);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 12px;
+}
+
 .boxTitle {
   fill: var(--ifm-font-color-base);
   font-family: var(--ifm-font-family-monospace);
