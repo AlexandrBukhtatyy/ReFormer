@@ -1,4 +1,4 @@
-// Снимок прогона 20261121T003557Z-5d82.order-create.core.mcp-dsl.sonnet.r1 — пишет
+// Снимок прогона 20261127T005159Z-sonnet-order.order-create.core.mcp-dsl.sonnet.r1 — пишет
 // стенд замеров MCP (mcp-examples-docs.mjs), руками не править.
 import type { McpExampleFile } from '../../../example-types';
 import file0 from './form/index.tsx?raw';
@@ -12,7 +12,7 @@ import steps from './steps.json';
 import prompt from './prompt.md.txt?raw';
 import spec from '../spec.md.txt?raw';
 
-export { OformlenieZakazaForm as Form } from './form/index';
+export { OrderForm as Form } from './form/index';
 export { steps, prompt, spec };
 
 export const files: McpExampleFile[] = [

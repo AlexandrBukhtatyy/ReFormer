@@ -4,7 +4,21 @@
  * `$component(...)` из layout-схемы. Новый компонент в схеме → регистрация здесь.
  */
 import { Step } from '@reformer/cdk/form-wizard';
-import { FormField, CheckboxWithLabel, FieldArray, FormWizard, Input, InputMask, InputNumber, RadioGroupOptions, SelectAsync, SelectMulti, Slider, SwitchWithLabel, Textarea } from '@reformer/ui-kit';
+import {
+  FormField,
+  CheckboxWithLabel,
+  FieldArray,
+  FormWizard,
+  Input,
+  InputMask,
+  InputNumber,
+  RadioGroupOptions,
+  SelectAsync,
+  SelectMulti,
+  Slider,
+  SwitchWithLabel,
+  Textarea,
+} from '@reformer/ui-kit';
 import { DatePicker } from '@reformer/ui-kit/date-picker';
 import { defineRegistry, FIELD_WRAPPER, type ComponentRegistry } from '@reformer/renderer-json';
 

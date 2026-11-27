@@ -1,7 +1,7 @@
 {
   "format": 2,
   "meta": {
-    "description": "@reformer-form-build 42c0badbbfd0cb74 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит"
+    "description": "@reformer-form-build 70ec9c7ab8435bed собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит"
   },
   "parts": {
     "itemsRow": {
@@ -21,6 +21,8 @@
           "model": "$model(quantity)",
           "component": "$component(InputNumber)",
           "componentProps": {
+            "min": 1,
+            "max": 99,
             "label": "Количество",
             "testId": "items-quantity"
           }
@@ -30,6 +32,7 @@
           "model": "$model(price)",
           "component": "$component(InputNumber)",
           "componentProps": {
+            "min": 0,
             "label": "Цена",
             "testId": "items-price"
           }
@@ -74,7 +77,7 @@
     "component": "$component(Box)",
     "children": [
       {
-        "selector": "pokupatel",
+        "selector": "section1",
         "component": "$component(Section)",
         "componentProps": {
           "title": "Покупатель"
@@ -83,7 +86,7 @@
           {
             "selector": "customerType",
             "model": "$model(customerType)",
-            "component": "$component(Select)",
+            "component": "$component(RadioGroup)",
             "componentProps": {
               "options": [
                 {
@@ -131,6 +134,7 @@
             "model": "$model(phone)",
             "component": "$component(InputMask)",
             "componentProps": {
+              "mask": "+7 (999) 999-99-99",
               "label": "Телефон",
               "testId": "phone"
             }
@@ -175,7 +179,7 @@
         ]
       },
       {
-        "selector": "dostavka",
+        "selector": "section3",
         "component": "$component(Section)",
         "componentProps": {
           "title": "Доставка"
@@ -279,7 +283,7 @@
         ]
       },
       {
-        "selector": "tovary",
+        "selector": "section4",
         "component": "$component(Section)",
         "componentProps": {
           "title": "Товары"
@@ -310,7 +314,7 @@
         ]
       },
       {
-        "selector": "oplata",
+        "selector": "section5",
         "component": "$component(Section)",
         "componentProps": {
           "title": "Оплата"
@@ -330,6 +334,9 @@
             "model": "$model(discount)",
             "component": "$component(Slider)",
             "componentProps": {
+              "min": 0,
+              "max": 30,
+              "step": 5,
               "label": "Скидка, %",
               "testId": "discount"
             }
@@ -348,7 +355,7 @@
           {
             "selector": "paymentMethod",
             "model": "$model(paymentMethod)",
-            "component": "$component(Select)",
+            "component": "$component(RadioGroup)",
             "componentProps": {
               "options": [
                 {
@@ -389,7 +396,7 @@
         ]
       },
       {
-        "selector": "podtverzhdenie",
+        "selector": "section6",
         "component": "$component(Section)",
         "componentProps": {
           "title": "Подтверждение"
@@ -426,7 +433,7 @@
           {
             "selector": "sources",
             "model": "$model(sources)",
-            "component": "$component(Select)",
+            "component": "$component(SelectMulti)",
             "componentProps": {
               "options": [
                 {
@@ -458,9 +465,7 @@
         "componentProps": {
           "type": "button"
         },
-        "children": [
-          "Оформить заказ"
-        ]
+        "children": ["Оформить заказ"]
       }
     ]
   }

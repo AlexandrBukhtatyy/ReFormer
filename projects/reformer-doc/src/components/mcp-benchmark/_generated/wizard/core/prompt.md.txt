@@ -25,6 +25,8 @@
   `form.schema.json`);
 - `form.validation.ts` — `export const formValidation`, если у формы есть правила;
 - `form.behavior.ts` — `export const formBehavior`, если у формы есть поведение;
-- `form.flow.ts` — `export const formFlow`, если форма — мастер с шагами.
+- `form.flow.ts` — `export const formFlow`, если форма — мастер с шагами;
+- `registry.ts` — на `@reformer/renderer-json` реестр компонентов документа: `export const registry`
+  или `export function createRegistry()`.
 
 `index.tsx` собирает форму из этих частей и экспортирует её компонент.

@@ -1,4 +1,4 @@
-// @reformer-form-build 6a34323060c21563 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
+// @reformer-form-build e3a7a7a0f8eb567b собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Схема формы «Оформление заказа» — одно дерево узлов на все способы реализации.
  *
@@ -22,7 +22,8 @@ import {
   SwitchWithLabel,
   Textarea,
 } from '@reformer/ui-kit';
-import type { OformlenieZakazaShape, ItemsItem, RecipientsItem } from './model';
+import { DatePicker } from '@reformer/ui-kit/date-picker';
+import type { Order, ItemsItem, RecipientsItem } from './model';
 
 /** Строка массива: пути — от элемента. Шаблон нового элемента объявлен в `model.ts`. */
 const itemsRow = (model: FormModel<ItemsItem>): FormSchemaNode => ({
@@ -38,13 +39,13 @@ const itemsRow = (model: FormModel<ItemsItem>): FormSchemaNode => ({
       selector: 'quantity',
       model: model.$.quantity,
       component: InputNumber,
-      componentProps: { label: 'Количество', testId: 'items-quantity' },
+      componentProps: { min: 1, max: 99, label: 'Количество', testId: 'items-quantity' },
     },
     {
       selector: 'price',
       model: model.$.price,
       component: InputNumber,
-      componentProps: { label: 'Цена', testId: 'items-price' },
+      componentProps: { min: 0, label: 'Цена', testId: 'items-price' },
     },
     {
       selector: 'lineTotal',
@@ -74,13 +75,13 @@ const recipientsRow = (model: FormModel<RecipientsItem>): FormSchemaNode => ({
   ],
 });
 
-export const formSchema = (model: FormModel<OformlenieZakazaShape>): FormSchemaNode => ({
+export const formSchema = (model: FormModel<Order>): FormSchemaNode => ({
   selector: 'wizard',
   component: FormWizard,
   componentProps: { submitLabel: 'Оформить заказ' },
   children: [
     {
-      selector: 'pokupatel',
+      selector: 'step1',
       component: Step,
       componentProps: { title: 'Покупатель' },
       children: [
@@ -119,7 +120,7 @@ export const formSchema = (model: FormModel<OformlenieZakazaShape>): FormSchemaN
           selector: 'phone',
           model: model.$.phone,
           component: InputMask,
-          componentProps: { label: 'Телефон', testId: 'phone' },
+          componentProps: { mask: '+7 (999) 999-99-99', label: 'Телефон', testId: 'phone' },
         },
         {
           selector: 'birthDate',
@@ -149,7 +150,7 @@ export const formSchema = (model: FormModel<OformlenieZakazaShape>): FormSchemaN
       ],
     },
     {
-      selector: 'dostavka',
+      selector: 'step3',
       component: Step,
       componentProps: { title: 'Доставка' },
       children: [
@@ -188,8 +189,8 @@ export const formSchema = (model: FormModel<OformlenieZakazaShape>): FormSchemaN
         {
           selector: 'deliveryDate',
           model: model.$.deliveryDate,
-          component: Input,
-          componentProps: { type: 'date', label: 'Дата доставки', testId: 'deliveryDate' },
+          component: DatePicker,
+          componentProps: { label: 'Дата доставки', testId: 'deliveryDate' },
         },
         {
           selector: 'billingSame',
@@ -221,7 +222,7 @@ export const formSchema = (model: FormModel<OformlenieZakazaShape>): FormSchemaN
       ],
     },
     {
-      selector: 'tovary',
+      selector: 'step4',
       component: Step,
       componentProps: { title: 'Товары' },
       children: [
@@ -242,7 +243,7 @@ export const formSchema = (model: FormModel<OformlenieZakazaShape>): FormSchemaN
       ],
     },
     {
-      selector: 'oplata',
+      selector: 'step5',
       component: Step,
       componentProps: { title: 'Оплата' },
       children: [
@@ -256,7 +257,7 @@ export const formSchema = (model: FormModel<OformlenieZakazaShape>): FormSchemaN
           selector: 'discount',
           model: model.$.discount,
           component: Slider,
-          componentProps: { label: 'Скидка, %', testId: 'discount' },
+          componentProps: { min: 0, max: 30, step: 5, label: 'Скидка, %', testId: 'discount' },
         },
         {
           selector: 'total',
@@ -294,7 +295,7 @@ export const formSchema = (model: FormModel<OformlenieZakazaShape>): FormSchemaN
       ],
     },
     {
-      selector: 'podtverzhdenie',
+      selector: 'step6',
       component: Step,
       componentProps: { title: 'Подтверждение' },
       children: [

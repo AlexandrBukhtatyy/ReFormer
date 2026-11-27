@@ -57,9 +57,7 @@
         "componentProps": {
           "type": "button"
         },
-        "children": [
-          "Зарегистрироваться"
-        ]
+        "children": ["Зарегистрироваться"]
       }
     ]
   }

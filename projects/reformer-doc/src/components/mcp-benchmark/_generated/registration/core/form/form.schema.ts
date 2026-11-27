@@ -1,4 +1,4 @@
-// @reformer-form-build 21219b25d8576404 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
+// @reformer-form-build 4cbe287fc886b66e собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Схема формы «Форма регистрации» — одно дерево узлов на все способы реализации.
  *
@@ -8,9 +8,9 @@
  */
 import type { FormModel, FormSchemaNode } from '@reformer/core';
 import { Box, Button, Input, InputPassword } from '@reformer/ui-kit';
-import type { FormaRegistratsiiShape } from './model';
+import type { FormShape } from './model';
 
-export const formSchema = (model: FormModel<FormaRegistratsiiShape>): FormSchemaNode => ({
+export const formSchema = (model: FormModel<FormShape>): FormSchemaNode => ({
   component: Box,
   children: [
     {
@@ -47,7 +47,7 @@ export const formSchema = (model: FormModel<FormaRegistratsiiShape>): FormSchema
       selector: 'submit',
       component: Button,
       componentProps: { type: 'button' },
-      children: [ 'Зарегистрироваться' ],
+      children: ['Зарегистрироваться'],
     },
   ],
 });

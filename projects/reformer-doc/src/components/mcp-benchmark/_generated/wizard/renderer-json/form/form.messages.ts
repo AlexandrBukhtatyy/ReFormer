@@ -1,4 +1,4 @@
-// @reformer-form-build 7e43e7a7ee69f534 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
+// @reformer-form-build 3616697ea6228021 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Тексты замечаний формы «Оформление заказа»: правило несёт код, строку по коду даёт словарь.
  * Подключение: `<ValidationMessagesProvider messages={formMessages}>` (`@reformer/cdk`) над формой.
@@ -16,7 +16,6 @@ export const formMessages = defineIssueMessages({
   'phone.required': 'Введите телефон',
   'phone.pattern': 'Формат +7 (999) 999-99-99',
   'birthDate.required': 'Укажите дату рождения',
-  'birthDate.minAge': 'Покупателю должно быть не меньше 18 лет',
   'company.name.required': 'Введите название организации',
   'company.inn.required': 'Введите ИНН',
   'company.inn.pattern': 'ИНН — 10 цифр',
@@ -43,11 +42,12 @@ export const formMessages = defineIssueMessages({
   'items.maxLength': 'Не больше 10 товаров',
   'items.title.required': 'Введите наименование',
   'items.quantity.required': 'Укажите количество',
-  'items.quantity.integer': 'Количество — целое число',
   'items.quantity.min': 'Минимум 1',
   'items.quantity.max': 'Максимум 99',
   'items.price.required': 'Укажите цену',
   'items.price.min': 'Цена не может быть отрицательной',
   'recipients.email.required': 'Введите email получателя',
   'recipients.email.email': 'Некорректный email получателя',
+  'birthDate.cross': 'Покупателю должно быть не меньше 18 лет',
+  'items.quantity.integer': 'Количество — целое число',
 });

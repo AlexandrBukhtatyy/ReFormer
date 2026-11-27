@@ -1,7 +1,7 @@
 {
   "format": 2,
   "meta": {
-    "description": "@reformer-form-build 43be1a7013dfa5bb собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит"
+    "description": "@reformer-form-build 9ccfd3396fe96456 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит"
   },
   "parts": {
     "itemsRow": {
@@ -21,6 +21,8 @@
           "model": "$model(quantity)",
           "component": "$component(InputNumber)",
           "componentProps": {
+            "min": 1,
+            "max": 99,
             "label": "Количество",
             "testId": "items-quantity"
           }
@@ -30,6 +32,7 @@
           "model": "$model(price)",
           "component": "$component(InputNumber)",
           "componentProps": {
+            "min": 0,
             "label": "Цена",
             "testId": "items-price"
           }
@@ -78,7 +81,7 @@
     },
     "children": [
       {
-        "selector": "pokupatel",
+        "selector": "step1",
         "component": "$component(Step)",
         "componentProps": {
           "title": "Покупатель"
@@ -135,6 +138,7 @@
             "model": "$model(phone)",
             "component": "$component(InputMask)",
             "componentProps": {
+              "mask": "+7 (999) 999-99-99",
               "label": "Телефон",
               "testId": "phone"
             }
@@ -179,7 +183,7 @@
         ]
       },
       {
-        "selector": "dostavka",
+        "selector": "step3",
         "component": "$component(Step)",
         "componentProps": {
           "title": "Доставка"
@@ -283,7 +287,7 @@
         ]
       },
       {
-        "selector": "tovary",
+        "selector": "step4",
         "component": "$component(Step)",
         "componentProps": {
           "title": "Товары"
@@ -314,7 +318,7 @@
         ]
       },
       {
-        "selector": "oplata",
+        "selector": "step5",
         "component": "$component(Step)",
         "componentProps": {
           "title": "Оплата"
@@ -334,6 +338,9 @@
             "model": "$model(discount)",
             "component": "$component(Slider)",
             "componentProps": {
+              "min": 0,
+              "max": 30,
+              "step": 5,
               "label": "Скидка, %",
               "testId": "discount"
             }
@@ -393,7 +400,7 @@
         ]
       },
       {
-        "selector": "podtverzhdenie",
+        "selector": "step6",
         "component": "$component(Step)",
         "componentProps": {
           "title": "Подтверждение"

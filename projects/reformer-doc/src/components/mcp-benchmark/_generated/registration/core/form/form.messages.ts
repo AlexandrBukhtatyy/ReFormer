@@ -1,4 +1,4 @@
-// @reformer-form-build 518e3fa956703f48 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
+// @reformer-form-build 88cc738cc7eeb67f собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Тексты замечаний формы «Форма регистрации»: правило несёт код, строку по коду даёт словарь.
  * Подключение: `<ValidationMessagesProvider messages={formMessages}>` (`@reformer/cdk`) над формой.
@@ -12,4 +12,7 @@ export const formMessages = defineIssueMessages({
   'login.minLength': 'Только латиница, цифры и _',
   'login.maxLength': 'Только латиница, цифры и _',
   'login.pattern': 'Только латиница, цифры и _',
+  'captcha.required': '6 символов',
+  'captcha.minLength': '6 символов',
+  'captcha.maxLength': '6 символов',
 });

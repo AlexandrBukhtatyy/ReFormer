@@ -4,8 +4,8 @@ import { formBehavior } from './form.behavior';
 import { formSchema } from './form.schema';
 import { formFlow } from './form.flow';
 import { formValidation } from './form.validation';
-import { createFormModel, type OformlenieZakazaShape } from './model';
-import { Button, FieldArraySection, FormField, Section } from '@reformer/ui-kit';
+import { createFormModel, type Order } from './model';
+import { FieldArraySection, FormField, FormWizard, type FormWizardStep } from '@reformer/ui-kit';
 import type { FormGroup } from '@reformer/core';
 import type { ItemsItem, RecipientsItem } from './model';
 import { ValidationMessagesProvider } from '@reformer/cdk';
@@ -31,11 +31,89 @@ function RecipientsRow({ control }: { control: FormGroup<RecipientsItem> }) {
     </>
   );
 }
+function Step1({ control }: { control: FormGroup<Order> }) {
+  return (
+    <>
+      <FormField control={control.customerType} />
+      <FormField control={control.contact.lastName} />
+      <FormField control={control.contact.firstName} />
+      <FormField control={control.email} />
+      <FormField control={control.phone} />
+      <FormField control={control.birthDate} />
+    </>
+  );
+}
+function CompanyStep({ control }: { control: FormGroup<Order> }) {
+  return (
+    <>
+      <FormField control={control.company.name} />
+      <FormField control={control.company.inn} />
+    </>
+  );
+}
+function Step3({ control }: { control: FormGroup<Order> }) {
+  return (
+    <>
+      <FormField control={control.deliveryMethod} />
+      <FormField control={control.deliveryAddress.city} />
+      <FormField control={control.deliveryAddress.street} />
+      <FormField control={control.deliveryAddress.house} />
+      <FormField control={control.deliveryDate} />
+      <FormField control={control.billingSame} />
+      <FormField control={control.billingAddress.city} />
+      <FormField control={control.billingAddress.street} />
+      <FormField control={control.billingAddress.house} />
+    </>
+  );
+}
+function Step4({ control }: { control: FormGroup<Order> }) {
+  return (
+    <>
+      <FieldArraySection control={control.items} itemComponent={ItemsRow} title="Товары" />
+      <FormField control={control.subtotal} />
+    </>
+  );
+}
+function Step5({ control }: { control: FormGroup<Order> }) {
+  return (
+    <>
+      <FormField control={control.promoCode} />
+      <FormField control={control.discount} />
+      <FormField control={control.total} />
+      <FormField control={control.paymentMethod} />
+      <FormField control={control.receiptEmail} />
+      <FormField control={control.comment} />
+    </>
+  );
+}
+function Step6({ control }: { control: FormGroup<Order> }) {
+  return (
+    <>
+      <FieldArraySection
+        control={control.recipients}
+        itemComponent={RecipientsRow}
+        title="Кому отправлять уведомления"
+      />
+      <FormField control={control.agreeTerms} />
+      <FormField control={control.newsletter} />
+      <FormField control={control.sources} />
+    </>
+  );
+}
+// Шаги мастера — в порядке шагов потока (form.flow.ts): шаг потока связан с шагом по месту.
+const STEPS: FormWizardStep<Order>[] = [
+  { number: 1, title: 'Покупатель', body: Step1 },
+  { number: 2, title: 'Компания', body: CompanyStep },
+  { number: 3, title: 'Доставка', body: Step3 },
+  { number: 4, title: 'Товары', body: Step4 },
+  { number: 5, title: 'Оплата', body: Step5 },
+  { number: 6, title: 'Подтверждение', body: Step6 },
+];
 
-export function OformlenieZakazaForm() {
+export function OrderForm() {
   // Фабрика выполняется один раз: `useMemo` здесь неверен — React вправе сбросить кэш.
   const bundle = useFormBundle(() =>
-    createForm<OformlenieZakazaShape>({
+    createForm<Order>({
       model: createFormModel(),
       schema: formSchema,
       behavior: formBehavior,
@@ -46,55 +124,15 @@ export function OformlenieZakazaForm() {
 
   return (
     <ValidationMessagesProvider messages={formMessages}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void bundle.submission.submit(submitOrder);
-          }}
-        >
-            <Section title="Покупатель">
-              <FormField control={bundle.form.customerType} />
-              <FormField control={bundle.form.contact.lastName} />
-              <FormField control={bundle.form.contact.firstName} />
-              <FormField control={bundle.form.email} />
-              <FormField control={bundle.form.phone} />
-              <FormField control={bundle.form.birthDate} />
-            </Section>
-            <Section title="Компания">
-              <FormField control={bundle.form.company.name} />
-              <FormField control={bundle.form.company.inn} />
-            </Section>
-            <Section title="Доставка">
-              <FormField control={bundle.form.deliveryMethod} />
-              <FormField control={bundle.form.deliveryAddress.city} />
-              <FormField control={bundle.form.deliveryAddress.street} />
-              <FormField control={bundle.form.deliveryAddress.house} />
-              <FormField control={bundle.form.deliveryDate} />
-              <FormField control={bundle.form.billingSame} />
-              <FormField control={bundle.form.billingAddress.city} />
-              <FormField control={bundle.form.billingAddress.street} />
-              <FormField control={bundle.form.billingAddress.house} />
-            </Section>
-            <Section title="Товары">
-              <FieldArraySection control={bundle.form.items} itemComponent={ItemsRow} title="Товары" />
-              <FormField control={bundle.form.subtotal} />
-            </Section>
-            <Section title="Оплата">
-              <FormField control={bundle.form.promoCode} />
-              <FormField control={bundle.form.discount} />
-              <FormField control={bundle.form.total} />
-              <FormField control={bundle.form.paymentMethod} />
-              <FormField control={bundle.form.receiptEmail} />
-              <FormField control={bundle.form.comment} />
-            </Section>
-            <Section title="Подтверждение">
-              <FieldArraySection control={bundle.form.recipients} itemComponent={RecipientsRow} title="Кому отправлять уведомления" />
-              <FormField control={bundle.form.agreeTerms} />
-              <FormField control={bundle.form.newsletter} />
-              <FormField control={bundle.form.sources} />
-            </Section>
-          <Button type="submit">Оформить заказ</Button>
-        </form>
+      <FormWizard
+        form={bundle.form}
+        flow={bundle.flow}
+        steps={STEPS}
+        submitLabel="Оформить заказ"
+        onSubmit={async () => {
+          await bundle.submission.submit(submitOrder);
+        }}
+      />
     </ValidationMessagesProvider>
   );
 }

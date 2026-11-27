@@ -1,4 +1,4 @@
-// @reformer-form-build a567c40b31e4effc собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
+// @reformer-form-build 11c8d991c0b59f1a собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Тексты замечаний формы «Оформление заказа»: правило несёт код, строку по коду даёт словарь.
  * Подключение: `<ValidationMessagesProvider messages={formMessages}>` (`@reformer/cdk`) над формой.
@@ -29,6 +29,15 @@ export const formMessages = defineIssueMessages({
   'billingAddress.city.required': 'Введите город',
   'billingAddress.street.required': 'Введите улицу',
   'billingAddress.house.required': 'Введите дом',
+  'items.minLength': 'Добавьте хотя бы один товар',
+  'items.maxLength': 'Не больше 10 товаров',
+  'items.title.required': 'Введите наименование',
+  'items.quantity.required': 'Укажите количество',
+  'items.quantity.integer': 'Количество — целое число',
+  'items.quantity.min': 'Минимум 1',
+  'items.quantity.max': 'Максимум 99',
+  'items.price.required': 'Укажите цену',
+  'items.price.min': 'Цена не может быть отрицательной',
   'promoCode.async': 'Промокод не найден',
   'discount.min': 'Скидка не может быть отрицательной',
   'discount.max': 'Скидка не больше 30%',
@@ -38,15 +47,7 @@ export const formMessages = defineIssueMessages({
   'receiptEmail.email': 'Некорректный email для чека',
   'comment.maxLength': 'Не больше 500 символов',
   'agreeTerms.required': 'Нужно принять условия оферты',
-  'agreeTerms.cross': 'Нужно принять условия оферты',
-  'company.inn.cross': 'Неверная контрольная сумма ИНН',
-  'items.title.required': 'Введите наименование',
-  'items.quantity.required': 'Укажите количество',
-  'items.quantity.integer': 'Количество — целое число',
-  'items.quantity.min': 'Минимум 1',
-  'items.quantity.max': 'Максимум 99',
-  'items.price.required': 'Укажите цену',
-  'items.price.min': 'Цена не может быть отрицательной',
   'recipients.email.required': 'Введите email получателя',
   'recipients.email.email': 'Некорректный email получателя',
+  'company.inn.cross': 'Неверная контрольная сумма ИНН',
 });

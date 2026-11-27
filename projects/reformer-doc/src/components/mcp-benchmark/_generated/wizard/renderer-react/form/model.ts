@@ -1,4 +1,4 @@
-// @reformer-form-build fedab1f5006533ea собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
+// @reformer-form-build 0c7cd2e340f95f06 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Модель формы «Оформление заказа» — источник истины для всех остальных файлов.
  * Валидация, поведение и схема ссылаются на ЭТИ пути; менять их надо здесь.
@@ -23,11 +23,20 @@ export type RecipientsItem = {
   primary: boolean;
 };
 
-export type OformlenieZakazaShape = {
+export type Address = {
+  /** Город */
+  city: string | null;
+  /** Улица */
+  street: string | null;
+  /** Дом */
+  house: string | null;
+};
+
+export type Order = {
   items: ItemsItem[];
   recipients: RecipientsItem[];
   /** Тип покупателя */
-  customerType: string;
+  customerType: 'person' | 'company';
   contact: {
     /** Фамилия */
     lastName: string;
@@ -47,27 +56,13 @@ export type OformlenieZakazaShape = {
     inn: string | null;
   };
   /** Способ получения */
-  deliveryMethod: string;
-  deliveryAddress: {
-    /** Город */
-    city: string | null;
-    /** Улица */
-    street: string | null;
-    /** Дом */
-    house: string | null;
-  };
+  deliveryMethod: 'pickup' | 'courier' | 'post';
+  deliveryAddress: Address;
   /** Дата доставки */
-  deliveryDate: string | null;
+  deliveryDate: Date | null;
   /** Адрес для счёта совпадает с адресом доставки */
   billingSame: boolean;
-  billingAddress: {
-    /** Город */
-    city: string | null;
-    /** Улица */
-    street: string | null;
-    /** Дом */
-    house: string | null;
-  };
+  billingAddress: Address;
   /** Сумма товаров */
   subtotal: number;
   /** Промокод */
@@ -77,7 +72,7 @@ export type OformlenieZakazaShape = {
   /** Итого */
   total: number;
   /** Способ оплаты */
-  paymentMethod: string;
+  paymentMethod: 'card' | 'cash' | 'invoice';
   /** Email для чека */
   receiptEmail: string | null;
   /** Комментарий к заказу */
@@ -92,7 +87,7 @@ export type OformlenieZakazaShape = {
 
 /** Шаблон нового элемента массива `items`. */
 const blankItemsItem = (): ItemsItem => ({
-  title: "",
+  title: '',
   quantity: 1,
   price: null,
   lineTotal: 0,
@@ -100,47 +95,47 @@ const blankItemsItem = (): ItemsItem => ({
 
 /** Шаблон нового элемента массива `recipients`. */
 const blankRecipientsItem = (): RecipientsItem => ({
-  email: "",
+  email: '',
   primary: false,
 });
 
 /** Модель формы — по одной на сборку: `createForm({ model: createFormModel(), … })`. */
 export const createFormModel = () =>
-  createModel<OformlenieZakazaShape>({
-    items: arrayOf(blankItemsItem, [{"title":"","quantity":1,"price":null,"lineTotal":0}]),
-    recipients: arrayOf(blankRecipientsItem, [{"email":"","primary":false}]),
-    customerType: "person",
+  createModel<Order>({
+    items: arrayOf(blankItemsItem, [blankItemsItem()]),
+    recipients: arrayOf(blankRecipientsItem, [{ ...blankRecipientsItem(), primary: true }]),
+    customerType: 'person',
     contact: {
-      lastName: "",
-      firstName: "",
+      lastName: '',
+      firstName: '',
     },
-    email: "",
-    phone: "",
-    birthDate: "",
+    email: '',
+    phone: '',
+    birthDate: '',
     company: {
-      name: "",
-      inn: "",
+      name: '',
+      inn: '',
     },
-    deliveryMethod: "pickup",
+    deliveryMethod: 'pickup',
     deliveryAddress: {
-      city: "",
-      street: "",
-      house: "",
+      city: '',
+      street: '',
+      house: '',
     },
     deliveryDate: null,
     billingSame: true,
     billingAddress: {
-      city: "",
-      street: "",
-      house: "",
+      city: '',
+      street: '',
+      house: '',
     },
     subtotal: 0,
-    promoCode: "",
+    promoCode: '',
     discount: 0,
     total: 0,
-    paymentMethod: "card",
-    receiptEmail: "",
-    comment: "",
+    paymentMethod: 'card',
+    receiptEmail: '',
+    comment: '',
     agreeTerms: false,
     newsletter: false,
     sources: [],

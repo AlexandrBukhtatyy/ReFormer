@@ -1,4 +1,4 @@
-// Снимок прогона 20261121T003557Z-5d82.registration-create.core.mcp-dsl.sonnet.r1 — пишет
+// Снимок прогона 20261127T001543Z-sonnet-reg.registration-create.core.mcp-dsl.sonnet.r1 — пишет
 // стенд замеров MCP (mcp-examples-docs.mjs), руками не править.
 import type { McpExampleFile } from '../../../example-types';
 import file0 from './form/index.tsx?raw';
@@ -11,7 +11,7 @@ import file6 from './form/api.ts?raw';
 import steps from './steps.json';
 import prompt from './prompt.md.txt?raw';
 
-export { FormaRegistratsiiForm as Form } from './form/index';
+export { Form as Form } from './form/index';
 export { steps, prompt };
 export const spec = null;
 
