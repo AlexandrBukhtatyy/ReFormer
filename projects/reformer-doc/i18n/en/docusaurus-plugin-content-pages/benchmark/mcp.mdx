@@ -42,11 +42,14 @@ Every chart has its own switches — the **model** (one, Sonnet and Opus togethe
 above their tabs. The text describes the Claude Sonnet 5.5 measurement — it has both arms and all
 ten scenarios. Claude Opus 5.5 ran the same full matrix; compare the two with the “Sonnet and Opus”
 option. Both Claude models were measured again on November 27, 2026, now with the browser check.
-The local models are measurements of November 21 and 20 on the previous bench, and their rerun is
-under way: Qwen2.5-Coder 14B (LM Studio) ran the three registration scenarios in both arms, three
-repeats each — 52 valid runs of 54; Gemma 4 26B (Ollama) — only the arm with MCP on registration,
-one repeat each. Their cost is not counted, and a run is capped at 25 minutes. With several models the summaries and the spread use only the scenario × stack cells
-every one of them ran; hover a model to fade the others.
+Qwen2.5-Coder 14B (LM Studio) was measured again on November 28 on the same bench: the three
+registration scenarios in both arms, three repeats each, all 54 runs valid. Creating and editing
+with MCP were measured once more the same day — after fixing two server bugs the first measurement
+found; the other cells come from the first one. Gemma 4 26B (Ollama) is
+the measurement of November 20 on the previous bench, only the arm with MCP on registration, one
+repeat each; its rerun is still ahead. The cost of the local models is not counted, and a run is
+capped at 25 minutes. With several models the summaries and the spread use only the scenario ×
+stack cells every one of them ran; hover a model to fade the others.
 
 <McpRunInfo />
 
@@ -65,9 +68,17 @@ every one of them ran; hover a model to fade the others.
 - **A stronger model does not replace the server.** Claude Opus passed 83 runs of 90 without MCP
   and all 90 with it. Sonnet with MCP passed 86 of 90 for $9.08 — ten times cheaper than Opus
   without the server ($90.95). In every arm Opus costs about twice as much as Sonnet.
-- **The server carries a weak local model.** In the measurement of November 21 Qwen2.5-Coder 14B
-  passed 24 runs of 27 on registration with MCP and none of 25 without the server: the model writes
-  a couple of files outside the module layout and stops.
+- **The server carries a weak local model.** Qwen2.5-Coder 14B passed 26 runs of 27 on
+  registration with MCP and none of 27 without the server: the module it writes by hand fails the
+  type check in 24 runs, and the model ends its work after a median three steps without checking
+  it. The only failure with MCP is the captcha, which the model checks case-sensitively. The first
+  measurement gave 19 of 27 with MCP and showed two server bugs. The plan gave a single-page form a
+  wizard stage when the model passed the module layout along with the task — in four creations the
+  form was split into two steps, and the submit button ended up only on the second one. In one edit
+  the model spent 26 steps in a row setting the button text with a call the builder did not know,
+  and the server answered with a template instead of a ready call. Both bugs are fixed; in the
+  rerun the model never wrote such a call. All runs with MCP took 17 minutes, without the server
+  59; the median run with MCP is four times shorter, 0.5 minutes against 2.0.
 
 ## The approaches side by side
 
@@ -82,7 +93,7 @@ of tasks — Sonnet and Opus all ten scenarios, the local models only registrati
   worse: 17 creations of 27 for Sonnet and 21 of 27 for Opus. It is the slowest and the most
   expensive approach for both models; the local model passed no run with it.
 - **With MCP** passes more runs for every model that has both arms: 86 of 90 for Sonnet, 90 of 90
-  for Opus, 24 of 27 for Qwen2.5-Coder 14B; for the Claude models it also costs less. Creating a
+  for Opus, 26 of 27 for Qwen2.5-Coder 14B; for the Claude models it also costs less. Creating a
   form passes almost every time for Sonnet and Opus — 26 and 27 of 27.
 
 ## Spread of runs
@@ -277,7 +288,14 @@ the “Компания” step follows “Покупатель”; for a privat
   inside the working directory, plus the server tools in the arm with MCP. A run's time is the
   scenario limit adjusted for a slow model, but no more than 25 minutes: a model stuck in an edit
   loop would go on for up to 100 minutes a run. The cap does not touch the Claude models: the
-  longest Sonnet run took 5.8 minutes, the longest Opus run 6.5 minutes.
+  longest Sonnet run took 5.8 minutes, the longest Opus run 6.5 minutes. Qwen2.5-Coder 14B in LM
+  Studio writes a tool call as the text of its reply — a JSON object, not a call: the bench parses
+  such a call and runs it, and that is how every Qwen call went in both arms. When a call cannot be
+  parsed, or the model answers without having started the work, the bench tells it once per run
+  that the call was not run and why — alike in both arms. Since November 28 the parsing is more
+  tolerant of template strings and string concatenation in code, so the Qwen numbers cannot be
+  compared directly with its earlier measurement of November 21. In this measurement 6 runs got
+  the notice, all of them without MCP; none of them passed.
 - **The check** — static (types, stack, file layout), behavioral — probes from the scenario
   contract fill the form and compare values, rule errors, reactions and wizard steps — and in a
   browser: the form is mounted on a page and the check looks at the field labels and their order,
@@ -291,7 +309,7 @@ the “Компания” step follows “Покупатель”; for a privat
   subscription, so the cost is the Claude Code estimate at API prices, not a bill. Input tokens
   include cache reads and writes.
 
-Limitations: the full matrix so far only for Claude Sonnet and Claude Opus; Qwen and Gemma were
-measured on November 20–21 on the previous bench — without the browser check and with a loader that
-did not see the JSON form registry of an agent without MCP; edits and removals start from a form the
+Limitations: the full matrix so far only for Claude Sonnet and Claude Opus, for Qwen only
+registration; Gemma was measured on November 20 on the previous bench — without the browser check
+and with a loader that did not see the JSON form registry of an agent without MCP; edits and removals start from a form the
 server built — this helps the arm without MCP, as the layout is already in front of it.

@@ -1,115 +1,103 @@
 {
-  "batches": ["20261121T004231Z-e54f"],
-  "date": "2026-11-21",
+  "batches": ["20261128T012406Z-qwen-reg", "20261128T091505Z-qwen-fix"],
+  "date": "2026-11-28",
   "model": "qwen2.5-coder-14b",
   "repeats": 3,
   "targets": ["core", "renderer-json", "renderer-react"],
   "arms": ["no-mcp", "mcp-dsl"],
   "summary": {
     "no-mcp": {
-      "runs": 25,
+      "runs": 27,
       "passes": 0,
-      "score": 0.5804399999999998,
-      "minutesTotal": 33.16666666666667,
-      "minutesMedian": 0.8,
+      "score": 0.4617777777777778,
+      "minutesTotal": 58.94758333333335,
+      "minutesMedian": 1.98275,
       "costTotal": null,
       "costMedian": null,
       "costPerPass": null,
       "turnsMedian": 3,
-      "outputMedian": 1344,
-      "inputMedian": 8930,
+      "outputMedian": 2058,
+      "inputMedian": 8774,
       "mcpCalls": 0,
       "operations": {
         "create": {
-          "runs": 7,
+          "runs": 9,
           "passes": 0,
-          "minutesMedian": 0.6666666666666666,
+          "minutesMedian": 1.5651,
           "costTotal": null
         },
         "edit": {
           "runs": 9,
           "passes": 0,
-          "minutesMedian": 1.2833333333333334,
+          "minutesMedian": 1.3417333333333332,
           "costTotal": null
         },
         "delete": {
           "runs": 9,
           "passes": 0,
-          "minutesMedian": 0.8,
+          "minutesMedian": 1.9959333333333333,
           "costTotal": null
         }
       },
       "createFailures": [
         {
-          "check": "workspace.layout",
-          "runs": 7
-        },
-        {
           "check": "static.tsc",
-          "runs": 6
+          "runs": 9
         },
         {
-          "check": "runtime.form",
-          "runs": 4
+          "check": "runtime.structure.fields",
+          "runs": 9
         },
         {
-          "check": "runtime.load",
-          "runs": 3
+          "check": "runtime.probe.sample-valid",
+          "runs": 9
         },
         {
-          "check": "static.stack",
-          "runs": 2
+          "check": "runtime.probe.login-required",
+          "runs": 9
+        },
+        {
+          "check": "runtime.probe.login-too-short",
+          "runs": 9
         }
       ]
     },
     "mcp-dsl": {
       "runs": 27,
-      "passes": 24,
-      "score": 0.9596296296296296,
-      "minutesTotal": 15.299999999999997,
-      "minutesMedian": 0.4666666666666667,
+      "passes": 26,
+      "score": 0.9985925925925926,
+      "minutesTotal": 17.309516666666664,
+      "minutesMedian": 0.52325,
       "costTotal": null,
       "costMedian": null,
       "costPerPass": null,
       "turnsMedian": 4,
-      "outputMedian": 487,
-      "inputMedian": 26043,
-      "mcpCalls": 95,
+      "outputMedian": 429,
+      "inputMedian": 26541,
+      "mcpCalls": 94,
       "operations": {
         "create": {
           "runs": 9,
-          "passes": 6,
-          "minutesMedian": 0.85,
+          "passes": 8,
+          "minutesMedian": 0.9057666666666667,
           "costTotal": null
         },
         "edit": {
           "runs": 9,
           "passes": 9,
-          "minutesMedian": 0.4166666666666667,
+          "minutesMedian": 0.52325,
           "costTotal": null
         },
         "delete": {
           "runs": 9,
           "passes": 9,
-          "minutesMedian": 0.2833333333333333,
+          "minutesMedian": 0.2607833333333333,
           "costTotal": null
         }
       },
       "createFailures": [
         {
           "check": "runtime.probe.captcha-any-case",
-          "runs": 2
-        },
-        {
-          "check": "workspace.entry",
-          "runs": 1
-        },
-        {
-          "check": "static.tsc",
-          "runs": 1
-        },
-        {
-          "check": "runtime.load",
           "runs": 1
         }
       ]
@@ -124,17 +112,17 @@
       "tags": ["validation", "cross", "async", "submit"],
       "arms": {
         "no-mcp": {
-          "runs": 7,
+          "runs": 9,
           "passes": 0,
-          "score": 0.45599999999999996,
-          "minutesTotal": 4.983333333333333,
-          "minutesMedian": 0.6666666666666666,
+          "score": 0.2985555555555555,
+          "minutesTotal": 15.368599999999999,
+          "minutesMedian": 1.5651,
           "costTotal": null,
           "costMedian": null,
           "costPerPass": null,
           "turnsMedian": 2,
-          "outputMedian": 1100,
-          "inputMedian": 3667,
+          "outputMedian": 1567,
+          "inputMedian": 4427,
           "mcpCalls": 0,
           "targets": {
             "core": {
@@ -142,36 +130,36 @@
               "passes": 0
             },
             "renderer-json": {
-              "runs": 2,
+              "runs": 3,
               "passes": 0
             },
             "renderer-react": {
-              "runs": 2,
+              "runs": 3,
               "passes": 0
             }
           }
         },
         "mcp-dsl": {
           "runs": 9,
-          "passes": 6,
-          "score": 0.8788888888888889,
-          "minutesTotal": 8.4,
-          "minutesMedian": 0.85,
+          "passes": 8,
+          "score": 0.9957777777777778,
+          "minutesTotal": 9.518783333333332,
+          "minutesMedian": 0.9057666666666667,
           "costTotal": null,
           "costMedian": null,
           "costPerPass": null,
           "turnsMedian": 6,
-          "outputMedian": 1012,
-          "inputMedian": 48318,
-          "mcpCalls": 47,
+          "outputMedian": 764,
+          "inputMedian": 47066,
+          "mcpCalls": 44,
           "targets": {
             "core": {
               "runs": 3,
-              "passes": 2
+              "passes": 3
             },
             "renderer-json": {
               "runs": 3,
-              "passes": 2
+              "passes": 3
             },
             "renderer-react": {
               "runs": 3,
@@ -191,15 +179,15 @@
         "no-mcp": {
           "runs": 9,
           "passes": 0,
-          "score": 0.7761111111111111,
-          "minutesTotal": 13.516666666666666,
-          "minutesMedian": 0.8,
+          "score": 0.6707777777777778,
+          "minutesTotal": 29.719883333333332,
+          "minutesMedian": 1.9959333333333333,
           "costTotal": null,
           "costMedian": null,
           "costPerPass": null,
-          "turnsMedian": 6,
-          "outputMedian": 1344,
-          "inputMedian": 12416,
+          "turnsMedian": 4,
+          "outputMedian": 2887,
+          "inputMedian": 12262,
           "mcpCalls": 0,
           "targets": {
             "core": {
@@ -220,15 +208,15 @@
           "runs": 9,
           "passes": 9,
           "score": 1,
-          "minutesTotal": 2.8333333333333335,
-          "minutesMedian": 0.2833333333333333,
+          "minutesTotal": 2.6264166666666666,
+          "minutesMedian": 0.2607833333333333,
           "costTotal": null,
           "costMedian": null,
           "costPerPass": null,
           "turnsMedian": 4,
-          "outputMedian": 202,
-          "inputMedian": 22954,
-          "mcpCalls": 25,
+          "outputMedian": 201,
+          "inputMedian": 23374,
+          "mcpCalls": 26,
           "targets": {
             "core": {
               "runs": 3,
@@ -256,15 +244,15 @@
         "no-mcp": {
           "runs": 9,
           "passes": 0,
-          "score": 0.4815555555555555,
-          "minutesTotal": 14.666666666666666,
-          "minutesMedian": 1.2833333333333334,
+          "score": 0.41600000000000004,
+          "minutesTotal": 13.8591,
+          "minutesMedian": 1.3417333333333332,
           "costTotal": null,
           "costMedian": null,
           "costPerPass": null,
-          "turnsMedian": 3,
-          "outputMedian": 1908,
-          "inputMedian": 8974,
+          "turnsMedian": 4,
+          "outputMedian": 2058,
+          "inputMedian": 9829,
           "mcpCalls": 0,
           "targets": {
             "core": {
@@ -285,15 +273,15 @@
           "runs": 9,
           "passes": 9,
           "score": 1,
-          "minutesTotal": 4.066666666666666,
-          "minutesMedian": 0.4166666666666667,
+          "minutesTotal": 5.164316666666667,
+          "minutesMedian": 0.52325,
           "costTotal": null,
           "costMedian": null,
           "costPerPass": null,
           "turnsMedian": 4,
-          "outputMedian": 487,
-          "inputMedian": 26043,
-          "mcpCalls": 23,
+          "outputMedian": 429,
+          "inputMedian": 26541,
+          "mcpCalls": 24,
           "targets": {
             "core": {
               "runs": 3,
@@ -313,57 +301,59 @@
     }
   ],
   "runs": [
-    {"arm":"mcp-dsl","scenario":"registration-create","target":"core","kind":"create","repeat":1,"pass":false,"score":0.955,"minutes":0.8666666666666667,"cost":null,"output":855,"input":48318,"turns":6,"failed":["runtime.probe.captcha-any-case"]},
-    {"arm":"mcp-dsl","scenario":"registration-create","target":"core","kind":"create","repeat":2,"pass":true,"score":1,"minutes":0.8333333333333334,"cost":null,"output":887,"input":58856,"turns":7},
-    {"arm":"mcp-dsl","scenario":"registration-create","target":"core","kind":"create","repeat":3,"pass":true,"score":1,"minutes":0.85,"cost":null,"output":1012,"input":38971,"turns":5},
-    {"arm":"no-mcp","scenario":"registration-create","target":"core","kind":"create","repeat":1,"pass":false,"score":0.167,"minutes":1.25,"cost":null,"output":1945,"input":4742,"turns":2,"failed":["static.stack","static.tsc","workspace.layout","static.validateCode","runtime.load"]},
-    {"arm":"no-mcp","scenario":"registration-create","target":"core","kind":"create","repeat":2,"pass":false,"score":0.667,"minutes":0.7,"cost":null,"output":1100,"input":3915,"turns":2,"failed":["workspace.layout","runtime.load"]},
-    {"arm":"no-mcp","scenario":"registration-create","target":"core","kind":"create","repeat":3,"pass":false,"score":0.571,"minutes":0.5166666666666667,"cost":null,"output":767,"input":3375,"turns":2,"failed":["static.tsc","workspace.layout","runtime.form"]},
-    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":1,"pass":true,"score":1,"minutes":1,"cost":null,"output":1035,"input":61348,"turns":7},
-    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":2,"pass":true,"score":1,"minutes":0.75,"cost":null,"output":817,"input":47352,"turns":6},
-    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":3,"pass":false,"score":0,"minutes":0.75,"cost":null,"output":1139,"input":19486,"turns":3,"failed":["workspace.entry","static.tsc","runtime.load"]},
-    {"arm":"no-mcp","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":2,"pass":false,"score":0.429,"minutes":0.75,"cost":null,"output":1215,"input":3404,"turns":2,"failed":["static.stack","static.tsc","workspace.layout","runtime.form"]},
-    {"arm":"no-mcp","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":3,"pass":false,"score":0.429,"minutes":0.5666666666666667,"cost":null,"output":943,"input":3667,"turns":2,"failed":["static.tsc","workspace.layout","static.validateCode","runtime.form"]},
-    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":1,"pass":true,"score":1,"minutes":1.0666666666666667,"cost":null,"output":1221,"input":49756,"turns":6},
-    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":2,"pass":true,"score":1,"minutes":1.5666666666666667,"cost":null,"output":1741,"input":78250,"turns":8},
-    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":3,"pass":false,"score":0.955,"minutes":0.7166666666666667,"cost":null,"output":681,"input":45722,"turns":6,"failed":["runtime.probe.captcha-any-case"]},
-    {"arm":"no-mcp","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":2,"pass":false,"score":0.429,"minutes":0.5333333333333333,"cost":null,"output":867,"input":8930,"turns":5,"failed":["workspace.entry","static.tsc","workspace.layout","runtime.form"]},
-    {"arm":"no-mcp","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":3,"pass":false,"score":0.5,"minutes":0.6666666666666666,"cost":null,"output":1109,"input":3527,"turns":2,"failed":["static.tsc","workspace.layout","runtime.load"]},
-    {"arm":"mcp-dsl","scenario":"registration-delete","target":"core","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.38333333333333336,"cost":null,"output":295,"input":24737,"turns":4},
-    {"arm":"mcp-dsl","scenario":"registration-delete","target":"core","kind":"delete","repeat":2,"pass":true,"score":1,"minutes":0.21666666666666667,"cost":null,"output":192,"input":22861,"turns":4},
-    {"arm":"mcp-dsl","scenario":"registration-delete","target":"core","kind":"delete","repeat":3,"pass":true,"score":1,"minutes":0.2833333333333333,"cost":null,"output":241,"input":30185,"turns":5},
-    {"arm":"no-mcp","scenario":"registration-delete","target":"core","kind":"delete","repeat":1,"pass":false,"score":0.474,"minutes":3.283333333333333,"cost":null,"output":4675,"input":223072,"turns":30,"failed":["workspace.entry","runtime.structure.absent","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-too-long","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short"]},
-    {"arm":"no-mcp","scenario":"registration-delete","target":"core","kind":"delete","repeat":2,"pass":false,"score":0.5,"minutes":0.65,"cost":null,"output":1073,"input":14660,"turns":9,"failed":["workspace.entry","static.tsc","runtime.load"]},
-    {"arm":"no-mcp","scenario":"registration-delete","target":"core","kind":"delete","repeat":3,"pass":false,"score":0.714,"minutes":1.0166666666666666,"cost":null,"output":1702,"input":4860,"turns":3,"failed":["static.tsc","runtime.form"]},
-    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.6666666666666666,"cost":null,"output":288,"input":23707,"turns":4},
-    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":2,"pass":true,"score":1,"minutes":0.23333333333333334,"cost":null,"output":170,"input":17141,"turns":3},
-    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":3,"pass":true,"score":1,"minutes":0.3,"cost":null,"output":202,"input":22954,"turns":4},
-    {"arm":"no-mcp","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":1,"pass":false,"score":0.667,"minutes":4.083333333333333,"cost":null,"output":6148,"input":189937,"turns":30,"failed":["static.tsc","runtime.load"]},
-    {"arm":"no-mcp","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":2,"pass":false,"score":0.947,"minutes":0.7,"cost":null,"output":1116,"input":12416,"turns":6,"failed":["runtime.structure.absent"]},
-    {"arm":"no-mcp","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":3,"pass":false,"score":0.947,"minutes":0.6833333333333333,"cost":null,"output":1101,"input":11677,"turns":6,"failed":["runtime.structure.absent"]},
-    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.25,"cost":null,"output":173,"input":17143,"turns":3},
-    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":2,"pass":true,"score":1,"minutes":0.3,"cost":null,"output":247,"input":24328,"turns":4},
-    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":3,"pass":true,"score":1,"minutes":0.2,"cost":null,"output":174,"input":17148,"turns":3},
-    {"arm":"no-mcp","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":1,"pass":false,"score":0.947,"minutes":1.5333333333333334,"cost":null,"output":2410,"input":10201,"turns":4,"failed":["static.tsc"]},
-    {"arm":"no-mcp","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":2,"pass":false,"score":0.947,"minutes":0.7666666666666667,"cost":null,"output":1174,"input":17189,"turns":7,"failed":["runtime.structure.absent"]},
-    {"arm":"no-mcp","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":3,"pass":false,"score":0.842,"minutes":0.8,"cost":null,"output":1344,"input":5952,"turns":3,"failed":["runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.no-confirm-needed"]},
-    {"arm":"mcp-dsl","scenario":"registration-edit","target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.48333333333333334,"cost":null,"output":502,"input":26112,"turns":4},
-    {"arm":"mcp-dsl","scenario":"registration-edit","target":"core","kind":"edit","repeat":2,"pass":true,"score":1,"minutes":0.4666666666666667,"cost":null,"output":489,"input":26927,"turns":4},
-    {"arm":"mcp-dsl","scenario":"registration-edit","target":"core","kind":"edit","repeat":3,"pass":true,"score":1,"minutes":0.38333333333333336,"cost":null,"output":451,"input":19409,"turns":3},
-    {"arm":"no-mcp","scenario":"registration-edit","target":"core","kind":"edit","repeat":1,"pass":false,"score":0.286,"minutes":1.2833333333333334,"cost":null,"output":1875,"input":23759,"turns":5,"failed":["static.tsc","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-too-long","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-required","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","runtime.probe.password-needs-digit","runtime.probe.password-ten-with-digit","runtime.probe.phone-optional","runtime.probe.phone-format","runtime.probe.phone-valid"]},
-    {"arm":"no-mcp","scenario":"registration-edit","target":"core","kind":"edit","repeat":2,"pass":false,"score":0.5,"minutes":0.5833333333333334,"cost":null,"output":949,"input":4523,"turns":2,"failed":["workspace.entry","static.tsc","runtime.load"]},
-    {"arm":"no-mcp","scenario":"registration-edit","target":"core","kind":"edit","repeat":3,"pass":false,"score":0.5,"minutes":1.8,"cost":null,"output":2858,"input":8974,"turns":3,"failed":["workspace.entry","static.tsc","runtime.load"]},
-    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4,"cost":null,"output":365,"input":19432,"turns":3},
-    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":2,"pass":true,"score":1,"minutes":0.38333333333333336,"cost":null,"output":440,"input":19495,"turns":3},
-    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":3,"pass":true,"score":1,"minutes":0.4166666666666667,"cost":null,"output":487,"input":26043,"turns":4},
-    {"arm":"no-mcp","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.286,"minutes":0.85,"cost":null,"output":1394,"input":3207,"turns":2,"failed":["workspace.entry","static.tsc","runtime.structure.fields","runtime.structure.absent","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-too-long","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-required","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.password-needs-digit","runtime.probe.phone-optional","runtime.probe.phone-format","runtime.probe.phone-valid"]},
-    {"arm":"no-mcp","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":2,"pass":false,"score":0.667,"minutes":1.3166666666666667,"cost":null,"output":2151,"input":8909,"turns":4,"failed":["static.tsc","runtime.load"]},
-    {"arm":"no-mcp","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":3,"pass":false,"score":0.667,"minutes":2.5,"cost":null,"output":3971,"input":24054,"turns":6,"failed":["static.tsc","runtime.load"]},
-    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4,"cost":null,"output":390,"input":19365,"turns":3},
-    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":2,"pass":true,"score":1,"minutes":0.65,"cost":null,"output":754,"input":29941,"turns":4},
-    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":3,"pass":true,"score":1,"minutes":0.48333333333333334,"cost":null,"output":525,"input":27169,"turns":4},
-    {"arm":"no-mcp","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.643,"minutes":4.466666666666667,"cost":null,"output":6909,"input":12008,"turns":3,"failed":["runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.password-too-short","runtime.probe.captcha-any-case","runtime.probe.password-needs-digit","runtime.probe.password-ten-with-digit","runtime.probe.phone-optional","runtime.probe.phone-format","runtime.probe.phone-valid"]},
-    {"arm":"no-mcp","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":2,"pass":false,"score":0.571,"minutes":0.65,"cost":null,"output":1051,"input":5649,"turns":3,"failed":["static.tsc","static.validateCode","runtime.form"]},
-    {"arm":"no-mcp","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":3,"pass":false,"score":0.214,"minutes":1.2166666666666666,"cost":null,"output":1908,"input":10190,"turns":4,"failed":["static.tsc","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-too-long","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-required","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","runtime.probe.password-needs-digit","runtime.probe.password-ten-with-digit","runtime.probe.phone-optional","runtime.probe.phone-format","runtime.probe.phone-valid"]}
+    {"arm":"no-mcp","scenario":"registration-create","target":"core","kind":"create","repeat":1,"pass":false,"score":0.2,"minutes":2.4793666666666665,"cost":null,"output":3001,"input":9537,"turns":3,"failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","static.stack","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"registration-create","target":"core","kind":"create","repeat":2,"pass":false,"score":0.273,"minutes":1.2385166666666667,"cost":null,"output":1567,"input":4427,"turns":2,"failed":["static.tsc","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"registration-create","target":"core","kind":"create","repeat":3,"pass":false,"score":0.364,"minutes":1.0175333333333334,"cost":null,"output":1243,"input":4161,"turns":2,"failed":["static.tsc","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"mcp-dsl","scenario":"registration-create","target":"core","kind":"create","repeat":1,"pass":true,"score":1,"minutes":1.1811333333333334,"cost":null,"output":787,"input":57536,"turns":7},
+    {"arm":"mcp-dsl","scenario":"registration-create","target":"core","kind":"create","repeat":2,"pass":true,"score":1,"minutes":0.9057666666666667,"cost":null,"output":726,"input":40193,"turns":5},
+    {"arm":"mcp-dsl","scenario":"registration-create","target":"core","kind":"create","repeat":3,"pass":true,"score":1,"minutes":1.1894166666666666,"cost":null,"output":825,"input":60108,"turns":7},
+    {"arm":"no-mcp","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":1,"pass":false,"score":0.455,"minutes":1.5651,"cost":null,"output":1290,"input":4247,"turns":2,"failed":["static.tsc","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":2,"pass":false,"score":0.3,"minutes":2.512966666666667,"cost":null,"output":2079,"input":5100,"turns":2,"failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":3,"pass":false,"score":0.364,"minutes":2.33715,"cost":null,"output":1740,"input":6423,"turns":3,"failed":["static.tsc","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":1,"pass":true,"score":1,"minutes":0.6585166666666666,"cost":null,"output":585,"input":30136,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":2,"pass":false,"score":0.962,"minutes":0.5655166666666667,"cost":null,"output":529,"input":30064,"turns":4,"failed":["runtime.probe.captcha-any-case"]},
+    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-react","kind":"create","repeat":3,"pass":true,"score":1,"minutes":0.7079333333333333,"cost":null,"output":708,"input":47066,"turns":6},
+    {"arm":"no-mcp","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":2,"pass":false,"score":0.364,"minutes":0.9982666666666666,"cost":null,"output":1099,"input":3931,"turns":2,"failed":["static.tsc","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","static.stack","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":3,"pass":false,"score":0.167,"minutes":0.9274833333333333,"cost":null,"output":1105,"input":3987,"turns":2,"failed":["workspace.entry","static.tsc","runtime.load","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case"]},
+    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":1,"pass":true,"score":1,"minutes":0.8745833333333334,"cost":null,"output":764,"input":37535,"turns":5},
+    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":2,"pass":true,"score":1,"minutes":1.2154166666666666,"cost":null,"output":1160,"input":51348,"turns":6},
+    {"arm":"mcp-dsl","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":3,"pass":true,"score":1,"minutes":2.2205,"cost":null,"output":2156,"input":83129,"turns":8},
+    {"arm":"no-mcp","scenario":"registration-edit","target":"core","kind":"edit","repeat":1,"pass":false,"score":0.667,"minutes":2.56605,"cost":null,"output":2939,"input":41650,"turns":10,"failed":["static.tsc","runtime.probe.sample-valid","runtime.probe.captcha-any-case","runtime.probe.password-ten-with-digit","runtime.probe.phone-optional","browser.render","browser.aria","browser.axe","browser.absent","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"registration-edit","target":"core","kind":"edit","repeat":2,"pass":false,"score":0.5,"minutes":0.857,"cost":null,"output":1083,"input":7798,"turns":4,"failed":["workspace.entry","static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","runtime.probe.password-needs-digit","runtime.probe.password-ten-with-digit","runtime.probe.phone-optional","runtime.probe.phone-format"]},
+    {"arm":"no-mcp","scenario":"registration-edit","target":"core","kind":"edit","repeat":3,"pass":false,"score":0.606,"minutes":2.4993833333333333,"cost":null,"output":2660,"input":21284,"turns":6,"failed":["static.tsc","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.captcha-any-case","runtime.probe.password-ten-with-digit","runtime.probe.phone-optional","browser.render","browser.aria","browser.axe","browser.absent","browser.buttons"]},
+    {"arm":"mcp-dsl","scenario":"registration-edit","target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3882,"cost":null,"output":368,"input":19886,"turns":3},
+    {"arm":"mcp-dsl","scenario":"registration-edit","target":"core","kind":"edit","repeat":2,"pass":true,"score":1,"minutes":0.52325,"cost":null,"output":424,"input":19810,"turns":3},
+    {"arm":"mcp-dsl","scenario":"registration-edit","target":"core","kind":"edit","repeat":3,"pass":true,"score":1,"minutes":0.7932833333333333,"cost":null,"output":489,"input":27148,"turns":4},
+    {"arm":"no-mcp","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.364,"minutes":2.16345,"cost":null,"output":3035,"input":11748,"turns":4,"failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","runtime.probe.password-needs-digit","runtime.probe.password-ten-with-digit","runtime.probe.phone-optional","runtime.probe.phone-format","browser.render","browser.aria","browser.axe","browser.absent","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":2,"pass":false,"score":0.333,"minutes":0.69125,"cost":null,"output":855,"input":5941,"turns":2,"failed":["workspace.entry","static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","runtime.probe.password-needs-digit","runtime.probe.password-ten-with-digit","runtime.probe.phone-optional","runtime.probe.phone-format","static.stack"]},
+    {"arm":"no-mcp","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":3,"pass":false,"score":0.273,"minutes":0.7469333333333333,"cost":null,"output":1105,"input":3651,"turns":2,"failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","runtime.probe.password-needs-digit","runtime.probe.password-ten-with-digit","runtime.probe.phone-optional","runtime.probe.phone-format","browser.render","browser.aria","browser.axe","browser.absent","browser.buttons"]},
+    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.73625,"cost":null,"output":479,"input":28513,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":2,"pass":true,"score":1,"minutes":0.5199833333333334,"cost":null,"output":444,"input":26541,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-react","kind":"edit","repeat":3,"pass":true,"score":1,"minutes":0.7143166666666667,"cost":null,"output":476,"input":35173,"turns":5},
+    {"arm":"no-mcp","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.273,"minutes":0.64805,"cost":null,"output":885,"input":9829,"turns":5,"failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","runtime.probe.password-needs-digit","runtime.probe.password-ten-with-digit","runtime.probe.phone-optional","runtime.probe.phone-format","static.stack","browser.render","browser.aria","browser.axe","browser.absent","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":2,"pass":false,"score":0.364,"minutes":2.34525,"cost":null,"output":3414,"input":15534,"turns":5,"failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","runtime.probe.password-needs-digit","runtime.probe.password-ten-with-digit","runtime.probe.phone-optional","runtime.probe.phone-format","browser.render","browser.aria","browser.axe","browser.absent","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":3,"pass":false,"score":0.364,"minutes":1.3417333333333332,"cost":null,"output":2058,"input":8617,"turns":4,"failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","runtime.probe.password-needs-digit","runtime.probe.password-ten-with-digit","runtime.probe.phone-optional","runtime.probe.phone-format","browser.render","browser.aria","browser.axe","browser.absent","browser.buttons"]},
+    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4648833333333333,"cost":null,"output":370,"input":19751,"turns":3},
+    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":2,"pass":true,"score":1,"minutes":0.4484166666666667,"cost":null,"output":377,"input":19863,"turns":3},
+    {"arm":"mcp-dsl","scenario":"registration-edit","target":"renderer-json","kind":"edit","repeat":3,"pass":true,"score":1,"minutes":0.5757333333333333,"cost":null,"output":429,"input":26700,"turns":4},
+    {"arm":"no-mcp","scenario":"registration-delete","target":"core","kind":"delete","repeat":1,"pass":false,"score":0.875,"minutes":0.4714,"cost":null,"output":649,"input":4379,"turns":3,"failed":["runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.no-confirm-needed"]},
+    {"arm":"no-mcp","scenario":"registration-delete","target":"core","kind":"delete","repeat":2,"pass":false,"score":0.737,"minutes":7.39715,"cost":null,"output":10217,"input":252119,"turns":30,"failed":["workspace.entry","static.tsc","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.no-confirm-needed"]},
+    {"arm":"no-mcp","scenario":"registration-delete","target":"core","kind":"delete","repeat":3,"pass":false,"score":0.958,"minutes":1.9959333333333333,"cost":null,"output":2887,"input":21294,"turns":6,"failed":["runtime.structure.absent"]},
+    {"arm":"mcp-dsl","scenario":"registration-delete","target":"core","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.26053333333333334,"cost":null,"output":222,"input":23374,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-delete","target":"core","kind":"delete","repeat":2,"pass":true,"score":1,"minutes":0.22726666666666667,"cost":null,"output":201,"input":23334,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-delete","target":"core","kind":"delete","repeat":3,"pass":true,"score":1,"minutes":0.22321666666666667,"cost":null,"output":193,"input":23394,"turns":4},
+    {"arm":"no-mcp","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":1,"pass":false,"score":0.364,"minutes":2.8237666666666668,"cost":null,"output":3584,"input":112350,"turns":19,"failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.no-confirm-needed","browser.render","browser.aria","browser.axe","browser.absent","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":2,"pass":false,"score":0.364,"minutes":1.2182,"cost":null,"output":1730,"input":8774,"turns":4,"failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.no-confirm-needed","browser.render","browser.aria","browser.axe","browser.absent","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":3,"pass":false,"score":0.958,"minutes":0.92005,"cost":null,"output":1397,"input":7872,"turns":3,"failed":["runtime.structure.absent"]},
+    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.29546666666666666,"cost":null,"output":189,"input":23331,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":2,"pass":true,"score":1,"minutes":0.4051166666666667,"cost":null,"output":288,"input":24213,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-react","kind":"delete","repeat":3,"pass":true,"score":1,"minutes":0.2607833333333333,"cost":null,"output":196,"input":23452,"turns":4},
+    {"arm":"no-mcp","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":1,"pass":false,"score":0.917,"minutes":1.98275,"cost":null,"output":2627,"input":12262,"turns":4,"failed":["static.tsc","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":2,"pass":false,"score":0.5,"minutes":10.544766666666666,"cost":null,"output":12833,"input":373007,"turns":30,"failed":["workspace.entry","static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.no-confirm-needed"]},
+    {"arm":"no-mcp","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":3,"pass":false,"score":0.364,"minutes":2.365866666666667,"cost":null,"output":3198,"input":10510,"turns":3,"failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.no-confirm-needed","browser.render","browser.aria","browser.axe","browser.absent","browser.buttons"]},
+    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.37835,"cost":null,"output":204,"input":23298,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":2,"pass":true,"score":1,"minutes":0.32861666666666667,"cost":null,"output":221,"input":24205,"turns":4},
+    {"arm":"mcp-dsl","scenario":"registration-delete","target":"renderer-json","kind":"delete","repeat":3,"pass":true,"score":1,"minutes":0.24706666666666666,"cost":null,"output":171,"input":17536,"turns":3},
+    {"arm":"no-mcp","scenario":"registration-create","target":"renderer-json","kind":"create","repeat":1,"pass":false,"score":0.2,"minutes":2.2922166666666666,"cost":null,"output":3457,"input":10097,"turns":3,"failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.login-required","runtime.probe.login-too-short","runtime.probe.login-alphabet","runtime.probe.email-required","runtime.probe.email-format","runtime.probe.password-required","runtime.probe.password-too-short","runtime.probe.confirm-mismatch","runtime.probe.captcha-required","runtime.probe.captcha-wrong","runtime.probe.captcha-any-case","static.stack","browser.render","browser.aria","browser.axe","browser.buttons"]}
   ]
 }
