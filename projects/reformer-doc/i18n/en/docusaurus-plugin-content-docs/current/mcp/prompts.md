@@ -34,8 +34,8 @@ difference is who renders the form.
 Not every MCP client supports prompts. The same content is available through tools and resources:
 `get_context` assembles the context for a step, `plan_form` drafts the intent from a spec,
 `form_build` builds the form module from the intent, and the `reformer://guide` resource describes the
-whole path. The `code` argument of `add-feature` and `to-renderer` is the current `form.intent.json`;
-without it the agent reads the file from the form folder. Simply ask the AI:
+whole path. The `code` argument of `add-feature` and `to-renderer` is the current intent of the form;
+without it the agent looks at the form itself: `form_build {"dir": …, "show": "intent"}`. Simply ask the AI:
 
 ```
 Create a registration form with email, password and password confirmation

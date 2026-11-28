@@ -82,11 +82,11 @@ work without a network connection and a key.
 
 The `REFORMER_SURFACE` environment variable picks what the server gives the assistant:
 
-| Surface                         | What the assistant sees                                                         | When to use                                                                                      |
-| ------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `code-guided-dsl` (default)     | two tools, `search` and `execute`; both take JavaScript                         | create or change a form                                                                          |
-| `tools`                         | the [tool set](#tools), the [prompts](#prompts) and the [resources](#resources) | API reference for your own code, checking code with `validate_form`, your own `form.intent.json` |
-| `code`, `guided`, `code-guided` | experiments: Code Mode (one `run_script`) and profiles for small models         | measurements                                                                                     |
+| Surface                         | What the assistant sees                                                         | When to use                                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `code-guided-dsl` (default)     | two tools, `search` and `execute`; both take JavaScript                         | create or change a form                                                                                    |
+| `tools`                         | the [tool set](#tools), the [prompts](#prompts) and the [resources](#resources) | API reference for your own code, checking code with `validate_form`, the intent as a `form_build` argument |
+| `code`, `guided`, `code-guided` | experiments: Code Mode (one `run_script`) and profiles for small models         | measurements                                                                                               |
 
 ### Default: search and execute
 
@@ -116,7 +116,7 @@ claude mcp add --transport stdio reformer -e REFORMER_API_KEY=<your key> -e REFO
 ```
 
 Use the tool set when the assistant writes its own code next to a form and needs API reference,
-when your tooling writes `form.intent.json` itself and calls `form_build`, or when the client works
+when your tooling sends the intent to `form_build` itself, or when the client works
 through prompts.
 
 ## Tools
@@ -132,12 +132,13 @@ The server gives this set with `REFORMER_SURFACE=tools`.
 | `search_docs`     | Full-text search across the documentation of all packages, for when you can describe the task but cannot name it.                                   |
 | `list_symbols`    | Public symbols by kind, package or part of the name.                                                                                                |
 | `plan_form`       | A draft `<dir>/form.intent.json` from a markdown form spec: fields, rules from the spec tables, steps, arrays. Never overwrites an existing file.   |
-| `form_build`      | A form module on disk from a single `form.intent.json`: compiling, type-checking and writing the files; the agent edits only the intent.            |
+| `form_build`      | A form module on disk from the intent: compiling, type-checking and writing the files; the form is its code, hand-written code stays.               |
 | `validate_form`   | Pre-run checking: code (`kind: "code"`), JSON schema, behavior cycles, the whole bundle and the module's file names (`kind: "layout"`).             |
 | `report_issue`    | Save a problem you found and its solution as a separate JSON report in `<project root>/.reformer/issue_reports`.                                    |
 
-A form is created along one path: the grammar `form_build {"grammar":"base"}` → your own
-`<dir>/form.intent.json` (or a `plan_form` draft from a spec) → `form_build {"dir": …}`. The former
+A form is created along one path: the grammar `form_build {"grammar":"base"}` →
+`form_build {"dir": …, "intent": {…}}` (or a `plan_form` draft from a spec → `form_build {"dir": …}`).
+A built form is its code: a change sends only its records, hand-written code stays. The former
 `generate_form` and the aliases `validate_json_schema` and `check_behaviors` were removed in 7.0.
 
 The [builder AI assistant](/docs/builder/assistant) uses the same service with the same key: it takes

@@ -6,7 +6,7 @@ sidebar_position: 3
 
 The MCP server provides tools the AI can call to perform tasks. Which ones is decided by the
 `REFORMER_SURFACE` environment variable ([surfaces](./overview#surfaces)). By default there are two,
-`search` and `execute`. The set of ten tools — reference, building from `form.intent.json`, code
+`search` and `execute`. The set of ten tools — reference, building a form from its intent, code
 checking — comes with `REFORMER_SURFACE=tools`.
 
 ## Default: search and execute
@@ -54,8 +54,9 @@ console.log(await f.save());
 - The answer marks every edit with a `✓` or `✗` line naming the chain that made it and ends with a
   `Next:` line with ready code for `execute` — until an answer says `Done`.
 
-Every file of the form folder belongs to the server: a `form.intent.json` or a module edited by hand
-is put back to the server's last version.
+The form is its code. The server merges each edit into the module files, and code written by hand
+stays; an edit that cannot go in next to it is named with `file:line`. There is no
+`form.intent.json` in the folder: the server reads the form from its code.
 
 **`search`** only reads. Its code sees frozen data: `form` (fields with their rules and steps,
 arrays, steps, behavior, visibility, the submit button), `task` (the task and the parsed spec),
@@ -74,13 +75,13 @@ Ten tools. They run in the service, and the files — the form directory, the `p
 response ([what stays with you](./overview#what-stays-with-you-and-what-goes-to-the-service)). It is
 convenient to group the tools by the steps of working on a form.
 
-| Step                    | Tools                                                                                                    |
-| ----------------------- | -------------------------------------------------------------------------------------------------------- |
-| Figure out which API    | `choose_api` (requirement in your own words → operator), `get_context` (context for a build step)        |
-| Find reference material | `get_symbol_docs`, `list_symbols`, `find_recipe`, `search_docs`                                          |
-| Build the form          | `plan_form` (spec → a draft `form.intent.json`), `form_build` (`form.intent.json` → form module on disk) |
-| Check                   | `validate_form`: `kind` = `code`, `json-schema`, `behaviors`, `bundle`, `layout`                         |
-| Report a problem        | `report_issue`                                                                                           |
+| Step                    | Tools                                                                                              |
+| ----------------------- | -------------------------------------------------------------------------------------------------- |
+| Figure out which API    | `choose_api` (requirement in your own words → operator), `get_context` (context for a build step)  |
+| Find reference material | `get_symbol_docs`, `list_symbols`, `find_recipe`, `search_docs`                                    |
+| Build the form          | `plan_form` (spec → a draft), `form_build` (intent → form module on disk, hand-written code stays) |
+| Check                   | `validate_form`: `kind` = `code`, `json-schema`, `behaviors`, `bundle`, `layout`                   |
+| Report a problem        | `report_issue`                                                                                     |
 
 `generate_form`, which returned the form files as text, and the aliases `validate_json_schema` and
 `check_behaviors` were removed in 7.0 — a call answers "Unknown tool". Use `form_build` instead of
@@ -92,25 +93,33 @@ The role of each tool is described in the [Overview](./overview#tools). Below ar
 
 ## form_build
 
-Builds a form module on disk from a single file — `<dir>/form.intent.json`. The agent writes and
-edits only this file; `form_build` compiles it, cross-checks it, type-checks the result and writes
-all module files itself. The answer is diagnostics only.
+Builds a form module on disk from the intent the agent sends as an argument. `form_build` compiles
+it, cross-checks it, type-checks the result and writes all module files itself. The answer is
+diagnostics only.
 
-| Parameter | Type   | Required | Description                                                                                                                                                                           |
-| --------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dir`     | string | No       | the form folder inside the project, `form` by default; required at a monorepo root                                                                                                    |
-| `grammar` | string | No       | return the intent grammar instead of building: `base`, a section (`behavior`, `arrays`, `wizard`, `cross`, `async`, `parts`, `operators`, `nodes`), several comma-separated, or `all` |
+A built form is its code: a change sends only its records. A record replaces the one with the same
+key (a field or an array by `name`, a rule by `target`, a behavior by `kind` and `target`), a record
+with `"remove": true` removes it, the rest stays as the code has it. A new field with no place in the
+layout goes to the end of the form. The change is merged into the code: hand-written code stays.
+
+| Parameter | Type    | Required | Description                                                                                                                                                                           |
+| --------- | ------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dir`     | string  | No       | the form folder inside the project, `form` by default; required at a monorepo root                                                                                                    |
+| `intent`  | object  | No       | the records of the form that change; a new form — all of it                                                                                                                           |
+| `show`    | string  | No       | `"intent"` — return the form read from its code (and the hand-written code the server does not read); nothing is built                                                                |
+| `whole`   | boolean | No       | `true` — `intent` is the whole form: records it does not name go away                                                                                                                 |
+| `grammar` | string  | No       | return the intent grammar instead of building: `base`, a section (`behavior`, `arrays`, `wizard`, `cross`, `async`, `parts`, `operators`, `nodes`), several comma-separated, or `all` |
 
 - **Start with the grammar:** `form_build {"grammar":"base"}` needs neither a project nor a file;
-  further sections on demand. A call before `form.intent.json` exists also returns the grammar.
+  further sections on demand. A call with no form yet and no `intent` also returns the grammar.
 - **Nothing is written while errors remain.** Errors come as a list with the file and line.
-- **Built files start with the marker** `// @reformer-form-build`. A file edited by hand is detached:
-  the build keeps your version and says so. Delete the file to put it back under the build.
+- **Hand-written code in built files stays.** The build merges only the change of the form next to
+  it; what did not go in, the answer lists under `Not merged: N.` with `file:line`.
 - **`types.ts` and `api.ts` are yours from day one.** On the `core` stack `index.tsx` is a stub with
   samples (a field, visibility in JSX, `bundle.submission.submit`, steps): the build keeps it in step
   with the intent until you write your JSX markup there; from then on the file is yours and the build
-  type-checks it. Switching to a renderer target replaces an untouched stub and refuses to keep
-  markup written by hand.
+  type-checks it. On a renderer target the build merges its assembly into `index.tsx` and keeps
+  code written by hand.
 - **An unknown key of a record is an error** naming the nearest valid key (`unknown-key`). A
   component prop written next to the field (`placeholder`, `min`) is moved into `componentProps`
   with a note.
@@ -119,13 +128,13 @@ all module files itself. The answer is diagnostics only.
   `@reformer/core` and `@reformer/ui-kit` installed in the project.
 
 The module layout and the intent format are in the `06-form-directory-layout` recipe of the
-service's reference (`reformer://docs/mcp`, the "`form.intent.json`" section); `find_recipe` returns
-it too.
+service's reference (`reformer://docs/mcp`); `find_recipe` returns it too.
 
 ## plan_form
 
 Drafts `<dir>/form.intent.json` from a markdown spec: fields with types and components, rules from
-the spec tables, wizard steps, arrays. The draft is written to disk; the answer is a short summary and
+the spec tables, wizard steps, arrays. The draft is written to disk (the first build turns it into
+code and removes it); the answer is a short summary and
 a list of what to finish by hand (formulas of computed fields and visibility conditions are not
 extracted from the text).
 
