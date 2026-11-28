@@ -53,17 +53,17 @@ export const SHARED: Record<DemoFormId, SharedTab[]> = {
       id: 'document',
       file: file(`${BENCH}/cross/registration.form.json`, registrationDocument),
     },
-    { id: 'assembly', file: file(`${BENCH}/cross/registration.ts`, registrationAssembly) },
     {
       id: 'rules',
       file: file(`${BENCH}/libs/reformer-kit/registration-rules.ts`, registrationRules),
     },
+    { id: 'assembly', file: file(`${BENCH}/cross/registration.ts`, registrationAssembly) },
   ],
   credit: [
     { id: 'document', file: file(`${BENCH}/cross/credit.form.json`, creditDocument) },
-    { id: 'assembly', file: file(`${BENCH}/cross/credit.ts`, creditAssembly) },
     { id: 'rules', file: file(`${BENCH}/libs/reformer-kit/credit/rules.ts`, creditRules) },
     { id: 'behavior', file: file(`${BENCH}/libs/reformer-kit/credit/behavior.ts`, creditBehavior) },
+    { id: 'assembly', file: file(`${BENCH}/cross/credit.ts`, creditAssembly) },
   ],
 };
 
