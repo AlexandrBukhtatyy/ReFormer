@@ -252,8 +252,7 @@
   text-align: left;
 }
 
-.map tbody th,
-.map tfoot th {
+.map tbody th {
   padding-right: 1rem;
   font-weight: 400;
   text-align: left;
@@ -268,75 +267,21 @@
   color: var(--mc-muted);
 }
 
-.map tfoot th {
-  padding-top: 0.6rem;
-  font-weight: 600;
-}
-
-.map tfoot td {
-  padding-top: 0.6rem;
-}
-
-/* Итог по стекам под общим: строка на стек, подпись с отступом — часть «Всего». */
-.map tfoot .stackRow th {
-  padding-top: 0;
-  padding-left: 0.9rem;
-  font-weight: 400;
-  color: var(--mc-muted);
-}
-
-.map tfoot .stackRow td {
-  padding-top: 0;
-}
-
 .armHead {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
 }
 
-.statusTile {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  min-width: 6.5rem;
-  height: 2rem;
-  border-radius: 8px;
-  color: var(--ifm-font-color-base);
-  cursor: default;
-}
-
-.glyph {
-  font-size: 0.78rem;
-  color: var(--ifm-color-emphasis-800);
-}
-
 .good {
   background: color-mix(in srgb, var(--ifm-color-success) 16%, var(--ifm-background-color));
-}
-
-.part {
-  background: color-mix(in srgb, var(--ifm-color-warning) 30%, var(--ifm-background-color));
 }
 
 .bad {
   background: color-mix(in srgb, var(--ifm-color-danger) 22%, var(--ifm-background-color));
 }
 
-.mini {
-  min-width: 1.6rem;
-  height: 1.25rem;
-  border-radius: 5px;
-  font-size: 0.72rem;
-}
-
 @media (max-width: 480px) {
-  .statusTile {
-    min-width: 3.6rem;
-    font-size: 0.8rem;
-  }
-
   .map thead th {
     white-space: normal;
     font-size: 0.7rem;
@@ -353,16 +298,93 @@
   }
 }
 
-/* Заголовок столбца карты для всех моделей: модель, под ней плечо. */
-.headLines {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.2;
-  text-align: left;
+/* Путь по запросам: клетка запроса — ✓/✗ на фоне итога, ↺ в углу — начат с эталонной формы. */
+.journey {
+  border-spacing: 0.2rem 0.2rem;
 }
 
-.headSub {
-  font-weight: 400;
+.journey thead th {
+  font-weight: 500;
   color: var(--mc-muted);
+}
+
+.journey thead .stepGroup {
+  padding-bottom: 0;
+  border-bottom: 1px solid var(--ifm-color-emphasis-300);
+  font-weight: 600;
+  color: var(--ifm-color-emphasis-800);
+}
+
+.journey tbody th {
+  padding-left: 0.9rem;
+}
+
+.stepCell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  color: var(--ifm-color-emphasis-900);
+  cursor: default;
+}
+
+.mini {
+  width: 1.3rem;
+  height: 1.2rem;
+  border-radius: 4px;
+  font-size: 0.7rem;
+}
+
+.restart,
+.restartKey {
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ifm-color-danger-darkest);
+}
+
+.restart {
+  position: absolute;
+  top: -0.3rem;
+  right: -0.3rem;
+  padding: 0.05rem;
+  border-radius: 50%;
+  background: var(--ifm-background-color);
+}
+
+.restartStand {
+  color: var(--mc-muted);
+}
+
+.totalCell {
+  padding: 0 0.35rem !important;
+  text-align: right;
+}
+
+.stepList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.15rem 1rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--ifm-color-emphasis-800);
+}
+
+.stepNo {
+  font-variant-numeric: tabular-nums;
+  color: var(--mc-muted);
+}
+
+@media (max-width: 480px) {
+  .stepCell {
+    width: 1.5rem;
+    height: 1.5rem;
+    font-size: 0.72rem;
+  }
 }

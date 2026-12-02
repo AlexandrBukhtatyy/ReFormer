@@ -3,27 +3,24 @@
  * (оба, без MCP, с MCP).
  *
  * Выбор — свой у каждого блока с переключателем: он меняет только графики рядом с кнопками.
- * Карточки сценариев во вкладках делят один выбор с переключателем над вкладками (общий выбор по
- * имени — `useSharedScope`). Наведение на модель приглушает остальные модели до 15% — тоже только в
- * своём блоке.
+ * Наведение на модель приглушает остальные модели до 15% — тоже только в своём блоке.
  *
  * Вид блока — серии «модель × плечо» и их прогоны. Одна модель — все её прогоны и готовые сводки из
- * файла. Несколько моделей — только ячейки «сценарий × стек», которые есть у каждой модели вида:
- * иначе 180 прогонов одной модели сравнивались бы с девятью прогонами другой на другом наборе
- * задач. Сводки тогда считаются здесь же из прогонов — так же, как их считает mcp-value-docs.mjs.
- * Карточки и карта сценариев сравнивают один сценарий и берут все прогоны.
+ * файла. Несколько моделей — только ячейки «запрос пути × стек», которые есть у каждой модели вида:
+ * иначе полный путь одной модели сравнивался бы с частью пути другой. Сводки тогда считаются здесь
+ * же из прогонов — так же, как их считает mcp-value-docs.mjs.
  */
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useState } from 'react';
 import opus from '@site/src/data/mcp-benchmark-opus.json';
 import sonnet from '@site/src/data/mcp-benchmark.json';
 import type {
   ArmId,
   ArmTotals,
+  JourneyResult,
+  JourneyStep,
   McpBenchData,
   Operation,
   RunResult,
-  ScenarioArm,
-  ScenarioResult,
 } from './types';
 
 type Lang = 'ru' | 'en';
@@ -134,53 +131,6 @@ export function useScope(): Scope {
   );
 }
 
-interface SharedState {
-  model: ModelChoice;
-  arm: ArmChoice;
-  hovered: string | null;
-}
-
-const shared = new Map<string, SharedState>();
-const listeners = new Map<string, Set<() => void>>();
-const INITIAL: SharedState = { model: DEFAULT_MODEL, arm: ALL, hovered: null };
-
-function sharedStore(name: string) {
-  const read = () => shared.get(name) ?? INITIAL;
-  const write = (patch: Partial<SharedState>) => {
-    shared.set(name, { ...read(), ...patch });
-    listeners.get(name)?.forEach((listener) => listener());
-  };
-  const subscribe = (listener: () => void) => {
-    const own = listeners.get(name) ?? new Set<() => void>();
-    own.add(listener);
-    listeners.set(name, own);
-    return () => {
-      own.delete(listener);
-    };
-  };
-  return { read, write, subscribe };
-}
-
-/**
- * Выбор, общий для блоков с одним именем: переключатель над вкладками сценариев и карточки в них.
- * На сервере — выбор по умолчанию.
- */
-export function useSharedScope(name: string): Scope {
-  const store = useMemo(() => sharedStore(name), [name]);
-  const state = useSyncExternalStore(store.subscribe, store.read, () => INITIAL);
-  return useMemo(
-    () => ({
-      ...state,
-      setModel: (model: ModelChoice) => store.write({ model, hovered: null }),
-      setArm: (arm: ArmChoice) => store.write({ arm, hovered: null }),
-      hover: (hovered: string | null) => {
-        if (store.read().hovered !== hovered) store.write({ hovered });
-      },
-    }),
-    [state, store]
-  );
-}
-
 // ---------- вид блока ----------
 
 /** Серия графиков: прогоны одного плеча одной модели. */
@@ -208,8 +158,8 @@ export interface View {
   runs: ModelRun[];
   /** Хоть у одного прогона есть стоимость. */
   costKnown: boolean;
-  /** Сценарии и стеки прогонов вида. */
-  scenarioIds: string[];
+  /** Запросы пути и стеки прогонов вида. */
+  stepIds: string[];
   targets: string[];
 }
 
@@ -249,7 +199,7 @@ export function viewOf(model: ModelChoice, arm: ArmChoice): View {
     series,
     runs,
     costKnown: runs.some((run) => run.cost !== null),
-    scenarioIds: [...new Set(runs.map((run) => run.scenario))],
+    stepIds: [...new Set(runs.map((run) => run.scenario))],
     targets: [...new Set(runs.map((run) => run.target))],
   };
   viewCache.set(key, view);
@@ -281,6 +231,24 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
 const round = (value: number | null, digits: number): number | null =>
   value === null ? null : Math.round(value * 10 ** digits) / 10 ** digits;
 
+/** Виды запросов в порядке пути. */
+export const KIND_ORDER: Operation[] = ['create', 'edit', 'ask', 'split', 'delete'];
+
+/** Пути прогонов: стек · повтор (прогоны одной серии). */
+function journeysOfRuns(runs: ModelRun[]): ArmTotals['journeys'] {
+  const groups = new Map<string, ModelRun[]>();
+  for (const run of runs) {
+    const key = `${run.target}|${run.repeat}`;
+    groups.set(key, [...(groups.get(key) ?? []), run]);
+  }
+  const chains = [...groups.values()];
+  return {
+    runs: chains.length,
+    complete: chains.filter((chain) => chain.every((run) => run.pass)).length,
+    breaks: runs.filter((run) => run.cause === 'previous-failed').length,
+  };
+}
+
 /** Сводка прогонов — как `summarize` в mcp-value-docs.mjs. */
 function summarizeRuns(runs: ModelRun[]): ArmTotals {
   const passes = runs.filter((run) => run.pass).length;
@@ -288,7 +256,7 @@ function summarizeRuns(runs: ModelRun[]): ArmTotals {
   const costKnown = costs.length > 0;
   const cost = sum(costs);
   const operations = Object.fromEntries(
-    (['create', 'edit', 'delete'] as Operation[]).map((kind) => {
+    KIND_ORDER.filter((kind) => runs.some((run) => run.kind === kind)).map((kind) => {
       const own = runs.filter((run) => run.kind === kind);
       const ownCosts = own
         .map((run) => run.cost)
@@ -306,7 +274,7 @@ function summarizeRuns(runs: ModelRun[]): ArmTotals {
   ) as ArmTotals['operations'];
   const failures = new Map<string, number>();
   for (const run of runs) {
-    if (run.kind !== 'create' || run.pass) continue;
+    if (run.pass) continue;
     for (const check of run.failed ?? []) failures.set(check, (failures.get(check) ?? 0) + 1);
   }
   return {
@@ -323,10 +291,11 @@ function summarizeRuns(runs: ModelRun[]): ArmTotals {
     inputMedian: Math.round(median(runs.map((run) => run.input)) ?? 0),
     mcpCalls: 0,
     operations,
-    createFailures: [...failures.entries()]
+    failures: [...failures.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
       .map(([check, count]) => ({ check, runs: count })),
+    journeys: journeysOfRuns(runs),
   };
 }
 
@@ -358,8 +327,8 @@ const paidCache = new Map<string, PaidCost[]>();
 
 /**
  * Во что те же задачи обошлись платным моделям, которых нет в виде. У локальной модели стоимости
- * нет, и плитка стоимости показывает цифры платной на тех же ячейках «сценарий × стек», а не на всём
- * её замере — иначе регистрация одной модели сравнивалась бы с десятью сценариями другой.
+ * нет, и плитка стоимости показывает цифры платной на тех же ячейках «запрос × стек», а не на всём
+ * её замере — иначе часть пути одной модели сравнивалась бы с полным путём другой.
  */
 export function paidCostsOf(view: View): PaidCost[] {
   const cached = paidCache.get(view.key);
@@ -380,29 +349,30 @@ export function paidCostsOf(view: View): PaidCost[] {
   return result;
 }
 
-/** Ячейка сценария серии — все прогоны модели на сценарии; нет прогонов — `null`. */
-export function scenarioCell(series: Series, id: string): ScenarioArm | null {
-  const scenario = series.model.data.scenarios.find((entry) => entry.id === id);
-  const cell = scenario?.arms[series.arm];
-  return cell && cell.runs > 0 ? cell : null;
+// ---------- путь ----------
+
+/** Путь замера — один у всех моделей; берётся из первой модели с данными. */
+export const JOURNEY: McpBenchData['journey'] = MODELS[0].data.journey;
+
+/** Запрос пути по id. */
+export const stepOf = (id: string): JourneyStep | undefined =>
+  JOURNEY.steps.find((step) => step.id === id);
+
+/** Номер запроса двумя цифрами: `05`. */
+export const stepNumber = (index: number): string => String(index).padStart(2, '0');
+
+/** «05 · Справочники» — подпись запроса в языке страницы. */
+export function stepTitle(id: string, lang: Lang): string {
+  const step = stepOf(id);
+  return step ? `${stepNumber(step.index)} · ${step.title[lang]}` : id;
 }
 
-/** Сценарий по id из любой модели (заголовок, уровень, теги). */
-export function scenarioMeta(id: string): ScenarioResult | undefined {
-  for (const model of MODELS) {
-    const found = model.data.scenarios.find((entry) => entry.id === id);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-/** Все сценарии моделей вида — для карты сценариев. */
-export function scenariosOf(view: View): ScenarioResult[] {
-  const seen = new Map<string, ScenarioResult>();
-  for (const model of view.models) {
-    for (const scenario of model.data.scenarios) {
-      if (!seen.has(scenario.id)) seen.set(scenario.id, scenario);
-    }
-  }
-  return [...seen.values()];
+/** Пути серии (стек · повтор) — на стеках вида, по порядку стеков вида. */
+export function journeysOf(view: View, series: Series): JourneyResult[] {
+  return series.model.data.journeys
+    .filter((entry) => entry.arm === series.arm && view.targets.includes(entry.target))
+    .sort(
+      (a, b) =>
+        view.targets.indexOf(a.target) - view.targets.indexOf(b.target) || a.repeat - b.repeat
+    );
 }

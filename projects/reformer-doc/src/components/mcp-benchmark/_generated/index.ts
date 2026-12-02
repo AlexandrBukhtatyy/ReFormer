@@ -1,56 +1,44 @@
-// Каталог живых форм из батча 20261202T085609Z-codeplan-page-sonnet — пишет
+// Живые формы из батча 20261202T194600Z-journey-sonnet — пишет
 // стенд замеров MCP (mcp-examples-docs.mjs), руками не править.
 import type { McpExampleCatalog } from '../example-types';
 
 export const MCP_EXAMPLES: McpExampleCatalog = {
-  "registration": {
-    scenario: "registration-create",
+  "journey-01": {
+    scenario: "order-journey-01-create",
     stacks: {
       "core": {
-        run: {"batch":"20261202T085609Z-codeplan-page-sonnet","run":"registration-create.core.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":3,"pass":true,"score":1,"minutes":0.36,"cost":0.046,"turns":4,"calls":3},
-        load: () => import('./registration/core/entry'),
+        run: {"batch":"20261202T194600Z-journey-sonnet","run":"order-journey-01-create.core.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":1,"pass":true,"score":0.985,"minutes":0.71,"cost":0.168,"turns":5,"calls":3,"requests":1},
+        load: () => import('./journey-01/core/entry'),
       },
       "renderer-react": {
-        run: {"batch":"20261202T085609Z-codeplan-page-sonnet","run":"registration-create.renderer-react.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":3,"pass":true,"score":1,"minutes":0.3,"cost":0.046,"turns":3,"calls":2},
-        load: () => import('./registration/renderer-react/entry'),
+        run: {"batch":"20261202T194600Z-journey-sonnet","run":"order-journey-01-create.renderer-react.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":1,"pass":true,"score":1,"minutes":0.74,"cost":0.157,"turns":6,"calls":4,"requests":1},
+        load: () => import('./journey-01/renderer-react/entry'),
       },
       "renderer-json": {
-        run: {"batch":"20261202T085609Z-codeplan-page-sonnet","run":"registration-create.renderer-json.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":3,"pass":true,"score":1,"minutes":0.3,"cost":0.047,"turns":3,"calls":2},
-        load: () => import('./registration/renderer-json/entry'),
+        run: {"batch":"20261202T194600Z-journey-sonnet","run":"order-journey-01-create.renderer-json.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":1,"pass":true,"score":1,"minutes":0.83,"cost":0.17,"turns":6,"calls":4,"requests":1},
+        load: () => import('./journey-01/renderer-json/entry'),
       },
     },
   },
-  "order": {
-    scenario: "order-create",
+  "journey-10": {
+    scenario: "order-journey-10-revert",
     stacks: {
-      "core": {
-        run: {"batch":"20261202T085609Z-codeplan-page-sonnet","run":"order-create.core.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":3,"pass":true,"score":0.985,"minutes":0.81,"cost":0.164,"turns":7,"calls":5},
-        load: () => import('./order/core/entry'),
-      },
       "renderer-react": {
-        run: {"batch":"20261202T085609Z-codeplan-page-sonnet","run":"order-create.renderer-react.mcp-code-plan.sonnet.r3","model":"sonnet","repeat":3,"repeats":3,"pass":true,"score":0.985,"minutes":0.89,"cost":0.165,"turns":7,"calls":5},
-        load: () => import('./order/renderer-react/entry'),
+        run: {"batch":"20261202T194600Z-journey-sonnet","run":"order-journey-10-revert.renderer-react.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":1,"pass":true,"score":1,"minutes":4.19,"cost":0.583,"turns":54,"calls":40,"requests":10},
+        load: () => import('./journey-10/renderer-react/entry'),
       },
       "renderer-json": {
-        run: {"batch":"20261202T085609Z-codeplan-page-sonnet","run":"order-create.renderer-json.mcp-code-plan.sonnet.r2","model":"sonnet","repeat":2,"repeats":3,"pass":true,"score":1,"minutes":0.89,"cost":0.168,"turns":7,"calls":5},
-        load: () => import('./order/renderer-json/entry'),
+        run: {"batch":"20261202T194600Z-journey-sonnet","run":"order-journey-10-revert.renderer-json.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":1,"pass":true,"score":1,"minutes":4.1,"cost":0.599,"turns":53,"calls":41,"requests":10},
+        load: () => import('./journey-10/renderer-json/entry'),
       },
     },
   },
-  "wizard": {
-    scenario: "wizard-create",
+  "journey-13": {
+    scenario: "order-journey-13-delete",
     stacks: {
-      "core": {
-        run: {"batch":"20261202T085609Z-codeplan-page-sonnet","run":"wizard-create.core.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":3,"pass":true,"score":1,"minutes":0.92,"cost":0.21,"turns":9,"calls":7},
-        load: () => import('./wizard/core/entry'),
-      },
-      "renderer-react": {
-        run: {"batch":"20261202T085609Z-codeplan-page-sonnet","run":"wizard-create.renderer-react.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":3,"pass":true,"score":1,"minutes":0.99,"cost":0.221,"turns":7,"calls":5},
-        load: () => import('./wizard/renderer-react/entry'),
-      },
       "renderer-json": {
-        run: {"batch":"20261202T085609Z-codeplan-page-sonnet","run":"wizard-create.renderer-json.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":3,"pass":true,"score":1,"minutes":0.98,"cost":0.265,"turns":7,"calls":5},
-        load: () => import('./wizard/renderer-json/entry'),
+        run: {"batch":"20261202T194600Z-journey-sonnet","run":"order-journey-13-delete.renderer-json.mcp-code-plan.sonnet.r1","model":"sonnet","repeat":1,"repeats":1,"pass":true,"score":1,"minutes":5.4,"cost":0.791,"turns":71,"calls":53,"requests":13},
+        load: () => import('./journey-13/renderer-json/entry'),
       },
     },
   },

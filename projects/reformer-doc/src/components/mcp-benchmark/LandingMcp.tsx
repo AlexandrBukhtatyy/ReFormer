@@ -1,8 +1,8 @@
 /**
  * Раздел замеров MCP на лендинге — сразу под бенчмарком форм и устроен так же: плитки из данных
  * опубликованного отчёта /benchmark/mcp и ссылка на него. Числа — из headline.ts (те же формулы, что
- * у плиток «Итога» отчёта), руками ничего не вписано. Рядом с утверждениями — оговорка, где MCP
- * почти ничего не меняет: правка и удаление проходят и без него.
+ * у плиток «Итога» отчёта), руками ничего не вписано. Рядом с утверждениями — оговорка о запросах
+ * к готовой форме: там разница меньше, чем на создании.
  */
 import type { ReactNode } from 'react';
 import clsx from 'clsx';
@@ -100,10 +100,10 @@ export default function LandingMcp(): ReactNode {
           <Translate id="homepage.mcp.title">ИИ-ассистент с MCP-сервером и без него</Translate>
         </Heading>
         <p className={landingStyles.lead}>
-          <Translate id="homepage.mcp.lead">
-            Один и тот же агент — Claude Sonnet в Claude Code — создаёт, правит и удаляет формы
-            ReFormer: в одном плече только по пакетам и их документации, в другом — с MCP-сервером.
-            Каждый прогон проверяет один верификатор: сборка, типы и поведение формы.
+          <Translate id="homepage.mcp.lead" values={{ steps: H.steps }}>
+            {
+              'Один и тот же агент — Claude Sonnet в Claude Code — проходит путь пользователя: {steps} запросов над одной формой заказа, от создания по спецификации до правки мастера. В одном плече — только по пакетам и их документации, в другом — с MCP-сервером. Каждый запрос проверяет один верификатор: сборка, типы, поведение формы и браузер.'
+            }
           </Translate>
         </p>
         <div className={landingStyles.tiles}>
@@ -119,12 +119,15 @@ export default function LandingMcp(): ReactNode {
               <Translate
                 id="homepage.mcp.quality.context"
                 values={{
-                  dsl: H.create.dsl.passes,
-                  none: H.create.none.passes,
-                  runs: H.create.dsl.runs,
+                  dsl: H.journeys.dsl.complete,
+                  none: H.journeys.none.complete,
+                  runs: H.journeys.dsl.runs,
+                  steps: H.steps,
                 }}
               >
-                {'Создание формы: {dsl} из {runs} с MCP против {none} из {runs} без него'}
+                {
+                  'Путь из {steps} запросов без единого провала: {dsl} из {runs} с MCP, {none} из {runs} без него'
+                }
               </Translate>
             }
             caveat={
@@ -137,7 +140,7 @@ export default function LandingMcp(): ReactNode {
                 }}
               >
                 {
-                  'Правку и удаление готовой формы и без MCP проходят почти всегда: {none} из {runs} против {dsl} из {runs} — выигрыш в основном на создании'
+                  'Запросы к готовой форме — правки, вопрос, перевод в мастер, удаление: {none} из {runs} без MCP против {dsl} из {runs} с ним'
                 }
               </Translate>
             }
@@ -238,14 +241,14 @@ export default function LandingMcp(): ReactNode {
           <Translate
             id="homepage.mcp.footnote"
             values={{
-              scenarios: H.scenarios,
+              steps: H.steps,
               targets: H.targets,
               repeats: H.repeats,
               runs: H.runs,
             }}
           >
             {
-              'Сценариев: {scenarios}, стеков: {targets}, повторов: {repeats}, прогонов на плечо: {runs} · отчёт разбирает и провалы'
+              'Запросов в пути: {steps}, стеков: {targets}, повторов: {repeats}, прогонов на плечо: {runs} · отчёт разбирает и провалы'
             }
           </Translate>
         </p>

@@ -30,10 +30,10 @@ your own infrastructure under a license, by agreement. The client points to it w
 ## Why MCP — in numbers
 
 The same agent with the server builds and edits forms more reliably, faster and cheaper than from
-the package documentation alone. Over 180 Claude Sonnet 5.5 runs (without the server — November 27,
-with the server in its default mode — December 2, 2026), all 90 runs with the server passed the
-required checks against 87% without MCP, the work went almost 3 times faster and cost 6 times less.
-The summary infographic and the results per scenario are on the
+the package documentation alone. On a user journey — 13 requests over one order form on three
+stacks, Claude Sonnet 5.5, December 2, 2026 — all 39 requests with the server in its default mode
+passed the required checks against 79% without MCP, the journey took 1.4 times less time and cost
+2.7 times less. The summary infographic and the journey grid by request are on the
 [Measurements: with MCP and without](/benchmark/mcp) page.
 
 ## What is MCP?

@@ -1,6 +1,7 @@
 /**
  * Инфографика страницы «Замеры: с MCP и без» (src/pages/benchmark/mcp.mdx): итог прогонов
- * плитками и бар-чартами, разбивка по видам задач, карточки сценариев и причины провалов.
+ * плитками и бар-чартами, подходы рядом по моделям и причины провалов. Путь по запросам и графики
+ * по отдельным прогонам — в McpCharts.tsx.
  * Данные — готовые сводки из `src/data/mcp-benchmark*.json` (файл на модель, список — models.ts);
  * здесь только отрисовка и подписи на двух языках.
  *
@@ -9,7 +10,7 @@
  * «модель · плечо», цвет — модель, плечо — стиль заливки; наведение на модель приглушает остальные.
  *
  * Без библиотек графиков: бары — CSS, ширина в процентах от максимума метрики, поэтому графики
- * тянутся от телефона до десктопа. Графики по отдельным прогонам — в McpCharts.tsx.
+ * тянутся от телефона до десктопа.
  */
 import { useId } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
@@ -19,14 +20,12 @@ import {
   ALL,
   ARM_ORDER,
   GROUPS,
+  KIND_ORDER,
   MODELS,
   armsOf,
   paidCostsOf,
-  scenarioCell,
-  scenarioMeta,
   summaryOf,
   useScope,
-  useSharedScope,
   useView,
   type ArmChoice,
   type ModelInfo,
@@ -35,7 +34,7 @@ import {
   type View,
 } from './models';
 import { fmtRatio, fmtTokens, fmtUsd, percent } from './format';
-import type { ArmId, ArmSummary, Operation, ScenarioArm } from './types';
+import type { ArmId, ArmSummary, Operation } from './types';
 import styles from './mcp-benchmark.module.css';
 
 export type Lang = 'ru' | 'en';
@@ -93,33 +92,29 @@ const TEXT = {
     score: 'Средний счёт проверок',
     scoreHint: 'доля пройденных проверок, 0–1',
     min: 'мин',
-    operation: 'Задача',
-    ops: { create: 'Создание формы', edit: 'Правка готовой формы', delete: 'Удаление полей' },
-    opsShort: { create: 'создание', edit: 'правка', delete: 'удаление' },
-    matrix: (scenarios: number, targets: number) =>
-      `${scenarios} ${plural(scenarios, 'сценарий', 'сценария', 'сценариев')} × ${targets} ${plural(targets, 'стек', 'стека', 'стеков')}`,
+    opsShort: {
+      create: 'создание',
+      edit: 'правки',
+      ask: 'вопрос',
+      split: 'в мастер',
+      delete: 'удаление',
+    } as Record<Operation, string>,
+    matrix: (steps: number, targets: number) =>
+      `${steps} ${plural(steps, 'запрос', 'запроса', 'запросов')} × ${targets} ${plural(targets, 'стек', 'стека', 'стеков')}`,
+    journeysDone: (complete: number, runs: number) => `путей без провала: ${complete} из ${runs}`,
     notMeasured: 'не мерили',
-    approach: 'Плечо',
-    passed: 'Пройдено',
-    scoreCol: 'Счёт',
-    timeCol: 'Время, медиана',
-    costCol: 'Стоимость',
-    turnsCol: 'Шагов',
-    outputCol: 'Вывод',
-    level: (n: number) => `уровень ${n}`,
     runs: (n: number) => `${n} ${plural(n, 'прогон', 'прогона', 'прогонов')}`,
     vs: 'против',
     noPass: 'нет пройденных',
-    failuresTitle: (arm: string) => `${arm}: что не прошло на создании`,
-    noFailures: 'все создания прошли',
+    failuresTitle: (arm: string) => `${arm}: что не прошло`,
+    noFailures: 'все запросы прошли',
     model: 'Модель',
     allModels: 'Все модели',
     armPick: 'Плечо',
     bothArms: 'Оба',
-    noRuns: (model: string) => `${model}: этот сценарий не мерили`,
     noCost: 'стоимость не считалась — модель локальная',
-    common: (scenarios: number, targets: number) =>
-      `Несколько моделей — только ячейки, которые мерили у каждой: ${scenarios} ${plural(scenarios, 'сценарий', 'сценария', 'сценариев')} × ${targets} ${plural(targets, 'стек', 'стека', 'стеков')}.`,
+    common: (steps: number, targets: number) =>
+      `Несколько моделей — только ячейки, которые мерили у каждой: ${steps} ${plural(steps, 'запрос', 'запроса', 'запросов')} пути × ${targets} ${plural(targets, 'стек', 'стека', 'стеков')}.`,
     without: (type: string, models: string) => `${type} не мерили: ${models}.`,
     colours:
       'Цвет — модель, плечо — стиль заливки и форма значка; наведите на модель, чтобы приглушить остальные.',
@@ -154,33 +149,30 @@ const TEXT = {
     score: 'Mean check score',
     scoreHint: 'share of passed checks, 0–1',
     min: 'min',
-    operation: 'Task',
-    ops: { create: 'Create a form', edit: 'Edit a ready form', delete: 'Remove fields' },
-    opsShort: { create: 'create', edit: 'edit', delete: 'remove' },
-    matrix: (scenarios: number, targets: number) =>
-      `${scenarios} ${scenarios === 1 ? 'scenario' : 'scenarios'} × ${targets} ${targets === 1 ? 'stack' : 'stacks'}`,
+    opsShort: {
+      create: 'create',
+      edit: 'edits',
+      ask: 'question',
+      split: 'to wizard',
+      delete: 'removal',
+    } as Record<Operation, string>,
+    matrix: (steps: number, targets: number) =>
+      `${steps} ${steps === 1 ? 'request' : 'requests'} × ${targets} ${targets === 1 ? 'stack' : 'stacks'}`,
+    journeysDone: (complete: number, runs: number) =>
+      `journeys without a failure: ${complete} of ${runs}`,
     notMeasured: 'not measured',
-    approach: 'Arm',
-    passed: 'Passed',
-    scoreCol: 'Score',
-    timeCol: 'Time, median',
-    costCol: 'Cost',
-    turnsCol: 'Steps',
-    outputCol: 'Output',
-    level: (n: number) => `level ${n}`,
     runs: (n: number) => `${n} ${n === 1 ? 'run' : 'runs'}`,
     vs: 'vs',
     noPass: 'none passed',
-    failuresTitle: (arm: string) => `${arm}: what failed on creation`,
-    noFailures: 'every creation passed',
+    failuresTitle: (arm: string) => `${arm}: what failed`,
+    noFailures: 'every request passed',
     model: 'Model',
     allModels: 'All models',
     armPick: 'Arm',
     bothArms: 'Both',
-    noRuns: (model: string) => `${model}: this scenario was not measured`,
     noCost: 'no cost — a local model',
-    common: (scenarios: number, targets: number) =>
-      `Several models — only the cells every one of them ran: ${scenarios} scenarios × ${targets} stacks.`,
+    common: (steps: number, targets: number) =>
+      `Several models — only the cells every one of them ran: ${steps} journey requests × ${targets} stacks.`,
     without: (type: string, models: string) => `${type} was not measured for ${models}.`,
     colours:
       'Colour is the model; the arm is the fill style and the mark shape. Hover a model to fade the others.',
@@ -199,40 +191,6 @@ export function plural(n: number, one: string, few: string, many: string): strin
   return many;
 }
 
-const TAGS: Record<string, Record<Lang, string>> = {
-  spec: { ru: 'по спецификации', en: 'from a spec' },
-  array: { ru: 'массив строк', en: 'repeating rows' },
-  computed: { ru: 'вычисления', en: 'computed fields' },
-  conditional: { ru: 'условные поля', en: 'conditional fields' },
-  cross: { ru: 'межполевые правила', en: 'cross-field rules' },
-  async: { ru: 'асинхронная проверка', en: 'async check' },
-  operators: { ru: 'свои валидаторы', en: 'custom validators' },
-  submit: { ru: 'отправка', en: 'submit' },
-  heavy: { ru: 'большая форма', en: 'large form' },
-  validation: { ru: 'валидация', en: 'validation' },
-  delete: { ru: 'удаление', en: 'removal' },
-  copy: { ru: 'копирование значений', en: 'copied values' },
-  edit: { ru: 'правка', en: 'edit' },
-  rename: { ru: 'переименование', en: 'rename' },
-  wizard: { ru: 'мастер с шагами', en: 'wizard' },
-};
-
-export const TITLES_EN: Record<string, string> = {
-  'registration-create': 'Registration: create the form',
-  'registration-edit': 'Registration: edit a ready form',
-  'registration-delete': 'Registration: remove fields with their rules',
-  'order-create': 'Checkout: create the form from a spec',
-  'order-edit': 'Checkout: rename, a new computed field, a conditional rule',
-  'order-delete': 'Checkout: remove fields with their dependencies',
-  'wizard-create': 'Checkout wizard: create from a spec',
-  'wizard-edit': 'Checkout wizard: a new step, a moved field, a renamed step',
-  'wizard-split': 'Checkout wizard: one page → steps',
-  'wizard-delete': 'Checkout wizard: remove steps with their fields and dependencies',
-};
-
-/** Порядок стеков в подписях: от ядра к рендерерам. */
-const STACK_ORDER = ['core', 'renderer-react', 'renderer-json'];
-
 export const STACKS: Record<string, string> = {
   core: 'core',
   'renderer-react': 'react',
@@ -240,19 +198,46 @@ export const STACKS: Record<string, string> = {
 };
 
 /** Проверка стенда → человеческая подпись. */
-function checkLabel(check: string, lang: Lang): string {
+export function checkLabel(check: string, lang: Lang): string {
   const known: Record<string, Record<Lang, string>> = {
     'workspace.layout': { ru: 'файлы модуля не по раскладке', en: 'module files off the layout' },
+    'workspace.unchanged': { ru: 'форма изменена без просьбы', en: 'the form changed unasked' },
     'runtime.form': { ru: 'форма не собирается', en: 'the form does not assemble' },
     'runtime.load': { ru: 'модуль не загружается', en: 'the module does not load' },
     'static.tsc': { ru: 'ошибки типов', en: 'type errors' },
     'static.stack': { ru: 'не тот стек', en: 'wrong stack' },
+    'static.texts': { ru: 'тексты не из задания', en: 'texts off the task' },
+    'browser.render': { ru: 'форма не рисуется в браузере', en: 'the form does not render' },
+    'browser.aria': { ru: 'подписи и порядок полей в браузере', en: 'labels and field order' },
+    'browser.axe': { ru: 'доступность (axe)', en: 'accessibility (axe)' },
+    'browser.buttons': { ru: 'кнопки в браузере', en: 'buttons in the browser' },
+    'browser.steps': { ru: 'шаги мастера в браузере', en: 'wizard steps in the browser' },
+    'browser.absent': { ru: 'удалённое видно в браузере', en: 'removed parts still shown' },
   };
   if (known[check]) return known[check][lang];
-  const probe = /^runtime\.probe\.(.+)$/.exec(check);
-  if (probe) return lang === 'en' ? `probe “${probe[1]}”` : `проба «${probe[1]}»`;
+  const probe = /^(runtime|browser)\.probe\.(.+)$/.exec(check);
+  if (probe) {
+    const where = probe[1] === 'browser';
+    return lang === 'en'
+      ? `${where ? 'browser probe' : 'probe'} “${probe[2]}”`
+      : `${where ? 'проба в браузере' : 'проба'} «${probe[2]}»`;
+  }
   const structure = /^runtime\.structure\.(.+)$/.exec(check);
-  if (structure) return lang === 'en' ? `structure: ${structure[1]}` : `структура: ${structure[1]}`;
+  if (structure) {
+    const parts: Record<string, Record<Lang, string>> = {
+      fields: { ru: 'состав полей', en: 'the set of fields' },
+      nodes: { ru: 'поля и подписи', en: 'fields and labels' },
+      order: { ru: 'порядок полей', en: 'field order' },
+      types: { ru: 'типы полей', en: 'field types' },
+      options: { ru: 'варианты выбора', en: 'choice options' },
+      messages: { ru: 'тексты ошибок правил', en: 'rule error texts' },
+      arrays: { ru: 'списки строк', en: 'repeating rows' },
+      steps: { ru: 'шаги мастера', en: 'wizard steps' },
+      absent: { ru: 'удалённое осталось в форме', en: 'removed parts still in the form' },
+    };
+    const part = parts[structure[1]]?.[lang] ?? structure[1];
+    return lang === 'en' ? `structure: ${part}` : `структура: ${part}`;
+  }
   return check;
 }
 
@@ -428,7 +413,7 @@ export function ScopeNote({
   const t = TEXT[lang];
   const notes: string[] = [];
   if (view.models.length > 1) {
-    if (cells) notes.push(t.common(view.scenarioIds.length, view.targets.length));
+    if (cells) notes.push(t.common(view.stepIds.length, view.targets.length));
     notes.push(panels ? t.panels : t.colours);
   }
   if (view.without.length > 0 && view.arm !== ALL) {
@@ -783,116 +768,15 @@ export function McpSummary(): ReactNode {
   );
 }
 
-/** Мини-бар в ячейке таблицы: значение и полоска от максимума столбца. */
-function CellBar({
-  fill,
-  value,
-  max,
-  label,
-}: {
-  fill: { className: string; style?: CSSProperties };
-  value: number | null;
-  max: number;
-  label: string;
-}): ReactNode {
-  return (
-    <span className={styles.cellBar}>
-      <span>{label}</span>
-      <span className={styles.miniTrack} aria-hidden="true">
-        <span
-          className={clsx(styles.fill, fill.className)}
-          style={{ ...fill.style, width: `${max && value !== null ? (value / max) * 100 : 0}%` }}
-        />
-      </span>
-    </span>
-  );
-}
-
-/** Пройдено по видам задач: создание, правка, удаление. */
-export function McpOperations(): ReactNode {
-  const lang = useLang();
-  const t = TEXT[lang];
-  const scope = useScope();
-  const view = useView(scope);
-  const dimmed = dimmer(view, scope);
-  const operations: Operation[] = ['create', 'edit', 'delete'];
-  const cellClass = (series: Series) =>
-    clsx(styles.dimmable, dimmed(series.model.id) && styles.dimmed);
-  return (
-    <div className={styles.root}>
-      <ModelPicker scope={scope} />
-      <ScopeNote view={view} />
-      <div className={styles.tableWrap}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>{t.operation}</th>
-              {view.series.map((series) => (
-                <th
-                  key={series.key}
-                  className={cellClass(series)}
-                  {...hoverProps(view, scope, series.model.id)}
-                >
-                  {seriesLabel(series, view, lang)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {operations.map((op) => (
-              <tr key={op}>
-                <td>{t.ops[op]}</td>
-                {view.series.map((series) => {
-                  const cell = summaryOf(view, series).operations[op];
-                  const fill = seriesFill(series, view);
-                  const meta = [
-                    `${cell.passes}/${cell.runs}`,
-                    fmtMinutes(cell.minutesMedian, lang),
-                    ...(cell.costTotal !== null ? [fmtUsd(cell.costTotal)] : []),
-                  ].join(' · ');
-                  return (
-                    <td
-                      key={series.key}
-                      className={cellClass(series)}
-                      {...hoverProps(view, scope, series.model.id)}
-                    >
-                      {cell.runs === 0 ? (
-                        <span className={styles.missing}>—</span>
-                      ) : (
-                        <span className={styles.opCell}>
-                          <span className={styles.opTrack} aria-hidden="true">
-                            <span
-                              className={clsx(styles.fill, fill.className)}
-                              style={{
-                                ...fill.style,
-                                width: `${percent(cell.passes, cell.runs)}%`,
-                              }}
-                            />
-                          </span>
-                          <span className={styles.opMeta}>{meta}</span>
-                        </span>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
 /**
- * Подходы рядом: строка — модель на своей матрице задач, столбец — плечо. Единственный блок, где все
- * модели видны сразу на всех своих прогонах: «все модели» в остальных блоках берут только общие
- * ячейки. Сравнивать — внутри строки; лучшая доля пройденных в строке — жирным.
+ * Подходы рядом: строка — модель на всех своих прогонах пути, столбец — плечо. Единственный блок, где
+ * все модели видны сразу на всех своих прогонах: «все модели» в остальных блоках берут только общие
+ * ячейки. Сравнивать — внутри строки; лучшая доля пройденных в строке — жирным. Под долей — виды
+ * запросов пути и сколько путей (стек · повтор) прошли все запросы.
  */
 export function McpApproaches(): ReactNode {
   const lang = useLang();
   const t = TEXT[lang];
-  const operations: Operation[] = ['create', 'edit', 'delete'];
   return (
     <div className={styles.root}>
       <div className={styles.tableWrap}>
@@ -933,7 +817,7 @@ export function McpApproaches(): ReactNode {
                       {model.label}
                     </span>
                     <span className={styles.stacks}>
-                      {t.matrix(data.scenarios.length, data.targets.length)}
+                      {t.matrix(data.journey.steps.length, data.targets.length)}
                     </span>
                   </td>
                   {cells.map(({ arm, summary }) => {
@@ -963,14 +847,19 @@ export function McpApproaches(): ReactNode {
                             />
                           </span>
                           <span className={styles.approachOps}>
-                            {operations
-                              .filter((op) => summary.operations[op].runs > 0)
-                              .map((op) => (
-                                <span key={op}>
-                                  {t.opsShort[op]} {summary.operations[op].passes}/
-                                  {summary.operations[op].runs}
-                                </span>
-                              ))}
+                            {KIND_ORDER.flatMap((op) => {
+                              const cell = summary.operations[op];
+                              return cell && cell.runs > 0
+                                ? [
+                                    <span key={op}>
+                                      {t.opsShort[op]} {cell.passes}/{cell.runs}
+                                    </span>,
+                                  ]
+                                : [];
+                            })}
+                          </span>
+                          <span className={styles.opMeta}>
+                            {t.journeysDone(summary.journeys.complete, summary.journeys.runs)}
                           </span>
                           <span className={styles.opMeta}>
                             {[
@@ -992,153 +881,8 @@ export function McpApproaches(): ReactNode {
   );
 }
 
-/** Заголовок сценария в языке страницы (для подписей вне MDX). */
-export function useScenarioTitle(id: string): string {
-  const lang = useLang();
-  return lang === 'en' ? (TITLES_EN[id] ?? id) : (scenarioMeta(id)?.title ?? id);
-}
-
-/** Общий выбор карточек сценариев и переключателя над их вкладками. */
-const SCENARIOS = 'scenarios';
-
-/**
- * Переключатели над вкладками сценариев — выбор для всех карточек. Легенды плеч здесь нет: строки
- * таблиц сценариев подписаны тем же значком и именем плеча.
- */
-export function McpScenarioControls(): ReactNode {
-  const scope = useSharedScope(SCENARIOS);
-  const view = useView(scope);
-  return (
-    <div className={styles.root}>
-      <ModelPicker scope={scope} />
-      <ScopeNote view={view} cells={false} />
-    </div>
-  );
-}
-
-/** Карточка сценария: уровень, теги и таблица серий с прохождением по стекам, временем и ценой. */
-export function McpScenario({ id }: { id: string }): ReactNode {
-  const lang = useLang();
-  const t = TEXT[lang];
-  const scope = useSharedScope(SCENARIOS);
-  const view = useView(scope);
-  const dimmed = dimmer(view, scope);
-  const scenario = scenarioMeta(id);
-  if (!scenario) throw new Error(`Нет сценария ${id} в src/data/mcp-benchmark*.json`);
-  const rows = view.series
-    .map((series) => ({ series, cell: scenarioCell(series, id) }))
-    .filter((row): row is { series: Series; cell: ScenarioArm } => row.cell !== null);
-  const missing = view.models.filter((model) => !rows.some((row) => row.series.model === model));
-  const maxMinutes = Math.max(...rows.map(({ cell }) => cell.minutesMedian ?? 0));
-  const maxCost = Math.max(...rows.map(({ cell }) => cell.costTotal ?? 0));
-  const runCounts = [...new Set(rows.map(({ cell }) => cell.runs))];
-  return (
-    <div className={styles.root}>
-      <div className={styles.scenarioMeta}>
-        {scenario.level !== null && <span className={styles.badge}>{t.level(scenario.level)}</span>}
-        {runCounts.length === 1 && (
-          <>
-            <span>{t.runs(runCounts[0])}</span>
-            <span aria-hidden="true">·</span>
-          </>
-        )}
-        <span>{scenario.tags.map((tag) => TAGS[tag]?.[lang] ?? tag).join(', ')}</span>
-      </div>
-      {rows.length > 0 && (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>{view.all ? t.model : t.approach}</th>
-                <th>{t.passed}</th>
-                <th>{t.scoreCol}</th>
-                <th>{t.timeCol}</th>
-                <th>{t.costCol}</th>
-                <th>{t.turnsCol}</th>
-                <th>{t.outputCol}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ series, cell }) => {
-                const fill = seriesFill(series, view);
-                return (
-                  <tr
-                    key={series.key}
-                    className={clsx(styles.dimmable, dimmed(series.model.id) && styles.dimmed)}
-                    {...hoverProps(view, scope, series.model.id)}
-                  >
-                    <td>
-                      <span className={styles.armCell}>
-                        <span
-                          className={clsx(styles.swatch, fill.className)}
-                          style={fill.style}
-                          aria-hidden="true"
-                        />
-                        {seriesLabel(series, view, lang)}
-                      </span>
-                    </td>
-                    <td>
-                      <span
-                        className={
-                          cell.passes === cell.runs
-                            ? styles.pass
-                            : cell.passes === 0
-                              ? styles.fail
-                              : undefined
-                        }
-                      >
-                        {cell.passes}/{cell.runs}
-                      </span>
-                      <span className={styles.stacks}>
-                        {STACK_ORDER.filter((target) => cell.targets[target])
-                          .map((target) => {
-                            const stack = cell.targets[target];
-                            return `${STACKS[target] ?? target} ${stack.passes}/${stack.runs}`;
-                          })
-                          .join(' · ')}
-                      </span>
-                    </td>
-                    <td>{cell.score.toFixed(3)}</td>
-                    <td>
-                      <CellBar
-                        fill={fill}
-                        value={cell.minutesMedian}
-                        max={maxMinutes}
-                        label={fmtMinutes(cell.minutesMedian, lang)}
-                      />
-                    </td>
-                    <td>
-                      {cell.costTotal === null ? (
-                        <span className={styles.missing}>—</span>
-                      ) : (
-                        <CellBar
-                          fill={fill}
-                          value={cell.costTotal}
-                          max={maxCost}
-                          label={fmtUsd(cell.costTotal)}
-                        />
-                      )}
-                    </td>
-                    <td>{cell.turnsMedian ?? '—'}</td>
-                    <td>{fmtTokens(cell.outputMedian)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {missing.length > 0 && (
-        <p className={styles.scopeNote}>
-          {missing.map((model) => t.noRuns(model.label)).join('; ')}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** Частые причины провала создания формы по сериям. */
-export function McpCreateFailures(): ReactNode {
+/** Частые причины провала запросов пути по сериям: упавшие обязательные проверки. */
+export function McpFailures(): ReactNode {
   const lang = useLang();
   const t = TEXT[lang];
   const scope = useScope();
@@ -1150,7 +894,7 @@ export function McpCreateFailures(): ReactNode {
       <ScopeNote view={view} />
       <div className={styles.failures}>
         {view.series.map((series) => {
-          const failures = summaryOf(view, series).createFailures;
+          const failures = summaryOf(view, series).failures;
           return (
             <div
               className={clsx(
@@ -1198,12 +942,12 @@ function modelInfoLine(model: ModelInfo, lang: Lang): string {
   const data = model.data;
   const runs = data.arms.reduce((total, arm) => total + data.summary[arm].runs, 0);
   const date = fmtDate(data.date, lang);
-  const scenarios = data.scenarios.length;
+  const steps = data.journey.steps.length;
   const targets = data.targets.length;
   const arms = data.arms.length;
-  // Недействительные прогоны (сбой канала агента) в данные не идут: прогонов бывает меньше
-  // произведения осей — тогда «N действительных из M».
-  const planned = scenarios * targets * data.repeats * arms;
+  // Недействительный прогон (сбой канала агента) перезапускают, в данные он не идёт: прогонов
+  // бывает меньше произведения осей — тогда «N действительных из M».
+  const planned = steps * targets * data.repeats * arms;
   const many = data.batches.length > 1;
   const runsEn = runs < planned ? `${runs} valid runs of ${planned}` : `${runs} runs`;
   const runsRu =
@@ -1211,8 +955,8 @@ function modelInfoLine(model: ModelInfo, lang: Lang): string {
       ? `${runs} ${plural(runs, 'действительный прогон', 'действительных прогона', 'действительных прогонов')} из ${planned}`
       : `${runs} ${plural(runs, 'прогон', 'прогона', 'прогонов')}`;
   return lang === 'en'
-    ? `${date} · ${model.label} (${model.note.en}) · ${runsEn}: ${scenarios} scenarios × ${targets} stacks × ${data.repeats} ${data.repeats === 1 ? 'repeat' : 'repeats'} × ${arms} ${arms === 1 ? 'arm' : 'arms'} · ${many ? 'batches' : 'batch'} ${data.batches.join(', ')}`
-    : `${date} · ${model.label} (${model.note.ru}) · ${runsRu}: ${scenarios} ${plural(scenarios, 'сценарий', 'сценария', 'сценариев')} × ${targets} ${plural(targets, 'стек', 'стека', 'стеков')} × ${data.repeats} ${plural(data.repeats, 'повтор', 'повтора', 'повторов')} × ${arms} ${plural(arms, 'плечо', 'плеча', 'плеч')} · ${many ? 'батчи' : 'батч'} ${data.batches.join(', ')}`;
+    ? `${date} · ${model.label} (${model.note.en}) · ${runsEn}: a journey of ${steps} requests × ${targets} stacks × ${data.repeats} ${data.repeats === 1 ? 'repeat' : 'repeats'} × ${arms} ${arms === 1 ? 'arm' : 'arms'} · ${many ? 'batches' : 'batch'} ${data.batches.join(', ')}`
+    : `${date} · ${model.label} (${model.note.ru}) · ${runsRu}: путь из ${steps} ${plural(steps, 'запроса', 'запросов', 'запросов')} × ${targets} ${plural(targets, 'стек', 'стека', 'стеков')} × ${data.repeats} ${plural(data.repeats, 'повтор', 'повтора', 'повторов')} × ${arms} ${plural(arms, 'плечо', 'плеча', 'плеч')} · ${many ? 'батчи' : 'батч'} ${data.batches.join(', ')}`;
 }
 
 /** Условия прогонов: строка на модель — дата, где гоняли, сколько прогонов, батч. */

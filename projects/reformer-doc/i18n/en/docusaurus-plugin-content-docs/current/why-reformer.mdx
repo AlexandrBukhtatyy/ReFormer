@@ -102,10 +102,10 @@ time.
 
 - **With the MCP server** the assistant does not write the form module itself: it describes the
   form with builder calls, and the server prints the code and checks the form against the task. In
-  the [measurement](/benchmark/mcp) over 180 Claude Sonnet 5.5 runs (without the server — November
-  27, with the server — December 2, 2026) creating a form with the server took about 6 times fewer
-  output tokens by median — 4,176 against 26,084 — and almost 15 times fewer tokens in all. Over the
-  whole measurement almost 10 times fewer input and output tokens were spent, hence the cost — 6
+  the [measurement](/benchmark/mcp) on a user journey — 13 requests over an order form on three
+  stacks, Claude Sonnet 5.5, December 2, 2026 — creating a form with the server took about 7 times
+  fewer output tokens by median — 3,901 against 28,415 — and almost 18 times fewer tokens in all.
+  Over the whole journey 2.8 times fewer input and output tokens were spent, hence the cost — 2.7
   times lower.
 - **Without the server** compactness and the layout save tokens. The form code itself is 2–2.5
   times shorter than with Formik, React Hook Form and RJSF: 399 lines against 890–992 in the
@@ -206,13 +206,13 @@ to Claude Code, Cursor and other MCP clients (early access by key for now). The 
 form with the server's builder API, and the server prints the form module to the same standard a
 person follows.
 
-| Problem                                                       | How ReFormer takes it away                                                                                                                                                                                                   | Read more                                      |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| AI writes every form its own way, and the code is a black box | The server prints the module to the ReFormer standard. Every consequence of the standard — readability, review, maintenance — carries over to generated code                                                                 | [MCP overview](/docs/mcp/overview)             |
-| AI makes up APIs                                              | The server builds the form and checks the types. For an unknown method, symbol or package it answers with the correct name                                                                                                   | [Diagnostic codes](/docs/mcp/diagnostic-codes) |
-| The model says "done", but the form does not work             | The server builds the form, checks the types on the current files and checks it against the task: every difference comes with a ready fix, "no differences" only when there are none                                         | [Tools](/docs/mcp/tools)                       |
-| Documentation for the AI has to come from somewhere           | `llms.txt` and the documentation index ship to npm with the packages. The server answers from them, not from the model's memory                                                                                              | [MCP overview](/docs/mcp/overview)             |
-| The agent goes in circles and costs a lot                     | Claude Sonnet 5.5, 180 runs (without the server — November 27, with the server — December 2, 2026): with the server all 90 runs passed the required checks against 87% without it, almost 3 times faster and 6 times cheaper | [With MCP and without](/benchmark/mcp)         |
+| Problem                                                       | How ReFormer takes it away                                                                                                                                                                                                                    | Read more                                      |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| AI writes every form its own way, and the code is a black box | The server prints the module to the ReFormer standard. Every consequence of the standard — readability, review, maintenance — carries over to generated code                                                                                  | [MCP overview](/docs/mcp/overview)             |
+| AI makes up APIs                                              | The server builds the form and checks the types. For an unknown method, symbol or package it answers with the correct name                                                                                                                    | [Diagnostic codes](/docs/mcp/diagnostic-codes) |
+| The model says "done", but the form does not work             | The server builds the form, checks the types on the current files and checks it against the task: every difference comes with a ready fix, "no differences" only when there are none                                                          | [Tools](/docs/mcp/tools)                       |
+| Documentation for the AI has to come from somewhere           | `llms.txt` and the documentation index ship to npm with the packages. The server answers from them, not from the model's memory                                                                                                               | [MCP overview](/docs/mcp/overview)             |
+| The agent goes in circles and costs a lot                     | Claude Sonnet 5.5 on a user journey (13 requests over an order form on three stacks, December 2, 2026): with the server all 39 requests passed the required checks against 79% without it, the journey 1.4 times faster and 2.7 times cheaper | [With MCP and without](/benchmark/mcp)         |
 
 ## For product people and analysts {#builder}
 

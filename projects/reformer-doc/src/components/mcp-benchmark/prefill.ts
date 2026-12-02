@@ -3,59 +3,51 @@
  *
  * Модуль прогона создаёт модель с пустыми полями, и посетителю пришлось бы набирать всю форму,
  * чтобы дойти до отправки или пройти мастер. Поэтому сайт заполняет модель образцом — тем же,
- * которым стенд замеров MCP проверял прогон (`sample` контракта сценария): с ним форма проходит
- * проверку. Мастер заказа берёт образец заказа: его контракт наследует контракт заказа.
+ * которым стенд замеров MCP проверял запрос пути (`sample` контракта): с ним форма проходит
+ * проверку. Образцы снимков пишет стенд вместе со снимками (`_generated/samples.ts`): ключи уже
+ * переведены в пути модели — с переименованиями, которые сделал путь.
  *
  * Код модуля не меняется: фабрику `createFormModel` оборачивает при сборке лоадер
  * `plugins/mcp-prefill-loader.cjs`, а вкладка «Код» показывает файлы прогона байт в байт.
  */
-
-/** Значения по путям модели, как в контракте: `contact.lastName`, `items.0.price`. */
-type Sample = Readonly<Record<string, unknown>>;
-
-const REGISTRATION: Sample = {
-  login: 'ivan_petrov',
-  email: 'ivan@example.com',
-  password: 'secret123',
-  confirmPassword: 'secret123',
-  captcha: 'ABC123',
-};
-
-const ORDER: Sample = {
-  customerType: 'person',
-  'contact.lastName': 'Петров',
-  'contact.firstName': 'Иван',
-  email: 'ivan@example.com',
-  phone: '+7 (999) 123-45-67',
-  birthDate: '1990-05-15',
-  deliveryMethod: 'pickup',
-  'items.0.title': 'Ноутбук',
-  'items.0.quantity': 1,
-  'items.0.price': 50000,
-  paymentMethod: 'card',
-  'recipients.0.email': 'ivan@example.com',
-  agreeTerms: true,
-};
-
-/** Образец по форме страницы — ключ каталога `_generated/`. */
-const SAMPLES: Readonly<Record<string, Sample>> = {
-  registration: REGISTRATION,
-  order: ORDER,
-  wizard: ORDER,
-};
+import { MCP_SAMPLES } from './_generated/samples';
 
 /**
- * Записать образец формы в модель — как стенд: присваиванием по пути значения модели. Путь, у
- * которого в модели нет родителя (группы или строки массива), пропускается.
+ * Значения по путям модели, как в контракте: `contact.lastName`, `items.0.price`. Значение
+ * `{ removeAt: n }` удаляет строку массива, `{ push: {...} }` — добавляет.
+ */
+type Sample = Readonly<Record<string, unknown>>;
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Узел модели по пути; нет — `undefined`. */
+function readPath(model: object, keys: string[]): unknown {
+  return keys.reduce<unknown>(
+    (current, key) => (current == null ? undefined : (current as Record<string, unknown>)[key]),
+    model
+  );
+}
+
+/**
+ * Записать образец формы в модель — как стенд: присваиванием по пути значения модели, строки
+ * массивов — его методами. Путь, у которого в модели нет родителя (группы или строки массива),
+ * пропускается.
  */
 function writeSample(model: object, sample: Sample): void {
   for (const [path, value] of Object.entries(sample)) {
     const keys = path.split('.');
+    if (isPlainObject(value) && ('push' in value || 'removeAt' in value)) {
+      const rows = readPath(model, keys) as {
+        push?: (row: unknown) => void;
+        removeAt?: (index: number) => void;
+      } | null;
+      if ('push' in value) rows?.push?.(value.push);
+      else rows?.removeAt?.(value.removeAt as number);
+      continue;
+    }
     const last = keys.pop() as string;
-    const parent = keys.reduce<unknown>(
-      (current, key) => (current == null ? undefined : (current as Record<string, unknown>)[key]),
-      model
-    );
+    const parent = readPath(model, keys);
     if (parent == null) continue;
     (parent as Record<string, unknown>)[last] = value;
   }
@@ -69,12 +61,12 @@ function writeSample(model: object, sample: Sample): void {
  * значениями, которые поведения формы при подключении перезаписывают: у заказа
  * `syncFields(receiptEmail, email)` затирал email пустым email для чека.
  *
- * @param form - ключ формы в `_generated/`
+ * @param form - ключ снимка в `_generated/`
  * @param model - модель, которую создала фабрика прогона
  * @returns ту же модель
  */
 export function prefillModel<M extends object>(form: string, model: M): M {
-  const sample = SAMPLES[form];
+  const sample = MCP_SAMPLES[form];
   if (sample && typeof window !== 'undefined') setTimeout(() => writeSample(model, sample), 0);
   return model;
 }

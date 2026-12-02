@@ -1,0 +1,282 @@
+[
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "search",
+    "code": "return api.map(a=>a.on+\" | \"+a.signature+\" | \"+a.doc.slice(0,160)).join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "search",
+    "code": "return api.slice(44).map(a=>a.on+\" | \"+a.signature+\" | \"+a.doc.slice(0,260)+(a.example?\" EX: \"+a.example:\"\")).join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", specPath: \"spec.md\", task: \"Сделай форму по спецификации из файла `spec.md`. Стек: `@reformer/renderer-react`, разметку рисует `FormRenderer` по схеме на TS. Форма Оформление заказа (OrderForm), одна страница, разделы: Покупатель, Компания, Доставка, Товары, Оплата, Подтверждение. Кнопка «Оформить заказ» отправляет submitOrder(values) из ./api.\" });\nf.title(\"Оформление заказа в интернет-магазине\");\nf.add(\"customerType\",\"Тип покупателя\").component(\"RadioGroup\").options([{value:\"person\",label:\"Физическое лицо\"},{value:\"company\",label:\"Юридическое лицо\"}]).initial(\"person\").required(\"Выберите тип покупателя\");\nf.add(\"contact.lastName\",\"Фамилия\").required(\"Введите фамилию\").minLength(2,\"Минимум 2 символа\");\nf.add(\"contact.firstName\",\"Имя\").required(\"Введите имя\").minLength(2,\"Минимум 2 символа\");\nf.add(\"email\",\"Email\").required(\"Введите email\").email(\"Некорректный email\");\nf.add(\"phone\",\"Телефон\").mask(\"+7 (999) 999-99-99\").required(\"Введите телефон\");\nf.add(\"birthDate\",\"Дата рождения\").type(\"date\").required(\"Укажите дату рождения\").minAge(18,\"Покупателю должно быть не меньше 18 лет\").when(m=>m.customerType===\"person\");\nf.add(\"company.name\",\"Название организации\").required(\"Введите название организации\").when(m=>m.customerType===\"company\").showWhen(m=>m.customerType===\"company\");\nf.add(\"company.inn\",\"ИНН\").required(\"Введите ИНН\").pattern(/^\\d{10}$/,\"ИНН — 10 цифр\").check(m=>{const s=String(m.company&&m.company.inn||\"\");if(!/^\\d{10}$/.test(s))return true;const w=[2,4,10,3,5,9,4,6,8];let t=0;for(let i=0;i<9;i++)t+=w[i]*Number(s[i]);return (t%11)%10===Number(s[9]);},\"Неверная контрольная сумма ИНН\").when(m=>m.customerType===\"company\").showWhen(m=>m.customerType===\"company\");\nf.add(\"deliveryMethod\",\"Способ получения\").options([{value:\"pickup\",label:\"Самовывоз\"},{value:\"courier\",label:\"Курьер\"},{value:\"post\",label:\"Почта\"}]).initial(\"pickup\").required(\"Выберите способ получения\");\nf.add(\"deliveryAddress.city\",\"Город\").required(\"Введите город\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryAddress.street\",\"Улица\").required(\"Введите улицу\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryAddress.house\",\"Дом\").required(\"Введите дом\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryDate\",\"Дата доставки\").type(\"date\").component(\"DatePicker\").required(\"Выберите дату доставки\").future(\"Дата доставки — не раньше завтрашнего дня\").when(m=>m.deliveryMethod===\"courier\").showWhen(m=>m.deliveryMethod===\"courier\").resetWhen(m=>m.deliveryMethod!==\"courier\");\nf.add(\"billingSame\",\"Адрес для счёта совпадает с адресом доставки\").type(\"boolean\").initial(true);\nf.add(\"billingAddress.city\",\"Город\").required(\"Введите город\").when(m=>!m.billingSame).disableWhen(m=>m.billingSame);\nf.add(\"billingAddress.street\",\"Улица\").required(\"Введите улицу\").when(m=>!m.billingSame).disableWhen(m=>m.billingSame);\nf.add(\"billingAddress.house\",\"Дом\").required(\"Введите дом\").when(m=>!m.billingSame).disableWhen(m=>m.billingSame);\nf.field(\"billingAddress\").copyFrom(\"deliveryAddress\",m=>m.billingSame);\nconst it=f.array(\"items\",\"Товары\",{min:1,max:10}).required(\"Добавьте хотя бы один товар\").max(10,\"Не больше 10 товаров\");\nit.column(\"title\",\"Наименование\").required(\"Введите наименование\");\nit.column(\"quantity\",\"Количество\").type(\"number\").initial(1).required(\"Укажите количество\").rule(\"integer()\",\"Количество — целое число\").min(1,\"Минимум 1\").max(99,\"Максимум 99\");\nit.column(\"price\",\"Цена\").type(\"number\").required(\"Укажите цену\").min(0,\"Цена не может быть отрицательной\");\nit.column(\"lineTotal\",\"Сумма\").type(\"number\").readonly().compute(r=>(Number(r.quantity)||0)*(Number(r.price)||0));\nf.add(\"subtotal\",\"Сумма товаров\").type(\"number\").readonly().initial(0).compute(m=>(m.items||[]).reduce((s,r)=>s+(Number(r.lineTotal)||0),0));\nf.add(\"promoCode\",\"Промокод\").transform(v=>(v??\"\").toUpperCase()).asyncCheck(v=>!v||v===\"SALE10\"||v===\"SALE20\",{delay:300,message:\"Промокод не найден\"});\nf.add(\"discount\",\"Скидка, %\").type(\"number\").component(\"Slider\").min(0,\"Скидка не может быть отрицательной\").max(30,\"Скидка не больше 30%\").step(5).initial(0).disableWhen(m=>m.customerType!==\"company\",{resetOnDisable:true});\nf.add(\"total\",\"Итого\").type(\"number\").readonly().initial(0).compute(m=>Math.round(m.subtotal*(1-m.discount/100)*100)/100).warning(m=>m.total<=100000,\"Крупный заказ: менеджер свяжется для подтверждения\");\nf.add(\"paymentMethod\",\"Способ оплаты\").component(\"RadioGroup\").options([{value:\"card\",label:\"Картой онлайн\"},{value:\"cash\",label:\"При получении\"},{value:\"invoice\",label:\"По счёту\"}]).initial(\"card\").required(\"Выберите способ оплаты\").check(m=>m.paymentMethod!==\"invoice\"||m.customerType===\"company\",\"Оплата по счёту — только для юридических лиц\").setOnChange(\"customerType\",m=>m.customerType===\"person\"&&m.paymentMethod===\"invoice\",\"card\");\nf.add(\"receiptEmail\",\"Email для чека\").email(\"Некорректный email для чека\").sync(\"email\");\nf.add(\"comment\",\"Комментарий к заказу\").component(\"Textarea\").maxLength(500,\"Не больше 500 символов\");\nconst rc=f.array(\"recipients\",\"Кому отправлять уведомления\",{min:1});\nrc.column(\"email\",\"Email получателя\").required(\"Введите email получателя\").email(\"Некорректный email получателя\");\nrc.column(\"primary\",\"Основной получатель\").type(\"boolean\").initial(false).exclusive();\nrc.startRows([{primary:true}]);\nf.add(\"agreeTerms\",\"Согласен с условиями оферты\").type(\"boolean\").initial(false).check(m=>m.agreeTerms===true,\"Нужно принять условия оферты\");\nf.add(\"newsletter\",\"Получать новости и акции\").type(\"boolean\").component(\"Switch\").initial(false);\nf.add(\"sources\",\"Как вы о нас узнали\").component(\"SelectMulti\").options([{value:\"search\",label:\"Поиск\"},{value:\"friends\",label:\"Друзья\"},{value:\"ads\",label:\"Реклама\"},{value:\"other\",label:\"Другое\"}]);\nf.submit(\"Оформить заказ\",\"submitOrder\");\nconsole.log(await f.save());",
+    "answer": "Checked against the task: no differences found.",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", specPath: \"spec.md\", task: \"Сделай форму по спецификации из файла `spec.md`. Стек: `@reformer/renderer-react`. Адрес для счёта: пока billingSame отмечено, копирует адрес доставки поле в поле.\" });\nfor (const k of [\"city\",\"street\",\"house\"]) f.field(\"billingAddress.\"+k).copyFrom(\"deliveryAddress.\"+k, m=>m.billingSame);\nconsole.log(await f.save());",
+    "answer": "Checked against the task: no differences found.",
+    "error": false
+  },
+  {
+    "request": "02 · Поля и подписи",
+    "tool": "search",
+    "code": "return {title: form.title, fields: form.fields.map(f=>f.name+\"|\"+f.label+\"|\"+(f.placeholder||\"\")), steps: form.steps, vis: form.visibility, beh: form.behaviors, api: api.map(a=>a.signature)}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "02 · Поля и подписи",
+    "tool": "search",
+    "code": "return api.filter(a=>/rename|edit|before|after/i.test(a.name)).map(a=>a.signature+\" :: \"+a.doc+\" :: \"+(a.example||\"\"))",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "02 · Поля и подписи",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", task: `В каталоге form/ уже готова форма оформления заказа. Доработай её:\n1. Назови форму «Быстрый заказ».\n2. Поле customerType переименуй в payerType — везде, где форма на него опирается. Подпись и варианты не меняются.\n3. Подпись поля «Фамилия» (contact.lastName) — «Фамилия покупателя», ключ прежний.\n4. У телефона (phone) подсказка в пустом поле — +7 (___) ___-__-__.\n5. «Email для чека» (receiptEmail) поставь перед «Способ оплаты» (paymentMethod), в том же разделе «Оплата».\nОстальное в форме не меняй.` });\nf.title(\"Быстрый заказ\");\nf.field(\"customerType\").rename(\"payerType\");\nf.field(\"contact.lastName\").label(\"Фамилия покупателя\");\nf.field(\"phone\").placeholder(\"+7 (___) ___-__-__\");\nf.field(\"receiptEmail\").before(\"paymentMethod\");\nconsole.log(await f.save());",
+    "answer": "Checked against the task: no differences found.",
+    "error": false
+  },
+  {
+    "request": "03 · Проверки",
+    "tool": "search",
+    "code": "return {fields: form.fields.map(f=>[f.name,f.type,f.component,f.rules]), arrays: form.arrays.map(a=>[a.name,a.rules]), b: form.behaviors, v: form.visibility}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "03 · Проверки",
+    "tool": "search",
+    "code": "return api.map(a=>a.signature+\" — \"+a.doc.slice(0,150))",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "03 · Проверки",
+    "tool": "search",
+    "code": "return api.slice(42).map(a=>a.signature+\" — \"+a.doc.slice(0,200))",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "03 · Проверки",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", task: `В каталоге form/ уже готова форма оформления заказа. Поправь в ней проверки:\n1. Скидка — до 50 % (было до 30 %), и в правиле, и на слайдере. Текст ошибки — «Скидка не больше 50%».\n2. У email поменяй только текст ошибки формата: «Проверьте адрес почты». Само правило не меняй.\n3. У комментария к заказу сними ограничение в 500 символов.\n4. Телефон сделай необязательным; если он заполнен, формат прежний.\n5. При оплате по счёту комментарий к заказу обязателен: «Для оплаты по счёту укажите реквизиты в комментарии».\nОстальное в форме не меняй.` });\nf.field(\"discount\").max(50, \"Скидка не больше 50%\");\nf.field(\"email\").email(\"Проверьте адрес почты\");\nf.field(\"comment\").removeRule(\"maxLength\");\nf.field(\"phone\").removeRule(\"required\");\nf.field(\"comment\").required(\"Для оплаты по счёту укажите реквизиты в комментарии\").when(m => m.paymentMethod === \"invoice\");\nconsole.log(await f.save());",
+    "answer": "Checked against the task: no differences found.",
+    "error": false
+  },
+  {
+    "request": "04 · Варианты выбора",
+    "tool": "search",
+    "code": "return {f: form.fields.filter(f=>['paymentMethod','payerType'].includes(f.name)), api: api.filter(a=>/options|component|type/i.test(a.name)).map(a=>a.signature+' '+a.doc)}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "04 · Варианты выбора",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", task: `В каталоге form/ уже готова форма оформления заказа. Поправь в ней варианты выбора:\n1. Способ оплаты (paymentMethod): сразу после «Картой онлайн» добавь вариант sbp — «СБП».\n2. У варианта cash способа оплаты подпись — «Наличными или картой при получении».\n3. Тип покупателя (payerType) — выпадающий список (Select) вместо переключателя (RadioGroup); варианты прежние.\nОстальное в форме не меняй.` });\nf.field(\"paymentMethod\").options([{value:\"card\",label:\"Картой онлайн\"},{value:\"sbp\",label:\"СБП\"},{value:\"cash\",label:\"Наличными или картой при получении\"},{value:\"invoice\",label:\"По счёту\"}]);\nf.field(\"payerType\").component(\"Select\");\nconsole.log(await f.save());",
+    "answer": "Checked against the task: no differences found.",
+    "error": false
+  },
+  {
+    "request": "05 · Справочники",
+    "tool": "search",
+    "code": "return {f: form.fields.filter(f=>['deliveryMethod','sources'].includes(f.name)), v: form.visibility, b: form.behaviors, r: form.fields.filter(f=>f.rules.some(r=>/deliver|cross/i.test(r))).map(f=>[f.name,f.rules])}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "05 · Справочники",
+    "tool": "search",
+    "code": "return api.filter(a=>/option|show|visible|when/i.test(a.name)).map(a=>a.signature+' '+a.doc)",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "05 · Справочники",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", task: `В каталоге form/ уже готова форма оформления заказа. Поправь в ней справочники:\n1. Способы получения (deliveryMethod): в конец списка добавь pickpoint — «Пункт выдачи»; у post подпись — «Почта России». Адрес доставки для пункта выдачи нужен так же, как для курьера и почты.\n2. «Как вы о нас узнали» (sources): убери вариант «Реклама» (ads); у варианта «Друзья» значение friends замени на referral, подпись прежняя; в конец списка добавь blog — «Блог».\nОстальное в форме не меняй.` });\nf.field(\"deliveryMethod\").options([{value:\"pickup\",label:\"Самовывоз\"},{value:\"courier\",label:\"Курьер\"},{value:\"post\",label:\"Почта России\"},{value:\"pickpoint\",label:\"Пункт выдачи\"}]);\nf.field(\"sources\").options([{value:\"search\",label:\"Поиск\"},{value:\"referral\",label:\"Друзья\"},{value:\"other\",label:\"Другое\"},{value:\"blog\",label:\"Блог\"}]);\nconsole.log(await f.save())",
+    "answer": "⚠️ Differs from the task: `sources` is still in the form — the task removes it.",
+    "error": false
+  },
+  {
+    "request": "05 · Справочники",
+    "tool": "search",
+    "code": "return form.fields.filter(f=>['deliveryMethod','sources'].includes(f.name)).map(f=>[f.name,f.options.map(o=>o.value+':'+o.label)])",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "06 · Расчёты и поведение",
+    "tool": "search",
+    "code": "return {fields: form.fields.map(f=>[f.name,f.type,f.component,f.readonly,f.rules.join('|')].join(';')), beh: form.behaviors, vis: form.visibility, steps: form.steps, api: api.map(a=>a.signature)}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "06 · Расчёты и поведение",
+    "tool": "search",
+    "code": "return {api: api.filter(a=>/sync|compute|visible|show|remove|drop|unsync|readonly|hide/i.test(a.name)).map(a=>a.signature+' | '+a.doc.slice(0,150)), beh: form.behaviors.filter(b=>/receipt|sources/.test(b.target)||b.kind=='syncFields'), vis: form.visibility}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "06 · Расчёты и поведение",
+    "tool": "search",
+    "code": "return {o: form.fields.find(f=>f.name=='deliveryMethod').options, t: form.fields.find(f=>f.name=='total').step, s: form.steps}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "06 · Расчёты и поведение",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", task: `В каталоге form/ уже готова форма оформления заказа. Доработай в ней расчёты и поведение:\n1. В разделе «Оплата» перед «Итого» добавь «Стоимость доставки» (deliveryCost): только для чтения, считается сама — курьер 500, почта 300, пункт выдачи 150, самовывоз 0. Итого теперь subtotal × (1 − discount / 100) + deliveryCost, с округлением до копеек.\n2. «Email для чека» больше не повторяет «Email» и не меняет его: синхронизацию двух полей убери, само поле оставь.\n3. «Как вы о нас узнали» показывай только когда включено «Получать новости и акции».\nОстальное в форме не меняй.` });\nf.add(\"deliveryCost\",\"Стоимость доставки\").type(\"number\").readonly().compute(m => m.deliveryMethod === \"courier\" ? 500 : m.deliveryMethod === \"post\" ? 300 : m.deliveryMethod === \"pickpoint\" ? 150 : 0);\nf.field(\"total\").compute(m => Math.round(((m.subtotal ?? 0) * (1 - (m.discount ?? 0) / 100) + (m.deliveryCost ?? 0)) * 100) / 100);\nf.field(\"receiptEmail\").removeBehavior(\"syncFields\");\nf.field(\"sources\").showWhen(m => m.newsletter === true);\nconsole.log(await f.save());",
+    "answer": "⚠️ Differs from the task: `deliveryCost` stands after `sources` — the task puts it before `total`: f.field(\"deliveryCost\").before(\"total\").",
+    "error": false
+  },
+  {
+    "request": "06 · Расчёты и поведение",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", task: \"Поставить «Стоимость доставки» (deliveryCost) перед «Итого» в разделе «Оплата». Остальное не менять.\" });\nf.field(\"deliveryCost\").before(\"total\");\nconsole.log(await f.save());",
+    "answer": "⚠️ Differs from the task: `receiptEmail` is still in the form — the task removes it.",
+    "error": false
+  },
+  {
+    "request": "07 · Список товаров",
+    "tool": "search",
+    "code": "return {items: form.arrays, api: api.filter(a=>a.on!=='Form').map(a=>a.signature)}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "07 · Список товаров",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", task: `В каталоге form/ уже готова форма оформления заказа. Доработай в ней список товаров (items):\n1. Добавь колонку «Артикул» (sku, Input) перед «Наименование»: необязательная, но если заполнена — ровно 8 цифр, иначе ошибка «Артикул — 8 цифр».\n2. Товаров — до 20 (было до 10). Текст ошибки — «Не больше 20 товаров».\n3. На старте в списке — две пустые строки (было одна).\n4. Колонку «Сумма» назови «Сумма по строке».\nОстальное в форме не меняй.` });\nconst items = f.array(\"items\");\nitems.max(20, \"Не больше 20 товаров\");\nitems.startRows([{}, {}]);\nitems.column(\"sku\", \"Артикул\").type(\"string\").before(\"title\").pattern(/^\\d{8}$/, \"Артикул — 8 цифр\");\nitems.column(\"lineTotal\").label(\"Сумма по строке\");\nconsole.log(await f.save());",
+    "answer": "⚠️ Differs from the task: `sku` is not in the form — the task adds it.",
+    "error": false
+  },
+  {
+    "request": "07 · Список товаров",
+    "tool": "search",
+    "code": "const a=form.arrays[0];return {cols:a.columns.map(c=>c.name+':'+c.label+':'+c.rules),rules:a.rules}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "07 · Список товаров",
+    "tool": "search",
+    "code": "return form.fields.filter(f=>/sku/.test(f.name)).concat(form.fields.filter(f=>/items/.test(f.name)).slice(0,3))",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "08 · Получатели уведомлений",
+    "tool": "search",
+    "code": "return {arrays: form.arrays, api: api.filter(a=>/array|rename|remove|column|title/i.test(a.name+a.signature)).map(a=>a.signature+' — '+a.doc)}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "08 · Получатели уведомлений",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", task: `В каталоге form/ уже готова форма оформления заказа. Доработай в ней список получателей уведомлений:\n1. Ключ списка recipients замени на notifyTo — везде, где форма на него опирается. Заголовок списка — «Получатели уведомлений».\n2. В строку получателя добавь колонку «Имя получателя» (name, Input), необязательную.\nОстальное в форме не меняй.` });\nf.array(\"recipients\").rename(\"notifyTo\", \"Получатели уведомлений\");\nf.array(\"notifyTo\").column(\"name\", \"Имя получателя\").type(\"string\");\nconsole.log(await f.save());",
+    "answer": "⚠️ Differs from the task: `name` is not in the form — the task adds it.",
+    "error": false
+  },
+  {
+    "request": "08 · Получатели уведомлений",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", task: `В каталоге form/ уже готова форма оформления заказа. Доработай в ней список получателей уведомлений:\n1. Ключ списка recipients замени на notifyTo — везде, где форма на него опирается. Заголовок списка — «Получатели уведомлений».\n2. В строку получателя добавь колонку «Имя получателя» (name, Input), необязательную.\nОстальное в форме не меняй.` });\nf.field(\"recipients\").rename(\"notifyTo\", \"Получатели уведомлений\");\nf.array(\"notifyTo\").column(\"name\", \"Имя получателя\").type(\"string\");\nconsole.log(await f.save());",
+    "answer": "⚠️ Differs from the task: `name` is not in the form — the task adds it.",
+    "error": false
+  },
+  {
+    "request": "08 · Получатели уведомлений",
+    "tool": "search",
+    "code": "const a=form.arrays.find(a=>a.name==='notifyTo');return {label:a.label,rules:a.rules,cols:a.columns.map(c=>[c.name,c.component,c.rules]),old:JSON.stringify(form).includes('recipients')}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "08 · Получатели уведомлений",
+    "tool": "search",
+    "code": "return api.filter(a=>/minLength|min\\(|required/.test(a.signature)).map(a=>a.on+': '+a.signature+' — '+a.doc)",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "08 · Получатели уведомлений",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", task: `Список получателей уведомлений: ключ notifyTo, заголовок «Получатели уведомлений», колонка «Имя получателя» (name, Input), необязательная. Остальное не менять.` });\nf.array(\"notifyTo\", \"Получатели уведомлений\");\nconsole.log(await f.save());",
+    "answer": "⚠️ Differs from the task: `name` is not in the form — the task adds it.",
+    "error": false
+  },
+  {
+    "request": "08 · Получатели уведомлений",
+    "tool": "search",
+    "code": "const s=JSON.stringify(form);const i=s.indexOf('recipients');return {label:form.arrays.find(a=>a.name==='notifyTo').label, rules:form.arrays.find(a=>a.name==='notifyTo').rules, ctx:s.slice(Math.max(0,i-100),i+100)}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "08 · Получатели уведомлений",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", task: `Список получателей уведомлений: ключ notifyTo, заголовок «Получатели уведомлений», колонка «Имя получателя» (name, Input), необязательная. Остальное не менять.` });\nf.array(\"notifyTo\").min(1);\nconsole.log(await f.save());",
+    "answer": "⚠️ Differs from the task: `name` is not in the form — the task adds it.",
+    "error": false
+  },
+  {
+    "request": "08 · Получатели уведомлений",
+    "tool": "search",
+    "code": "return form.arrays.find(a=>a.name==='notifyTo').rules",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "09 · Вопрос без правки",
+    "tool": "search",
+    "code": "return {fields: form.fields.map(f=>({n:f.name,l:f.label,r:f.rules,i:f.initial})), arrays: form.arrays, vis: form.visibility, beh: form.behaviors, steps: form.steps}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "09 · Вопрос без правки",
+    "tool": "search",
+    "code": "return {cols: form.arrays.map(a=>a.columns.map(c=>[c.name,c.rules])), vis: form.visibility, beh: form.behaviors.map(b=>[b.kind,b.target,b.when,b.expr]), steps: form.steps}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "10 · Откат к спецификации",
+    "tool": "search",
+    "code": "return {b: form.behaviors, f: form.fields.filter(f=>/mail|comment/i.test(f.name)), spec: task && task.text}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "10 · Откат к спецификации",
+    "tool": "search",
+    "code": "return api.filter(a=>/sync|maxLength|copy|rule|validate/i.test(a.name)).map(a=>a.name+': '+a.signature+' '+a.doc+' '+(a.example||''))",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "10 · Откат к спецификации",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\", target: \"renderer-react\", task: \"В каталоге form/ уже готова форма оформления заказа, её исходная спецификация — в spec.md. Раньше я поменял в форме две вещи — верни их как было по спецификации:\\n1. Синхронизацию «Email для чека» с «Email» — в обе стороны.\\n2. Ограничение комментария к заказу: не больше 500 символов, текст ошибки «Не больше 500 символов». Обязательность комментария при оплате по счёту оставь.\\nОстальное в форме не меняй.\", specPath: \"spec.md\" });\nf.field(\"receiptEmail\").sync(\"email\");\nf.field(\"comment\").maxLength(500, \"Не больше 500 символов\");\nconsole.log(await f.save());",
+    "answer": "Checked against the task: no differences found.",
+    "error": false
+  }
+]

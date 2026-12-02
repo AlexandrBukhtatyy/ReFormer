@@ -10,8 +10,8 @@
  * бандла лендинга. Без query модуль общий с отчётом (models.ts берёт файл целиком), и в лендинг
  * уехали бы все прогоны. Тип таких импортов — src/types/mcp-benchmark.d.ts.
  *
- * Основной замер — Claude Sonnet (оба плеча, все сценарии); Claude Opus — для сравнения «сильная
- * модель без сервера против Sonnet с сервером».
+ * Основной замер — Claude Sonnet (оба плеча, путь пользователя на всех стеках); Claude Opus — для
+ * сравнения «сильная модель без сервера против Sonnet с сервером».
  */
 import opusJson from '@site/src/data/mcp-benchmark-opus.json?headline';
 import sonnetJson from '@site/src/data/mcp-benchmark.json?headline';
@@ -22,17 +22,20 @@ const NONE = sonnetJson.summary['no-mcp'];
 const DSL = sonnetJson.summary['mcp-code-plan'];
 const OPUS_NONE = opusJson.summary['no-mcp'];
 
-/** Пройдено и всего прогонов правки и удаления готовой формы — вместе. */
+/**
+ * Пройдено и всего запросов к готовой форме — всё, кроме создания: правки, вопрос, перевод в мастер,
+ * удаление.
+ */
 const changes = (arm: ArmTotals) => ({
-  passes: arm.operations.edit.passes + arm.operations.delete.passes,
-  runs: arm.operations.edit.runs + arm.operations.delete.runs,
+  passes: arm.passes - (arm.operations.create?.passes ?? 0),
+  runs: arm.runs - (arm.operations.create?.runs ?? 0),
 });
 
 export const MCP_HEADLINE = {
   /** Дата прогона, YYYY-MM-DD. */
   date: sonnetJson.date,
-  // От массива сценариев сборщику нужна только длина — сами результаты в бандл не попадают.
-  scenarios: sonnetJson.scenarios.length,
+  /** Запросов в пути пользователя. */
+  steps: sonnetJson.journey.steps.length,
   targets: sonnetJson.targets.length,
   repeats: sonnetJson.repeats,
   /** Прогонов на одно плечо. */
@@ -45,7 +48,8 @@ export const MCP_HEADLINE = {
   /** Кратность стоимости числом — для текста «в 4.3 раза». */
   costRatio: NONE.costTotal && DSL.costTotal ? fmtRatio(NONE.costTotal / DSL.costTotal) : '—',
   tokens: timesLabel(NONE.outputMedian, DSL.outputMedian),
-  create: { none: NONE.operations.create, dsl: DSL.operations.create },
+  /** Пути (стек · повтор), где прошёл каждый запрос, из всех путей плеча. */
+  journeys: { none: NONE.journeys, dsl: DSL.journeys },
   changes: { none: changes(NONE), dsl: changes(DSL) },
   /** Claude Opus без MCP против Claude Sonnet с MCP на той же матрице задач. */
   opus: {

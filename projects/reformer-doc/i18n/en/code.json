@@ -934,7 +934,7 @@
     "message": "An AI assistant with the MCP server and without it"
   },
   "homepage.mcp.lead": {
-    "message": "The same agent — Claude Sonnet in Claude Code — creates, edits and deletes ReFormer forms: in one arm with only the packages and their docs, in the other with the MCP server. Every run is checked by the same verifier: build, types and form behavior."
+    "message": "The same agent — Claude Sonnet in Claude Code — walks a user journey: {steps} requests over one order form, from creating it from a spec to editing the wizard. In one arm with only the packages and their docs, in the other with the MCP server. Every request is checked by the same verifier: build, types, form behavior and the browser."
   },
   "homepage.mcp.arm.none": {
     "message": "without MCP"
@@ -955,10 +955,10 @@
     "message": "of runs pass the required checks with MCP — {none}% without it"
   },
   "homepage.mcp.quality.context": {
-    "message": "Creating a form: {dsl} of {runs} with MCP against {none} of {runs} without it"
+    "message": "A journey of {steps} requests without a single failure: {dsl} of {runs} with MCP, {none} of {runs} without it"
   },
   "homepage.mcp.quality.caveat": {
-    "message": "Editing and deleting a ready form pass almost always even without MCP: {none} of {runs} against {dsl} of {runs} — the gain is mostly in creation"
+    "message": "Requests to a ready form — edits, a question, the move to a wizard, a removal: {none} of {runs} without MCP against {dsl} of {runs} with it"
   },
   "homepage.mcp.speed.kicker": {
     "message": "Speed"
@@ -994,7 +994,7 @@
     "message": "Claude Sonnet with MCP passes {sonnet}% of runs for {sonnetCost}, Claude Opus without MCP passes {opus}% for {opusCost} — {ratio} times more expensive."
   },
   "homepage.mcp.footnote": {
-    "message": "Scenarios: {scenarios}, stacks: {targets}, repeats: {repeats}, runs per arm: {runs} · the report also covers the failures"
+    "message": "Requests in the journey: {steps}, stacks: {targets}, repeats: {repeats}, runs per arm: {runs} · the report also covers the failures"
   },
   "homepage.mcp.cta": {
     "message": "View the report →"
@@ -1533,7 +1533,7 @@
     "message": "Measurements: with MCP and without"
   },
   "benchmark.hub.mcp.description": {
-    "message": "The same agent builds, edits and cleans up ReFormer forms without the MCP server and with it. Quality by one verifier, time, tokens and cost; scenarios, stacks and the resulting forms themselves."
+    "message": "The same agent walks a user journey — requests over one order form, from creating it from a spec to editing the wizard — without the MCP server and with it. Quality by one verifier, time, tokens and cost; the journey grid by request and the resulting forms themselves."
   },
   "benchmark.hub.mcp.meta": {
     "message": "{date} · {model} · {runs}"

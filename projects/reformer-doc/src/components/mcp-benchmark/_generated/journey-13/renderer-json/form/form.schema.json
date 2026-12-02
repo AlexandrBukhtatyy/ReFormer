@@ -1,0 +1,459 @@
+{
+  "format": 2,
+  "parts": {
+    "itemsRow": {
+      "component": "$html(div)",
+      "children": [
+        {
+          "selector": "title",
+          "model": "$model(title)",
+          "component": "$component(Input)",
+          "componentProps": {
+            "label": "Наименование",
+            "testId": "items-title"
+          }
+        },
+        {
+          "selector": "quantity",
+          "model": "$model(quantity)",
+          "component": "$component(InputNumber)",
+          "componentProps": {
+            "min": 1,
+            "max": 99,
+            "label": "Количество",
+            "testId": "items-quantity"
+          }
+        },
+        {
+          "selector": "price",
+          "model": "$model(price)",
+          "component": "$component(InputNumber)",
+          "componentProps": {
+            "min": 0,
+            "label": "Цена",
+            "testId": "items-price"
+          }
+        },
+        {
+          "selector": "lineTotal",
+          "model": "$model(lineTotal)",
+          "component": "$component(InputNumber)",
+          "componentProps": {
+            "readOnly": true,
+            "label": "Сумма по строке",
+            "testId": "items-lineTotal"
+          }
+        },
+        {
+          "selector": "sku",
+          "model": "$model(sku)",
+          "component": "$component(Input)",
+          "componentProps": {
+            "label": "Артикул",
+            "testId": "items-sku"
+          }
+        }
+      ]
+    },
+    "notifyToRow": {
+      "component": "$html(div)",
+      "children": [
+        {
+          "selector": "email",
+          "model": "$model(email)",
+          "component": "$component(Input)",
+          "componentProps": {
+            "label": "Email получателя",
+            "testId": "notifyTo-email"
+          }
+        },
+        {
+          "selector": "primary",
+          "model": "$model(primary)",
+          "component": "$component(Checkbox)",
+          "componentProps": {
+            "label": "Основной получатель",
+            "testId": "notifyTo-primary"
+          }
+        },
+        {
+          "selector": "name",
+          "model": "$model(name)",
+          "component": "$component(Input)",
+          "componentProps": {
+            "label": "Имя получателя",
+            "testId": "notifyTo-name"
+          }
+        }
+      ]
+    }
+  },
+  "root": {
+    "selector": "wizard",
+    "component": "$component(FormWizard)",
+    "componentProps": {
+      "submitLabel": "Оформить заказ"
+    },
+    "children": [
+      {
+        "selector": "step1",
+        "component": "$component(Step)",
+        "componentProps": {
+          "title": "Покупатель"
+        },
+        "children": [
+          {
+            "selector": "payerType",
+            "model": "$model(payerType)",
+            "component": "$component(Select)",
+            "componentProps": {
+              "options": [
+                {
+                  "value": "person",
+                  "label": "Физическое лицо"
+                },
+                {
+                  "value": "company",
+                  "label": "Юридическое лицо"
+                }
+              ],
+              "label": "Тип покупателя",
+              "testId": "payerType"
+            }
+          },
+          {
+            "selector": "contact.lastName",
+            "model": "$model(contact.lastName)",
+            "component": "$component(Input)",
+            "componentProps": {
+              "label": "Фамилия покупателя",
+              "testId": "contact-lastName"
+            }
+          },
+          {
+            "selector": "contact.firstName",
+            "model": "$model(contact.firstName)",
+            "component": "$component(Input)",
+            "componentProps": {
+              "label": "Имя",
+              "testId": "contact-firstName"
+            }
+          },
+          {
+            "selector": "email",
+            "model": "$model(email)",
+            "component": "$component(Input)",
+            "componentProps": {
+              "label": "Email",
+              "testId": "email"
+            }
+          },
+          {
+            "selector": "phone",
+            "model": "$model(phone)",
+            "component": "$component(InputMask)",
+            "componentProps": {
+              "mask": "+7 (999) 999-99-99",
+              "placeholder": "+7 (___) ___-__-__",
+              "label": "Телефон",
+              "testId": "phone"
+            }
+          },
+          {
+            "selector": "birthDate",
+            "model": "$model(birthDate)",
+            "component": "$component(Input)",
+            "componentProps": {
+              "type": "date",
+              "label": "Дата рождения",
+              "testId": "birthDate"
+            }
+          }
+        ]
+      },
+      {
+        "selector": "step3",
+        "component": "$component(Step)",
+        "componentProps": {
+          "title": "Доставка"
+        },
+        "children": [
+          {
+            "selector": "deliveryMethod",
+            "model": "$model(deliveryMethod)",
+            "component": "$component(Select)",
+            "componentProps": {
+              "options": [
+                {
+                  "value": "pickup",
+                  "label": "Самовывоз"
+                },
+                {
+                  "value": "courier",
+                  "label": "Курьер"
+                },
+                {
+                  "value": "post",
+                  "label": "Почта России"
+                },
+                {
+                  "value": "pickpoint",
+                  "label": "Пункт выдачи"
+                }
+              ],
+              "label": "Способ получения",
+              "testId": "deliveryMethod"
+            }
+          },
+          {
+            "selector": "deliveryAddress.city",
+            "model": "$model(deliveryAddress.city)",
+            "component": "$component(Input)",
+            "componentProps": {
+              "label": "Город",
+              "testId": "deliveryAddress-city"
+            }
+          },
+          {
+            "selector": "deliveryAddress.street",
+            "model": "$model(deliveryAddress.street)",
+            "component": "$component(Input)",
+            "componentProps": {
+              "label": "Улица",
+              "testId": "deliveryAddress-street"
+            }
+          },
+          {
+            "selector": "deliveryAddress.house",
+            "model": "$model(deliveryAddress.house)",
+            "component": "$component(Input)",
+            "componentProps": {
+              "label": "Дом",
+              "testId": "deliveryAddress-house"
+            }
+          },
+          {
+            "selector": "deliveryDate",
+            "model": "$model(deliveryDate)",
+            "component": "$component(DatePicker)",
+            "componentProps": {
+              "label": "Дата доставки",
+              "testId": "deliveryDate"
+            }
+          }
+        ]
+      },
+      {
+        "selector": "step4",
+        "component": "$component(Step)",
+        "componentProps": {
+          "title": "Товары"
+        },
+        "children": [
+          {
+            "selector": "items",
+            "model": "$model(items)",
+            "component": "$component(FieldArray)",
+            "componentProps": {
+              "title": "Товары",
+              "addButtonLabel": "+ Товары",
+              "minItems": 1,
+              "maxItems": 10
+            },
+            "item": "$part(itemsRow)"
+          },
+          {
+            "selector": "subtotal",
+            "model": "$model(subtotal)",
+            "disabled": true,
+            "component": "$component(InputNumber)",
+            "componentProps": {
+              "readOnly": true,
+              "label": "Сумма товаров",
+              "testId": "subtotal"
+            }
+          }
+        ]
+      },
+      {
+        "selector": "giftWrapStep",
+        "component": "$component(Step)",
+        "componentProps": {
+          "title": "Упаковка"
+        },
+        "children": [
+          {
+            "selector": "giftWrap",
+            "model": "$model(giftWrap)",
+            "component": "$component(Switch)",
+            "componentProps": {
+              "label": "Подарочная упаковка",
+              "testId": "giftWrap"
+            }
+          },
+          {
+            "selector": "giftMessage",
+            "model": "$model(giftMessage)",
+            "component": "$component(Textarea)",
+            "componentProps": {
+              "label": "Текст открытки",
+              "testId": "giftMessage"
+            }
+          }
+        ]
+      },
+      {
+        "selector": "step5",
+        "component": "$component(Step)",
+        "componentProps": {
+          "title": "Оплата и скидки"
+        },
+        "children": [
+          {
+            "selector": "discount",
+            "model": "$model(discount)",
+            "component": "$component(Slider)",
+            "componentProps": {
+              "step": 5,
+              "min": 0,
+              "max": 50,
+              "label": "Скидка, %",
+              "testId": "discount"
+            }
+          },
+          {
+            "selector": "deliveryCost",
+            "model": "$model(deliveryCost)",
+            "disabled": true,
+            "component": "$component(InputNumber)",
+            "componentProps": {
+              "readOnly": true,
+              "label": "Стоимость доставки",
+              "testId": "deliveryCost"
+            }
+          },
+          {
+            "selector": "total",
+            "model": "$model(total)",
+            "disabled": true,
+            "component": "$component(InputNumber)",
+            "componentProps": {
+              "readOnly": true,
+              "label": "Итого",
+              "testId": "total"
+            }
+          },
+          {
+            "selector": "receiptEmail",
+            "model": "$model(receiptEmail)",
+            "component": "$component(Input)",
+            "componentProps": {
+              "label": "Email для чека",
+              "testId": "receiptEmail"
+            }
+          },
+          {
+            "selector": "paymentMethod",
+            "model": "$model(paymentMethod)",
+            "component": "$component(RadioGroup)",
+            "componentProps": {
+              "options": [
+                {
+                  "value": "card",
+                  "label": "Картой онлайн"
+                },
+                {
+                  "value": "sbp",
+                  "label": "СБП"
+                },
+                {
+                  "value": "cash",
+                  "label": "Наличными или картой при получении"
+                },
+                {
+                  "value": "invoice",
+                  "label": "По счёту"
+                }
+              ],
+              "label": "Способ оплаты",
+              "testId": "paymentMethod"
+            }
+          }
+        ]
+      },
+      {
+        "selector": "step6",
+        "component": "$component(Step)",
+        "componentProps": {
+          "title": "Подтверждение"
+        },
+        "children": [
+          {
+            "selector": "comment",
+            "model": "$model(comment)",
+            "component": "$component(Textarea)",
+            "componentProps": {
+              "label": "Комментарий к заказу",
+              "testId": "comment"
+            }
+          },
+          {
+            "selector": "agreeTerms",
+            "model": "$model(agreeTerms)",
+            "component": "$component(Checkbox)",
+            "componentProps": {
+              "label": "Согласен с условиями оферты",
+              "testId": "agreeTerms"
+            }
+          },
+          {
+            "selector": "newsletter",
+            "model": "$model(newsletter)",
+            "component": "$component(Switch)",
+            "componentProps": {
+              "label": "Получать новости и акции",
+              "testId": "newsletter"
+            }
+          },
+          {
+            "selector": "sources",
+            "model": "$model(sources)",
+            "component": "$component(SelectMulti)",
+            "componentProps": {
+              "options": [
+                {
+                  "value": "search",
+                  "label": "Поиск"
+                },
+                {
+                  "value": "referral",
+                  "label": "Друзья"
+                },
+                {
+                  "value": "other",
+                  "label": "Другое"
+                },
+                {
+                  "value": "blog",
+                  "label": "Блог"
+                }
+              ],
+              "label": "Как вы о нас узнали",
+              "testId": "sources"
+            }
+          },
+          {
+            "selector": "notifyTo",
+            "model": "$model(notifyTo)",
+            "component": "$component(FieldArray)",
+            "componentProps": {
+              "title": "Получатели уведомлений",
+              "addButtonLabel": "+ Получатели уведомлений"
+            },
+            "item": "$part(notifyToRow)"
+          }
+        ]
+      }
+    ]
+  }
+}

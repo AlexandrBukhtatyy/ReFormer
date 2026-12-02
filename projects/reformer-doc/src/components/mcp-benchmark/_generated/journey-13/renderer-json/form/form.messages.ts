@@ -1,0 +1,47 @@
+/**
+ * Тексты замечаний формы «Быстрый заказ»: правило несёт код, строку по коду даёт словарь.
+ * Подключение: `<ValidationMessagesProvider messages={formMessages}>` (`@reformer/cdk`) над формой.
+ */
+import { defineIssueMessages } from '@reformer/core/i18n';
+
+export const formMessages = defineIssueMessages({
+  'customerType.required': 'Выберите тип покупателя',
+  'contact.lastName.required': 'Введите фамилию',
+  'contact.lastName.minLength': 'Минимум 2 символа',
+  'contact.firstName.required': 'Введите имя',
+  'contact.firstName.minLength': 'Минимум 2 символа',
+  'email.required': 'Введите email',
+  'phone.pattern': 'Формат +7 (999) 999-99-99',
+  'birthDate.required': 'Укажите дату рождения',
+  'birthDate.minAge': 'Покупателю должно быть не меньше 18 лет',
+  'deliveryMethod.required': 'Выберите способ получения',
+  'deliveryAddress.city.required': 'Введите город',
+  'deliveryAddress.street.required': 'Введите улицу',
+  'deliveryAddress.house.required': 'Введите дом',
+  'deliveryDate.required': 'Выберите дату доставки',
+  'deliveryDate.futureDate': 'Дата доставки — не раньше завтрашнего дня',
+  'items.minLength': 'Добавьте хотя бы один товар',
+  'items.title.required': 'Введите наименование',
+  'items.quantity.required': 'Укажите количество',
+  'items.quantity.integer': 'Количество — целое число',
+  'items.quantity.min': 'Минимум 1',
+  'items.quantity.max': 'Максимум 99',
+  'items.price.required': 'Укажите цену',
+  'items.price.min': 'Цена не может быть отрицательной',
+  'discount.min': 'Скидка не может быть отрицательной',
+  'total.warning': 'Крупный заказ: менеджер свяжется для подтверждения',
+  'paymentMethod.required': 'Выберите способ оплаты',
+  'paymentMethod.cross': 'Оплата по счёту — только для юридических лиц',
+  'receiptEmail.email': 'Некорректный email для чека',
+  'agreeTerms.cross': 'Нужно принять условия оферты',
+  'recipients.email.required': 'Введите email получателя',
+  'recipients.email.email': 'Некорректный email получателя',
+  'discount.max': 'Скидка не больше 50%',
+  'email.email': 'Проверьте адрес почты',
+  'comment.required': 'Для оплаты по счёту укажите реквизиты в комментарии',
+  'items.maxLength': 'Не больше 20 товаров',
+  'items.sku.pattern': 'Артикул — 8 цифр',
+  'comment.maxLength': 'Не больше 500 символов',
+  'giftMessage.maxLength': 'Не больше 200 символов',
+  'giftMessage.required': 'Напишите текст открытки',
+});

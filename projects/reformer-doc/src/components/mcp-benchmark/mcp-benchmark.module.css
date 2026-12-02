@@ -218,26 +218,6 @@
   white-space: nowrap;
 }
 
-.cellBar {
-  display: grid;
-  grid-template-columns: 3.9rem 3rem;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.miniTrack {
-  position: relative;
-  height: 8px;
-  border-left: 1px solid var(--mb-axis);
-}
-
-/* Ячейка «по видам задач»: полоса доли пройденных, под ней — пройдено · время · стоимость. */
-.opCell {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
 .opTrack {
   position: relative;
   width: 6rem;
@@ -256,7 +236,7 @@
   color: var(--mb-muted);
 }
 
-/* Ячейка «подходы рядом»: пройдено, полоса доли, разбивка по видам задач, время · стоимость. */
+/* Ячейка «подходы рядом»: пройдено, полоса доли, виды запросов, пути без провала, время · стоимость. */
 .approachCell {
   display: flex;
   flex-direction: column;
@@ -285,42 +265,6 @@
   font-size: 0.72rem;
   font-weight: 400;
   color: var(--mb-muted);
-}
-
-.pass {
-  color: var(--ifm-color-success-darkest);
-}
-
-[data-theme='dark'] .pass {
-  color: var(--ifm-color-success-lightest);
-}
-
-.fail {
-  color: var(--ifm-color-danger-dark);
-}
-
-[data-theme='dark'] .fail {
-  color: var(--ifm-color-danger-lighter);
-}
-
-/* ── Карточка сценария ────────────────────────────────────────────────── */
-.scenarioMeta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.5rem;
-  margin: 0 0 0.5rem;
-  font-size: 0.8rem;
-  color: var(--mb-muted);
-}
-
-.badge {
-  display: inline-block;
-  padding: 0.05rem 0.5rem;
-  border: 1px solid var(--mb-border);
-  border-radius: 999px;
-  background: var(--mb-surface);
-  color: var(--ifm-color-emphasis-800);
 }
 
 .failures {

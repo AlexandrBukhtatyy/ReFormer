@@ -1,6 +1,7 @@
 /**
  * Формат живых форм страницы «Замеры: с MCP и без» — каталог `_generated/`, который пишет
- * стенд замеров MCP (`mcp-examples-docs.mjs`) из своих прогонов.
+ * стенд замеров MCP (`mcp-examples-docs.mjs`) из своих прогонов: снимки формы на пути пользователя
+ * после запросов 01, 10 и 13.
  */
 import type { ComponentType } from 'react';
 
@@ -14,6 +15,8 @@ export interface McpExampleFile {
 
 /** Вызов агента к серверу: код `execute`/`search` и первая строка ответа. */
 export interface McpExampleStep {
+  /** Запрос пути, в котором был вызов: «05 · Справочники». */
+  request?: string;
   tool: string;
   code: string;
   answer: string;
@@ -27,6 +30,8 @@ export interface McpExampleModule {
   prompt: string;
   /** Спецификация из рабочего каталога прогона, на которую ссылается промпт; `null` — её нет. */
   spec: string | null;
+  /** Тексты запросов пути до снимка (markdown); `null` — снимок одного прогона. */
+  journey?: string | null;
   files: McpExampleFile[];
   steps: McpExampleStep[];
 }
@@ -47,6 +52,8 @@ export interface McpExampleRun {
   turns: number | null;
   /** Вызовов `execute`/`search` к серверу. */
   calls: number;
+  /** Снимок пути: сколько запросов привели к форме; время, стоимость и вызовы — их сумма. */
+  requests?: number;
 }
 
 export interface McpExampleStack {

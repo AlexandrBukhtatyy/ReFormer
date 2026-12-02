@@ -1,7 +1,7 @@
 /**
  * Графики страницы «Замеры: с MCP и без» по отдельным прогонам (`runs` в
- * `src/data/mcp-benchmark*.json`): разброс прогонов по сериям, время × стоимость и карта сценариев.
- * Сводки рисует McpBenchmark.tsx, выбор моделей и вид страницы — models.ts.
+ * `src/data/mcp-benchmark*.json`): путь по запросам, разброс прогонов по сериям и время ×
+ * стоимость. Сводки рисует McpBenchmark.tsx, выбор моделей и вид страницы — models.ts.
  *
  * SVG без библиотек. Ширину графика задаёт контейнер (ResizeObserver): подписи остаются читаемыми
  * от телефона до десктопа, а не масштабируются вместе с картинкой. Плечо кодирует форма значка и
@@ -14,11 +14,10 @@ import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 're
 import clsx from 'clsx';
 import {
   ARM_LABELS,
-  Choice,
   ModelPicker,
   STACKS,
   ScopeNote,
-  TITLES_EN,
+  checkLabel,
   fmtMinutes,
   fmtTokens,
   fmtUsd,
@@ -31,12 +30,13 @@ import {
   type Lang,
 } from './McpBenchmark';
 import {
-  ALL,
+  JOURNEY,
+  KIND_ORDER,
   MODELS,
+  journeysOf,
   runsOf,
-  scenarioCell,
-  scenarioMeta,
-  scenariosOf,
+  stepNumber,
+  stepTitle,
   useScope,
   useView,
   type ModelInfo,
@@ -45,7 +45,7 @@ import {
   type Series,
   type View,
 } from './models';
-import type { ArmId, Operation } from './types';
+import type { ArmId, Operation, StartCause, StepStart } from './types';
 import styles from './mcp-charts.module.css';
 import base from './mcp-benchmark.module.css';
 
@@ -71,8 +71,38 @@ const TEXT = {
     steps: 'шагов',
     tokens: 'выходных токенов',
     repeat: (n: number) => `повтор ${n}`,
-    all: 'Все задачи',
-    kinds: { create: 'Создание', edit: 'Правка', delete: 'Удаление' } as Record<Operation, string>,
+    all: 'Все запросы',
+    kinds: {
+      create: 'Создание',
+      edit: 'Правка',
+      ask: 'Вопрос',
+      split: 'Страница → мастер',
+      delete: 'Удаление',
+    } as Record<Operation, string>,
+    start: {
+      fresh: 'начат с нуля',
+      chain: 'начат с формы прошлого запроса',
+      reference: 'начат с эталонной формы',
+    } as Record<StepStart, string>,
+    cause: {
+      'previous-failed': 'прошлый запрос не прошёл проверки',
+      'previous-invalid': 'прошлый прогон недействителен',
+      resume: 'замер продолжен с этого запроса',
+      'seed-edit': 'ручная правка человека не легла на форму агента',
+    } as Record<StartCause, string>,
+    failedChecks: 'не прошло',
+    journeyLabel: 'Путь по запросам',
+    journey: 'Путь',
+    groups: { create: 'Создание', page: 'Правки страницы', wizard: 'Мастер' },
+    totals: 'Итог',
+    passedCol: 'пройдено',
+    breaksCol: 'обрывов',
+    minutesCol: 'мин',
+    costCol: '$',
+    requestPassed: 'запрос пройден',
+    requestFailed: 'не пройден',
+    restartLegend: 'начат с эталона — прошлый не прошёл',
+    standLegend: 'начат с эталона по причине стенда',
     yAxis: 'Ось Y',
     timeAxis: 'время прогона, мин (лог. шкала)',
     costAxis: 'стоимость, $ (лог. шкала)',
@@ -80,13 +110,7 @@ const TEXT = {
     noCost: (models: string) => `без стоимости, их прогонов здесь нет: ${models}`,
     shown: (n: number) => `прогонов на графике: ${n}`,
     total: 'Всего',
-    allPassed: 'все прогоны прошли',
-    somePassed: 'часть прошла',
-    nonePassed: 'ни один не прошёл',
     notRun: 'не мерили',
-    stack: 'Стек',
-    allStacks: 'Все',
-    scenario: 'Сценарий',
     spreadLabel: 'Разброс прогонов по сериям',
     scatterLabel: 'Время и стоимость каждого прогона',
   },
@@ -111,8 +135,38 @@ const TEXT = {
     steps: 'steps',
     tokens: 'output tokens',
     repeat: (n: number) => `repeat ${n}`,
-    all: 'All tasks',
-    kinds: { create: 'Create', edit: 'Edit', delete: 'Remove' } as Record<Operation, string>,
+    all: 'All requests',
+    kinds: {
+      create: 'Create',
+      edit: 'Edit',
+      ask: 'Question',
+      split: 'Page → wizard',
+      delete: 'Remove',
+    } as Record<Operation, string>,
+    start: {
+      fresh: 'started from scratch',
+      chain: 'started from the form of the previous request',
+      reference: 'started from the reference form',
+    } as Record<StepStart, string>,
+    cause: {
+      'previous-failed': 'the previous request failed its checks',
+      'previous-invalid': 'the previous run was invalid',
+      resume: 'the measurement resumed at this request',
+      'seed-edit': "the person's manual edit did not apply to the agent's form",
+    } as Record<StartCause, string>,
+    failedChecks: 'failed',
+    journeyLabel: 'The journey by request',
+    journey: 'Journey',
+    groups: { create: 'Create', page: 'Page edits', wizard: 'Wizard' },
+    totals: 'Total',
+    passedCol: 'passed',
+    breaksCol: 'breaks',
+    minutesCol: 'min',
+    costCol: '$',
+    requestPassed: 'request passed',
+    requestFailed: 'failed',
+    restartLegend: 'started from the reference — the previous one failed',
+    standLegend: 'started from the reference for a bench reason',
     yAxis: 'Y axis',
     timeAxis: 'run time, min (log scale)',
     costAxis: 'cost, $ (log scale)',
@@ -120,13 +174,7 @@ const TEXT = {
     noCost: (models: string) => `no cost, their runs are not here: ${models}`,
     shown: (n: number) => `runs on the chart: ${n}`,
     total: 'Total',
-    allPassed: 'every run passed',
-    somePassed: 'some passed',
-    nonePassed: 'none passed',
     notRun: 'not measured',
-    stack: 'Stack',
-    allStacks: 'All',
-    scenario: 'Scenario',
     spreadLabel: 'Spread of runs by series',
     scatterLabel: 'Time and cost of every run',
   },
@@ -196,8 +244,18 @@ function logTicks(min: number, max: number): number[] {
   return ticks;
 }
 
-const scenarioTitle = (id: string, lang: Lang): string =>
-  lang === 'en' ? (TITLES_EN[id] ?? id) : (scenarioMeta(id)?.title ?? id);
+/** Откуда начат запрос; для эталона — и почему. */
+function startText(run: ModelRun, lang: Lang): string {
+  const t = TEXT[lang];
+  if (run.start !== 'reference') return t.start[run.start];
+  return `${t.start.reference}: ${t.cause[run.cause ?? 'previous-failed']}`;
+}
+
+/** Упавшие обязательные проверки прогона одной строкой; все прошли — пусто. */
+const failedText = (run: ModelRun, lang: Lang): string =>
+  run.failed?.length
+    ? `${TEXT[lang].failedChecks}: ${run.failed.map((check) => checkLabel(check, lang)).join(', ')}`
+    : '';
 
 /** Значок плеча: круг или квадрат; полый — прогон не пройден. */
 function Mark({
@@ -294,9 +352,10 @@ function RunTip({
         {view.all && model ? `${model.label} · ` : ''}
         {ARM_LABELS[run.arm][lang]}
       </div>
-      <div className={styles.tipTitle}>{scenarioTitle(run.scenario, lang)}</div>
+      <div className={styles.tipTitle}>{stepTitle(run.scenario, lang)}</div>
       <div className={styles.tipSub}>
-        {STACKS[run.target] ?? run.target} · {t.repeat(run.repeat)} ·{' '}
+        {STACKS[run.target] ?? run.target}
+        {view.models.some((entry) => entry.data.repeats > 1) && ` · ${t.repeat(run.repeat)}`} ·{' '}
         <strong>{run.pass ? t.passed : t.failed}</strong> · {t.score} {run.score.toFixed(2)}
       </div>
       <div className={styles.tipSub}>
@@ -304,6 +363,8 @@ function RunTip({
         {run.cost !== null && ` · ${fmtUsd(run.cost)}`} · {fmtTokens(run.output)} {t.tokens} ·{' '}
         {t.steps}: {run.turns}
       </div>
+      <div className={styles.tipSub}>{startText(run, lang)}</div>
+      {run.failed?.length ? <div className={styles.tipSub}>{failedText(run, lang)}</div> : null}
     </div>
   );
 }
@@ -735,9 +796,10 @@ export function McpTimeCost(): ReactNode {
           onChange={setKind}
           options={[
             { id: 'all', label: t.all },
-            { id: 'create', label: t.kinds.create },
-            { id: 'edit', label: t.kinds.edit },
-            { id: 'delete', label: t.kinds.delete },
+            ...KIND_ORDER.filter((id) => view.runs.some((run) => run.kind === id)).map((id) => ({
+              id,
+              label: t.kinds[id],
+            })),
           ]}
         />
         {view.costKnown && (
@@ -921,263 +983,215 @@ function ScatterPanel({
   );
 }
 
-// ---------- карта сценариев ----------
+// ---------- путь по запросам ----------
 
-const FORMS: Record<string, Record<Lang, string>> = {
-  registration: { ru: 'Регистрация', en: 'Registration' },
-  order: { ru: 'Оформление заказа', en: 'Checkout' },
-  wizard: { ru: 'Мастер оформления заказа', en: 'Checkout wizard' },
-};
-const FORM_ORDER = ['registration', 'order', 'wizard'];
-const OPERATIONS: Record<string, Record<Lang, string>> = {
-  create: { ru: 'создание', en: 'create' },
-  split: { ru: 'одна страница → шаги', en: 'one page → steps' },
-  edit: { ru: 'правка', en: 'edit' },
-  delete: { ru: 'удаление', en: 'remove' },
-};
-const OPERATION_ORDER = ['create', 'split', 'edit', 'delete'];
-/** Короткое имя плеча — вторая строка заголовка карты для всех моделей. */
+/** Короткое имя плеча — вторая строка подписи серии для всех моделей. */
 const ARM_SHORT: Record<ArmId, Record<Lang, string>> = {
   'no-mcp': { ru: 'без MCP', en: 'no MCP' },
   'mcp-code-plan': { ru: 'с MCP', en: 'with MCP' },
 };
-const STACK_ORDER = ['core', 'renderer-react', 'renderer-json'];
 
-type Status = 'good' | 'part' | 'bad';
-const STATUS_GLYPH: Record<Status, string> = { good: '✓', part: '◐', bad: '✗' };
-const statusOf = (passes: number, total: number): Status =>
-  passes === total ? 'good' : passes === 0 ? 'bad' : 'part';
-
-function StatusTile({
-  passes,
-  total,
-  title,
-}: {
-  passes: number;
-  total: number;
-  title?: string;
-}): ReactNode {
-  const status = statusOf(passes, total);
-  return (
-    <span className={clsx(styles.statusTile, styles[status])} title={title}>
-      <span className={styles.glyph} aria-hidden="true">
-        {STATUS_GLYPH[status]}
-      </span>
-      {passes}/{total}
-    </span>
-  );
+/**
+ * Группы запросов пути над столбцами: создание по спецификации, правки одностраничной формы (с
+ * вопросом и откатом) и мастер — от перевода страницы в шаги до конца пути.
+ */
+function journeyGroups(): Array<{ id: 'create' | 'page' | 'wizard'; from: number; to: number }> {
+  const last = JOURNEY.steps.length;
+  const split = JOURNEY.steps.find((step) => step.operation === 'split')?.index ?? last + 1;
+  return [
+    { id: 'create' as const, from: 1, to: 1 },
+    { id: 'page' as const, from: 2, to: split - 1 },
+    { id: 'wizard' as const, from: split, to: last },
+  ].filter((group) => group.to >= group.from);
 }
 
-/** Итог столбца карты; у серии нет прогонов выбранного стека — прочерк. */
-function TotalTile({
-  count,
-  missing,
-}: {
-  count: { passes: number; runs: number };
-  missing: string;
-}): ReactNode {
-  return count.runs > 0 ? (
-    <StatusTile passes={count.passes} total={count.runs} />
-  ) : (
-    <span className={base.missing} title={missing}>
-      —
+/** Клетка запроса: ✓ или ✗; ↺ — запрос начат с эталона (цветной — обрыв, серый — причина стенда). */
+function StepCell({ run, lang }: { run: ModelRun | undefined; lang: Lang }): ReactNode {
+  const t = TEXT[lang];
+  if (!run) {
+    return (
+      <span className={base.missing} title={t.notRun}>
+        —
+      </span>
+    );
+  }
+  const restart = run.start === 'reference';
+  const broken = restart && (run.cause ?? 'previous-failed') === 'previous-failed';
+  const title = [
+    `${stepTitle(run.scenario, lang)} · ${STACKS[run.target] ?? run.target}`,
+    [
+      run.pass ? t.passed : t.failed,
+      fmtMinutes(run.minutes, lang),
+      ...(run.cost !== null ? [fmtUsd(run.cost)] : []),
+    ].join(' · '),
+    startText(run, lang),
+    failedText(run, lang),
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return (
+    <span
+      className={clsx(styles.stepCell, run.pass ? styles.good : styles.bad)}
+      title={title}
+      aria-label={title}
+    >
+      <span aria-hidden="true">{run.pass ? '✓' : '✗'}</span>
+      {restart && (
+        <span className={clsx(styles.restart, !broken && styles.restartStand)} aria-hidden="true">
+          ↺
+        </span>
+      )}
     </span>
   );
 }
 
 /**
- * Сводная карта: сценарии по формам × серии, в плитке — сколько прогонов сценария прошли. Третий
- * переключатель — стек: все три вместе или один. Для всех стеков под итогом — строка на стек: по
- * ней видно, какой из них проходит лучше.
+ * Путь по запросам: строка — путь серии на одном стеке (для нескольких повторов — стек · повтор),
+ * столбец — запрос пути 01–13 под группами «Создание | Правки страницы | Мастер». Клетка — пройден ли
+ * запрос, ↺ — начат с эталонной формы; подсказка клетки — название, время, стоимость, начало и
+ * упавшие проверки. Справа — итог пути: пройдено запросов, обрывов цепочки, время и стоимость пути.
  */
-export function McpScenarioMap(): ReactNode {
+export function McpJourney(): ReactNode {
   const lang = useLang();
   const t = TEXT[lang];
   const scope = useScope();
   const view = useView(scope);
   const dimmed = dimmer(view, scope);
-  const [chosenStack, setStack] = useState<string>(ALL);
-  const stacks = STACK_ORDER.filter((target) =>
-    view.models.some((model) => model.data.targets.includes(target))
+  const steps = JOURNEY.steps;
+  const groups = journeyGroups();
+  const repeats = view.models.some((model) => model.data.repeats > 1);
+  const columns = steps.length + 5;
+  const byCell = new Map(
+    view.runs.map((run) => [
+      `${run.model}|${run.arm}|${run.target}|${run.repeat}|${run.index}`,
+      run,
+    ])
   );
-  // Стека нет у моделей вида (сменили модель) — показываем все.
-  const stack = stacks.includes(chosenStack) ? chosenStack : ALL;
-  /** Прогоны серии на сценарии: все или одного стека; не мерили — `null`. */
-  const countOf = (series: Series, id: string, target: string) => {
-    const cell = scenarioCell(series, id);
-    if (!cell) return null;
-    if (target === ALL) return { passes: cell.passes, runs: cell.runs };
-    const own = cell.targets[target];
-    return own && own.runs > 0 ? own : null;
-  };
-  const split = (id: string) => {
-    const dash = id.indexOf('-');
-    return [id.slice(0, dash), id.slice(dash + 1)] as const;
-  };
-  const scenarios = scenariosOf(view).sort((a, b) => {
-    const [formA, opA] = split(a.id);
-    const [formB, opB] = split(b.id);
-    return (
-      FORM_ORDER.indexOf(formA) - FORM_ORDER.indexOf(formB) ||
-      OPERATION_ORDER.indexOf(opA) - OPERATION_ORDER.indexOf(opB)
-    );
-  });
-  const column = (series: Series) => clsx(base.dimmable, dimmed(series.model.id) && base.dimmed);
-  const totalOf = (series: Series, target: string) =>
-    scenarios.reduce(
-      (total, scenario) => {
-        const count = countOf(series, scenario.id, target);
-        return count
-          ? { passes: total.passes + count.passes, runs: total.runs + count.runs }
-          : total;
-      },
-      { passes: 0, runs: 0 }
-    );
   const rows: ReactNode[] = [];
-  let form = '';
-  for (const scenario of scenarios) {
-    const [scenarioForm, operation] = split(scenario.id);
-    if (scenarioForm !== form) {
-      form = scenarioForm;
+  for (const series of view.series) {
+    const fill = seriesFill(series, view);
+    const dim = clsx(base.dimmable, dimmed(series.model.id) && base.dimmed);
+    const hover = hoverProps(view, scope, series.model.id);
+    rows.push(
+      <tr className={clsx(styles.groupRow, dim)} key={series.key} {...hover}>
+        <th colSpan={columns}>
+          <span className={styles.armHead}>
+            <span
+              className={clsx(base.swatch, fill.className)}
+              style={fill.style}
+              aria-hidden="true"
+            />
+            {view.all
+              ? `${series.model.label} · ${ARM_SHORT[series.arm][lang]}`
+              : seriesLabel(series, view, lang)}
+          </span>
+        </th>
+      </tr>
+    );
+    for (const journey of journeysOf(view, series)) {
+      const label = `${STACKS[journey.target] ?? journey.target}${repeats ? ` · ${t.repeat(journey.repeat)}` : ''}`;
       rows.push(
-        <tr className={styles.groupRow} key={`form-${form}`}>
-          <th colSpan={view.series.length + 1}>{FORMS[form]?.[lang] ?? form}</th>
+        <tr key={`${series.key}|${journey.target}|${journey.repeat}`} className={dim} {...hover}>
+          <th scope="row">{label}</th>
+          {steps.map((step) => (
+            <td key={step.id}>
+              <StepCell
+                run={byCell.get(
+                  `${series.model.id}|${series.arm}|${journey.target}|${journey.repeat}|${step.index}`
+                )}
+                lang={lang}
+              />
+            </td>
+          ))}
+          <td className={styles.totalCell}>
+            <strong>
+              {journey.passes}/{journey.steps}
+            </strong>
+          </td>
+          <td className={styles.totalCell}>{journey.breaks}</td>
+          <td className={styles.totalCell}>{fmtMinutes(journey.minutes, lang)}</td>
+          <td className={styles.totalCell}>{journey.cost === null ? '—' : fmtUsd(journey.cost)}</td>
         </tr>
       );
     }
-    rows.push(
-      <tr key={scenario.id}>
-        <th scope="row" title={scenarioTitle(scenario.id, lang)}>
-          {OPERATIONS[operation]?.[lang] ?? operation}
-        </th>
-        {view.series.map((series) => {
-          const cell = scenarioCell(series, scenario.id);
-          const count = countOf(series, scenario.id, stack);
-          // Все стеки — разбивка по ним в подсказке плитки; один стек — она и есть плитка.
-          const breakdown =
-            cell && stack === ALL
-              ? STACK_ORDER.filter((target) => cell.targets[target])
-                  .map(
-                    (target) =>
-                      `${STACKS[target] ?? target} ${cell.targets[target].passes}/${cell.targets[target].runs}`
-                  )
-                  .join(' · ')
-              : undefined;
-          return (
-            <td
-              key={series.key}
-              className={column(series)}
-              {...hoverProps(view, scope, series.model.id)}
-            >
-              {count ? (
-                <StatusTile passes={count.passes} total={count.runs} title={breakdown} />
-              ) : (
-                <span className={base.missing} title={t.notRun}>
-                  —
-                </span>
-              )}
-            </td>
-          );
-        })}
-      </tr>
-    );
   }
   return (
-    <div className={clsx(base.root, styles.figure)}>
+    <figure className={clsx(base.root, styles.figure)} aria-label={t.journeyLabel}>
       <div className={styles.controls}>
-        <ModelPicker scope={scope}>
-          {stacks.length > 1 && (
-            <Choice
-              label={t.stack}
-              value={stack}
-              options={[
-                { id: ALL, label: t.allStacks },
-                ...stacks.map((target) => ({ id: target, label: STACKS[target] ?? target })),
-              ]}
-              onChange={setStack}
-            />
-          )}
-        </ModelPicker>
+        <ModelPicker scope={scope} />
       </div>
-      <ScopeNote view={view} cells={false} />
+      <ScopeNote view={view} />
       <div className={base.tableWrap}>
-        <table className={styles.map}>
+        <table className={clsx(styles.map, styles.journey)}>
           <thead>
             <tr>
-              <th>{t.scenario}</th>
-              {view.series.map((series) => {
-                const fill = seriesFill(series, view);
-                return (
-                  <th
-                    key={series.key}
-                    scope="col"
-                    className={column(series)}
-                    {...hoverProps(view, scope, series.model.id)}
-                  >
-                    <span className={styles.armHead}>
-                      <span
-                        className={clsx(base.swatch, fill.className)}
-                        style={fill.style}
-                        aria-hidden="true"
-                      />
-                      {view.all ? (
-                        // Две строки: «модель · плечо» в одну растягивал карту на пять столбцов.
-                        <span className={styles.headLines} title={seriesLabel(series, view, lang)}>
-                          <span>{series.model.label}</span>
-                          <span className={styles.headSub}>{ARM_SHORT[series.arm][lang]}</span>
-                        </span>
-                      ) : (
-                        seriesLabel(series, view, lang)
-                      )}
-                    </span>
-                  </th>
-                );
-              })}
+              <th rowSpan={2}>{t.journey}</th>
+              {groups.map((group) => (
+                <th
+                  key={group.id}
+                  colSpan={group.to - group.from + 1}
+                  scope="colgroup"
+                  className={styles.stepGroup}
+                >
+                  {t.groups[group.id]}
+                </th>
+              ))}
+              <th colSpan={4} scope="colgroup" className={styles.stepGroup}>
+                {t.totals}
+              </th>
+            </tr>
+            <tr>
+              {steps.map((step) => (
+                <th key={step.id} scope="col" title={stepTitle(step.id, lang)}>
+                  {stepNumber(step.index)}
+                </th>
+              ))}
+              <th scope="col" className={styles.totalCell}>
+                {t.passedCol}
+              </th>
+              <th scope="col" className={styles.totalCell}>
+                {t.breaksCol}
+              </th>
+              <th scope="col" className={styles.totalCell}>
+                {t.minutesCol}
+              </th>
+              <th scope="col" className={styles.totalCell}>
+                {t.costCol}
+              </th>
             </tr>
           </thead>
           <tbody>{rows}</tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">{t.total}</th>
-              {view.series.map((series) => (
-                <td
-                  key={series.key}
-                  className={column(series)}
-                  {...hoverProps(view, scope, series.model.id)}
-                >
-                  <TotalTile count={totalOf(series, stack)} missing={t.notRun} />
-                </td>
-              ))}
-            </tr>
-            {stack === ALL &&
-              stacks.length > 1 &&
-              stacks.map((target) => (
-                <tr className={styles.stackRow} key={target}>
-                  <th scope="row">{STACKS[target] ?? target}</th>
-                  {view.series.map((series) => (
-                    <td
-                      key={series.key}
-                      className={column(series)}
-                      {...hoverProps(view, scope, series.model.id)}
-                    >
-                      <TotalTile count={totalOf(series, target)} missing={t.notRun} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-          </tfoot>
         </table>
       </div>
       <ul className={styles.legend}>
-        {(['good', 'part', 'bad'] as Status[]).map((status) => (
-          <li key={status}>
-            <span className={clsx(styles.statusTile, styles.mini, styles[status])}>
-              {STATUS_GLYPH[status]}
-            </span>
-            {status === 'good' ? t.allPassed : status === 'part' ? t.somePassed : t.nonePassed}
+        <li>
+          <span className={clsx(styles.stepCell, styles.mini, styles.good)}>✓</span>
+          {t.requestPassed}
+        </li>
+        <li>
+          <span className={clsx(styles.stepCell, styles.mini, styles.bad)}>✗</span>
+          {t.requestFailed}
+        </li>
+        <li>
+          <span className={styles.restartKey} aria-hidden="true">
+            ↺
+          </span>
+          {t.restartLegend}
+        </li>
+        <li>
+          <span className={clsx(styles.restartKey, styles.restartStand)} aria-hidden="true">
+            ↺
+          </span>
+          {t.standLegend}
+        </li>
+      </ul>
+      <ol className={styles.stepList}>
+        {steps.map((step) => (
+          <li key={step.id}>
+            <span className={styles.stepNo}>{stepNumber(step.index)}</span> {step.title[lang]}
           </li>
         ))}
-      </ul>
-    </div>
+      </ol>
+    </figure>
   );
 }

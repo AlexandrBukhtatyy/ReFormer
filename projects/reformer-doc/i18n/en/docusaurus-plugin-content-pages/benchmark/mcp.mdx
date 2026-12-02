@@ -1,20 +1,17 @@
 ---
 title: 'Measurements: with MCP and without'
-description: The same agent builds and edits ReFormer forms without the MCP server and with it — quality, speed, tokens and cost over 180 runs of each model.
+description: The same agent walks a user journey — 13 requests over one order form — without the MCP server and with it; quality, speed, tokens and cost on three stacks.
 ---
 
 import {
   McpApproaches,
-  McpCreateFailures,
-  McpOperations,
+  McpFailures,
   McpRunInfo,
-  McpScenario,
-  McpScenarioControls,
   McpSummary,
 } from '@site/src/components/mcp-benchmark/McpBenchmark';
 import {
+  McpJourney,
   McpRunSpread,
-  McpScenarioMap,
   McpTimeCost,
 } from '@site/src/components/mcp-benchmark/McpCharts';
 import { McpFormExample } from '@site/src/components/mcp-benchmark/McpFormExample';
@@ -26,28 +23,30 @@ import Tabs from '@theme/Tabs';
 # Measurements: with MCP and without
 
 The `@reformer/*` packages ship with their documentation — `llms.txt`, `docs/llms`, types. Why an
-MCP server then? To answer with numbers, the same agent — Claude Sonnet in Claude Code — solved the
-same form tasks under two conditions:
+MCP server then? To answer with numbers, the same agent — Claude Sonnet in Claude Code — walked the
+same user journey under two conditions:
 
-- **No MCP** — file tools only and the installed packages with their documentation;
-- **With MCP** — the same plus the `@reformer/mcp` server connected as is, with no settings: the
-  agent writes the form as one program with the server's form builder, and the server builds it and
-  checks it against the task.
+- **No MCP** — only file tools and the installed packages with their docs;
+- **With MCP** — the same plus the `@reformer/mcp` server, connected as is, with no settings: the
+  agent writes the form as one builder program, and the server assembles it and checks it against
+  the task.
 
-The same verifier checks every run: the build and types first, then the behavior of the form —
-values, rules, reactions, wizard steps — and the form itself in a browser. The conditions are in
-[How it was measured](#how-it-was-measured).
+**The user journey** is 13 requests to the agent over one order form, the way a developer would
+make them over a working day: create the form from a spec, then fix the labels, checks, choice
+options, dictionaries, calculations, the items list and the notification recipients, ask a question
+without a change, revert part of the changes, turn the page into a wizard, edit the wizard after a
+person's manual edit and remove a step. Every request is a new agent session: it sees only the
+task and a working directory with the form the previous request left.
 
-Every chart has its own switches — the **model** (one or both together) and the **arm** (no MCP,
-with MCP, or both) — and they change only that chart; the scenario cards switch above their tabs.
-The text describes the Claude Sonnet 5.5 measurement; Claude Opus 5.5 ran the same full matrix — ten
-scenarios, three stacks, three repeats. The arm without MCP was measured for both models on November
-27, 2026, the arm with MCP on December 2, with the server in its current default mode: the form is
-one program, checked against the task. The arm without MCP does not depend on the server, so it was
-not measured again; both measurements include the browser check. The previous server mode — a plan
-with stages — passed 86 runs of 90 for Sonnet and all 90 for Opus on November 27. The local models
-(Qwen2.5-Coder 14B, Gemma 4 26B) were measured only in the previous mode; their rerun is still
-ahead. With both models shown, hover a model to fade the other.
+Every request is checked by the same verifier: build and types, then the form's behavior — values,
+rules, reactions, wizard steps — and the form itself in a browser. If a request fails its checks,
+the next one starts from the reference form, so that one failure does not drag down the whole
+journey. The conditions are in [How we measured](#how-we-measured).
+
+Every chart has its own switches: **model** (one or both together) and **arm** (no MCP, with MCP or
+both) — they change only that chart. The text describes the run on Claude Sonnet 5.5; Claude Opus
+5.5 walked the same journey on the same three stacks. When several models are shown, hover a model
+to fade the other.
 
 <McpRunInfo />
 
@@ -55,236 +54,187 @@ ahead. With both models shown, hover a model to fade the other.
 
 <McpSummary />
 
-- **Creating a form is the main difference.** Without the server the agent writes the module by
-  hand from the package docs and more often goes wrong in the types, in the choice of stack and in
-  the behavior of the form; on a large form from a spec that is a median 3.6 minutes and $1.43 per
-  run. With MCP the server does the build, the type check and the check against the task: the same
-  form takes 1.0 minutes and $0.190, and all 27 creations passed the checks.
-- **Editing and removing** in a ready form pass without the server almost without failures — 34
-  edits of 36 and all 27 removals; with MCP there is not a single failure, and it is faster and
-  cheaper.
-- **A stronger model does not replace the server.** Claude Opus passed 83 runs of 90 without MCP
-  and 89 with it. Sonnet with MCP passed all 90 for $7.38 — twelve times cheaper than Opus without
-  the server ($90.95). In every arm Opus costs about twice as much as Sonnet.
+- **Only with the server did the journey pass without a single failure.** With MCP Claude Sonnet
+  passed all 39 requests — 13 on each of the three stacks; without MCP it passed 31, and on every
+  stack the chain broke two or three times: not one journey without a failure.
+- **Creating the form is the main difference in cost.** Without the server the agent writes the
+  form from the spec by hand, from the package docs: a median of 3.2 minutes and $1.22 per request,
+  and one of the three creations failed its checks. With MCP the server builds the form, checks the
+  types and checks it against the task: 0.7 minutes and $0.17, all three creations passed.
+- **Edits of a ready form break without the server too.** Of 36 requests to the ready form 29
+  passed without MCP: the checks, the calculations and the revert to the spec broke the module's
+  types or the rule error texts. With MCP all 36 passed.
+- **A stronger model does not replace the server.** Claude Opus without MCP passed 38 requests of
+  39, but for $18.08 — 5.5 times more than Sonnet with MCP ($3.31, all 39). Opus with MCP passed all
+  39 for $5.86.
 
-## The approaches side by side
+## Approaches side by side
 
-How each approach did for each model. A row is a model on all of its runs, a column is an
-approach. A cell shows how many runs passed the required checks, the split by kind of task, the median run
-time and the cost of all runs of the approach. Both models ran all ten scenarios.
+How each approach did for each model. A row is a model over all of its runs, a column is an
+approach. The cell shows how many requests passed the required checks, the split by request kind,
+how many journeys passed without a single failure, the median request time and the cost of all
+requests of the approach.
 
 <McpApproaches />
 
-- **No MCP** passes editing and removing almost without failures, and creating a form noticeably
-  worse: 17 creations of 27 for Sonnet and 21 of 27 for Opus. It is the slowest and the most
-  expensive approach for both models.
-- **With MCP** passes more runs for both models: 90 of 90 for Sonnet and 89 of 90 for Opus, and it
-  also costs less. Creating a form passed all 27 times for Sonnet and 26 of 27 for Opus.
+- **No MCP** — Sonnet passed 31 requests of 39 and no journey without a failure, Opus 38 of 39 and
+  two journeys of three. Creating the form costs the most: for Opus without the server the three
+  creations cost $7.07 — more than its whole journey with MCP.
+- **With MCP** — all 39 requests for both models and every journey without a failure, faster and
+  cheaper as well: Sonnet 21 minutes against 30 and $3.31 against $8.88, Opus 23 minutes against 35
+  and $5.86 against $18.08.
+
+## The journey by request
+
+Each row is a journey on one stack: 13 requests from left to right. A green cell is a request that
+passed the required checks, a red one failed. The ↺ mark means the request started from the
+reference form: red — the previous request failed its checks and the chain broke, grey — a bench
+reason, not the agent's. Hover a cell to see the time, the cost and what failed; the journey total
+is on the right.
+
+<McpJourney />
+
+Without the server the Sonnet chain broke eight times, in the same places: on core and `json` at the
+checks (03), the calculations (06) and the revert to the spec (10), on `react` at the creation and
+the revert. Without the reference form after a failure the error would have dragged on down the
+journey. With MCP there are no breaks for either model. Opus without the server has two grey marks
+at the twelfth request: the person's edit did not apply to the code Opus wrote itself, and the
+request started from the reference — not a failure of the agent.
 
 ## Spread of runs
 
-Medians hide the tails. Here every one of the 180 runs of a model is a separate mark: a filled one passed the
-required checks, a hollow one did not; the bar is the median of the arm. Hover a mark to see the scenario, the
-stack and the numbers of the run.
+Medians hide the tails. Here every request of the journey is a separate mark: filled — the request
+passed the required checks, hollow — it did not; the line is the arm's median. Hover a mark to see
+the request, the stack and its numbers.
 
 <McpRunSpread />
 
-Without the server 18 runs of 90 took longer than two minutes — all of them create a form from a
-spec, and 8 of them failed the checks. With MCP no run took longer than two minutes: the longest
-took 1.3 minutes. All twenty most expensive runs of the measurement are without MCP; the most
-expensive run with MCP is only the 42nd by cost.
+The longest and the most expensive requests of the measurement are creating the form without MCP:
+for Sonnet three creations of 3.2–3.4 minutes and $1.18–1.44, for Opus 3.2–3.9 minutes and
+$2.19–2.55. With MCP the longest and the most expensive Sonnet request is the step removal: 2.0
+minutes and $0.45.
 
-Run time and cost grow together, so on one chart the arms spread along the diagonal: runs with MCP
-sit in the lower left corner, runs without MCP stretch up and to the right. The median cost of
-creating a form is $1.29 without MCP and $0.169 with it; on edits and removals the clouds are closer.
+The time and the cost of a request grow together, so on one chart the arms spread along the
+diagonal. The switch above the chart keeps one kind of request: create, edits, the question, the
+move to a wizard or the removal. On edits the clouds are close: the median Sonnet edit took 0.42
+minutes without MCP and 0.40 with it, though all 27 edits with MCP cost $1.42 against $2.89.
 
 <McpTimeCost />
 
-## By task
+The one kind of request where MCP lost is the removal: for Sonnet with the server the median was 1.8
+minutes against 0.9 without it. When removing the billing address from the wizard, the server left
+its fields in the "Delivery" step, the build refused, and the agent got around the refusal by
+editing the files. This is a server defect found by this measurement; it did not affect the checks —
+the removal passed for both models on every stack.
 
-Create — a new form from a description or a spec; edit — a change of a ready form (fields, rules,
-wizard steps); remove — fields and steps with everything that depends on them. Under the passed
-share — the median run time and the cost of all runs of the task.
+## Why it fails
 
-<McpOperations />
+The common reasons of failure — the required checks that did not pass, over all requests of the
+journey:
 
-On creation runs fail for different reasons — they show how working without the server differs
-from working with it:
+<McpFailures />
 
-<McpCreateFailures />
-
-## By scenario
-
-First the overview: how many runs of a scenario passed in each arm. The **stack** switch keeps one
-of the three — `core`, `react` or `json`. With all stacks a tile holds the nine runs of a scenario,
-the split by stack is in its tooltip, and the rows under “Total” give the total of each stack.
-Without the server 24 runs of 30 passed on `core` and 27 each on `renderer-react` and
-`renderer-json`; with MCP — all 30 on every stack.
-
-<McpScenarioMap />
-
-Ten scenarios of three levels, each on three stacks (`@reformer/core` with JSX markup,
-`@reformer/renderer-react`, `@reformer/renderer-json`), three repeats each. The tables show: passed
-in total and per stack, the mean check score, the median run time, the cost of nine runs, the
-median agent steps and output tokens.
-
-<McpScenarioControls />
-
-<Tabs groupId="mcp-form">
-<TabItem value="registration" label="Registration">
-
-#### Create the form
-
-Login, email, a password with its repeat, an async check of a stub captcha, a submit button.
-
-<McpScenario id="registration-create" />
-
-#### Edit a ready form
-
-Rename the login, tighten the password (at least 10 characters and a digit), add an optional phone
-with a mask after the email, rename the button.
-
-<McpScenario id="registration-edit" />
-
-#### Remove fields with their rules
-
-Remove the captcha and the password repeat — the fields and all their checks, the async and the
-cross-field one included.
-
-<McpScenario id="registration-delete" />
-
-</TabItem>
-<TabItem value="order" label="Checkout">
-
-#### Create the form from a spec
-
-A spec of 27 fields and two row lists: customer type, addresses with copying, item rows with totals, a discount, a promo
-code with an async check, payment, notification recipients.
-
-<McpScenario id="order-create" />
-
-#### Edit
-
-Rename a field everywhere the form relies on it; raise the discount limit; add a computed delivery
-cost and a new total formula; a comment required when paying by invoice.
-
-<McpScenario id="order-edit" />
-
-#### Remove fields with their dependencies
-
-Remove the promo code with its async check, the discount with everything that depends on it (the
-total now equals the items sum), and the billing address with its copying from the delivery
-address.
-
-<McpScenario id="order-delete" />
-
-</TabItem>
-<TabItem value="wizard" label="Checkout wizard">
-
-#### Create from a spec
-
-The same spec, but the form is a wizard: a step per section, the “Company” step for companies only,
-moving on only with a correctly filled step, submitting with the wizard button.
-
-<McpScenario id="wizard-create" />
-
-#### One page → steps
-
-Turn a ready one-page form into a wizard with the same step rules, without changing the fields,
-rules and behavior.
-
-<McpScenario id="wizard-split" />
-
-#### A new step, a moved field, a renamed step
-
-Rename a step, move a field to another step and insert a new step between two existing ones — with
-a switch and a card message shown and required only with gift wrapping.
-
-<McpScenario id="wizard-edit" />
-
-#### Remove steps with their fields and dependencies
-
-Remove the “Company” and “Delivery” steps entirely — fields, rules, behavior and everything only they
-needed.
-
-<McpScenario id="wizard-delete" />
-
-</TabItem>
-</Tabs>
+Six of the eight Sonnet failures without the server are type errors: an edit of the calculations,
+the revert and one creation left a module that does not build, and the agent had nothing to see it
+with before handing it in. Two more are rule error texts at the checks request that differed from
+the task. With MCP there are no failures: the server builds the form and checks the types on every
+`save()`, and the check against the task finds the differences before the agent says "done".
 
 ## Forms from the measurement
 
-What the agent built, you can try. Below are the three forms of the measurement built with
-MCP: on each stack — a Claude Sonnet 5.5 run that passed the required checks, the browser ones
-included, and in which the agent did not edit the form files by hand. The code is exactly what the run left. The forms are in
-Russian: the tasks were written in Russian, and labels and messages are part of the module.
+You can try what the agent built. Below is the order form at three points of the journey, built
+with MCP: a Claude Sonnet 5.5 journey in which every request up to the snapshot passed the required
+checks, the browser ones included, and in none of them the agent edited the form files by hand. The
+code is exactly what the last request left.
 
-The “Code” tab starts with the prompt the run was started with — exactly the text the agent got:
-the task, the delivery rules and the module layout. For the checkout and the wizard the task points
-to `spec.md` — it is the next item, as it lay in the working directory. Then come the agent's calls
-to the server: `search` reads the builder API, `execute` is a program: `reformer.form` with the task
-and chains like `f.add("login", "Логин").required()` with `save()`; under each call is the outcome
-of the check against the task: the first difference or "no differences". Then come the module files
-the server built from those calls.
+A snapshot has fewer than three stacks where the agent edited the files itself at least once: on
+core from the second request (the server renamed a field not in every rule line, and the build
+refused), on `react` at the removal (the same story with the billing address). Both server defects
+were found by this measurement.
+
+The "Code" tab starts with the journey requests — the texts the agent got, in order; then the full
+prompt of the last request (the request, the rules for handing in the result and the module
+layout) and `spec.md`. Then the agent's calls to the server, by request: `search` reads the builder
+API, `execute` is the program: `reformer.form` with the task and chains like
+`f.add("sku", "Артикул")` with `save()`; under each call is the result of the check against the
+task: the first difference or "no differences". Then the module files.
+
+The forms are in Russian on both pages of the site: they were built from a Russian task.
 
 <Tabs groupId="mcp-form" lazy>
-<TabItem value="registration" label="Registration">
+<TabItem value="journey-01" label="After creation">
 
-Try a login in Cyrillic, different passwords and the captcha: the right code is `ABC123` in any
-case, the async check answers in 300 ms.
+The form from the spec, the first request of the journey. Try switching the customer type to a
+company — the "Company" section (a valid INN is `7707083893`), the discount and the invoice payment
+appear; add item rows — the sums are computed; the promo code — `SALE10` and `SALE20` are valid.
 
-<McpFormExample form="registration" />
-
-</TabItem>
-<TabItem value="order" label="Checkout">
-
-Try switching the buyer type to a company — the “Компания” section (a valid INN is `7707083893`),
-the discount and paying by invoice appear; add item rows — the sums compute themselves; promo
-codes `SALE10` and `SALE20` are valid.
-
-<McpFormExample form="order" />
+<McpFormExample form="journey-01" />
 
 </TabItem>
-<TabItem value="wizard" label="Checkout wizard">
+<TabItem value="journey-10" label="After ten requests">
 
-The same spec as steps: the wizard does not move on while a step is filled in wrong. For a company
-the “Компания” step follows “Покупатель”; for a private buyer the wizard skips it.
+The same form after the edits, the question and the revert: the customer type is a dropdown, the
+payment has SBP, the delivery has a pickup point, and the delivery cost is part of the total; items
+have an eight-digit SKU, notification recipients have a name. With invoice payment the order
+comment is required.
 
-<McpFormExample form="wizard" />
+<McpFormExample form="journey-10" />
+
+</TabItem>
+<TabItem value="journey-13" label="The wizard at the end">
+
+The wizard after the page was split into steps, a person's edit and the removal: there is no
+"Company" step any more, a "Packaging" step appeared — the card text shows with gift wrapping. An
+`@mailinator.com` address will not pass — that is the check the person added. The wizard will not
+let you move on while a step is filled in wrong.
+
+<McpFormExample form="journey-13" />
 
 </TabItem>
 </Tabs>
 
-## How it was measured
+## How we measured
 
-- **Agent** — Claude Code in non-interactive mode, models `sonnet` and `opus` — by the Claude
-  Code report `claude-sonnet-5-5` and `claude-opus-5-5`; the arm without MCP on November 27, 2026,
-  the arm with MCP on December 2, one model after the other. Tools — file tools only (`Read`,
+- **The agent** is Claude Code in non-interactive mode, models `sonnet` and `opus` — reported by
+  Claude Code as `claude-sonnet-5-5` and `claude-opus-5-5`. Tools are file tools only (`Read`,
   `Write`, `Edit`, `Glob`, `Grep`) inside the working directory, no shell. The MCP server is
-  connected only in the arm with MCP — in its default surface and mode (`code-guided-dsl`, the check
-  against the task); the harness checks this at the start of every run.
-- **The working directory** is the same in every arm: the installed `@reformer/*` packages — exactly
-  what is published to npm (the build with types, README, `llms.txt`, `docs/llms`); `spec.md` for
-  the spec scenarios; a ready form for edits and removals.
-- **The task** is the same in every arm: the task text, the delivery rules and the module layout —
-  which parts of `createForm` go into which files. Without the layout the behavior check would not
-  find a form written without the server.
-- **Limits** per run are the same in every arm and set by the scenario: money, steps, time. The
-  longest Sonnet run took 5.8 minutes, the longest Opus run 6.5 minutes, both without MCP.
-- **The check** — static (types, stack, file layout), behavioral — probes from the scenario
+  connected only in the MCP arm — with its default surface and mode (checking against the task);
+  the bench checks this at the start of every run.
+- **The journey** is 13 requests in a row over one order form, each a separate agent run with a new
+  session. A request starts from the form the previous one left; if the previous one failed the
+  required checks — from the reference form of that point of the journey, built by the server from
+  the reference solution. This way the failure of one request does not bring down all the next
+  ones, and the breaks are visible in the journey grid.
+- **The working directory** is the same in both arms: the installed `@reformer/*` packages —
+  exactly what is published to npm (the build with types, README, `llms.txt`, `docs/llms`), the
+  order form's `spec.md` and the form the request starts from.
+- **The task** is the same in both arms: the request text, the rules for handing in the result and
+  the module layout — which parts of `createForm` go into which files. Without the layout the
+  behavior check could not find a form written without the server.
+- **A person's edit.** Before the twelfth request the bench, like a developer between requests,
+  adds its own email check to the wizard code — disposable mail is not allowed; the agent must keep
+  it, and a probe checks that. If the edit did not apply to the agent's form (the agent could have
+  written that code differently), the request starts from the reference form — a bench reason, not
+  a break caused by the agent: such a mark is grey in the grid.
+- **The question.** The ninth request is a question about the form with no ask to change anything:
+  the answer is checked, and so is that the form stayed the same.
+- **The limits** of a request are the same in both arms and set by the journey scenario: money,
+  steps, time.
+- **The check** is static (types, stack, file layout), behavioral — probes from the request's
   contract fill the form and compare values, rule errors, reactions and wizard steps — and in a
-  browser: the form is mounted on a page and the check looks at the field labels and their order,
-  accessibility (axe), the buttons, field visibility under conditions and separate wizard steps. A
-  run **passes** when every required check passes; the **score** is the share of passed checks.
-- **Order** — one run at a time, no parallelism. The arms were measured on different days: without
-  MCP on November 27, with MCP on December 2, so the time and cost of the two arms compare with a
-  caveat — API speed differs from day to day. A run cut off by a failure of the agent channel (for
-  Opus — by the subscription limit) is invalid: it was rerun and is not in the data.
-- **Cost and tokens** — from the Claude Code report of the run. The measurement ran on a Claude
-  subscription, so the cost is the Claude Code estimate at API prices, not a bill. Input tokens
+  browser: the form is mounted on a page, and the labels and field order, accessibility (axe),
+  buttons, field visibility by conditions and the wizard steps are checked. A request **passes**
+  when every required check passes; the **score** is the share of passed checks.
+- **The order** is one run at a time, nothing in parallel: December 2, 2026, on one build of the
+  server, first Opus, then Sonnet; the arms of one model ran back to back. A run cut short by an
+  agent channel failure is invalid: it would be rerun and is not in the data — there were none in
+  this measurement.
+- **Cost and tokens** come from Claude Code's report on the run. The measurement ran on a Claude
+  subscription, so the cost is Claude Code's estimate at API prices, not a bill. Input tokens
   include cache reads and writes.
 
-Limitations: only Claude Sonnet and Claude Opus are on the page — the local models were measured in
-the previous server mode and are not here until their rerun; the arms were measured on different
-days; edits and removals start from a form the server built — this helps the arm without MCP, as the
+Limitations: the page shows only Claude Sonnet and Claude Opus — the local models were measured with
+the server's previous mode and are not here until they are measured again; each journey was run
+once, so a single request is noise, and the conclusions are drawn from the sum of all requests of
+an arm; the reference form after a failure is built by the server — this helps the no-MCP arm: the
 layout is already in front of it.

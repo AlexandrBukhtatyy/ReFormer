@@ -1,11 +1,12 @@
 /**
  * Живые формы страницы «Замеры: с MCP и без»: что собрал агент с MCP.
  *
- * На каждую форму замера — по снимку прошедшего прогона на каждом стеке (каталог `_generated/`,
- * пишет стенд замеров MCP, `mcp-examples-docs.mjs`). Снимок грузится отдельным
- * чанком, когда форму открывают. Вкладка «Код» — сначала промпт прогона и спецификация, на которую
- * он ссылается (оба — markdown, показаны документом), затем вызовы агента к серверу (код `execute`/`search` и итог ответа), затем файлы
- * модуля, которые собрал сервер, байт в байт.
+ * Снимки пути пользователя — форма после запросов 01, 10 и 13 на каждом стеке, где путь до снимка
+ * прошёл без провалов (каталог `_generated/`, пишет стенд замеров MCP, `mcp-examples-docs.mjs`).
+ * Снимок грузится отдельным чанком, когда форму открывают. Вкладка «Код» — сначала тексты запросов
+ * пути, промпт последнего запроса и спецификация (markdown, показаны документом), затем вызовы
+ * агента к серверу по запросам (код `execute`/`search` и итог ответа), затем файлы модуля байт в
+ * байт.
  *
  * Язык формы — русский на обеих страницах сайта: её собрали по русскому заданию, подписи и
  * сообщения правил — часть модуля, и встроенные тексты кита идут за ними, а не за страницей.
@@ -42,7 +43,11 @@ const TEXT = {
           ? 'обязательные проверки пройдены'
           : `пройден, счёт ${percent(run.score)}`,
     calls: (n: number) => `${n} ${plural(n, 'вызов', 'вызова', 'вызовов')} MCP`,
+    requests: (n: number) =>
+      n === 1 ? 'один запрос' : `${n} ${plural(n, 'запрос', 'запроса', 'запросов')} подряд`,
+    journey: 'Запросы пути',
     prompt: 'Промпт агента',
+    lastPrompt: 'Промпт последнего запроса',
     spec: 'spec.md — спецификация из промпта',
     agentCalls: 'Вызовы агента',
     loading: 'Загружаю форму…',
@@ -61,7 +66,10 @@ const TEXT = {
           ? 'required checks passed'
           : `passed, score ${percent(run.score)}`,
     calls: (n: number) => `${n} MCP ${n === 1 ? 'call' : 'calls'}`,
+    requests: (n: number) => (n === 1 ? 'one request' : `${n} requests in a row`),
+    journey: 'Journey requests',
     prompt: 'Agent prompt',
+    lastPrompt: 'Prompt of the last request',
     spec: 'spec.md — the spec the prompt names',
     agentCalls: 'Agent calls',
     loading: 'Loading the form…',
@@ -72,13 +80,20 @@ const TEXT = {
   },
 } as const;
 
-/** Вызовы агента одним блоком: номер и инструмент над кодом, итог ответа сервера — под ним. */
+/**
+ * Вызовы агента одним блоком: номер и инструмент над кодом, итог ответа сервера — под ним. У снимка
+ * пути вызовы идут по запросам — перед первым вызовом запроса его номер и название.
+ */
 function agentScript(steps: McpExampleStep[]): string {
   return steps
     .map((step, index) => {
+      const request =
+        step.request && step.request !== steps[index - 1]?.request
+          ? `// ════ ${step.request}\n`
+          : '';
       const head = `// ── ${index + 1} · ${step.tool}${step.error ? ' · error' : ''}`;
       const answer = step.answer ? `\n// ← ${step.answer}` : '';
-      return `${head}\n${step.code.trim()}${answer}`;
+      return `${request}${head}\n${step.code.trim()}${answer}`;
     })
     .join('\n\n');
 }
@@ -107,7 +122,7 @@ function runLine(run: McpExampleRun, lang: Lang): string {
   const model = MODELS.find((entry) => entry.id === run.model)?.label ?? run.model;
   return [
     model,
-    t.repeat(run),
+    run.requests === undefined ? t.repeat(run) : t.requests(run.requests),
     t.verdict(run),
     fmtMinutes(run.minutes, lang),
     ...(run.cost === null ? [] : [fmtUsd(run.cost)]),
@@ -122,7 +137,7 @@ type Loaded = { stack: string; module: McpExampleModule } | { stack: string; err
  *
  * @example
  * ```mdx
- * <McpFormExample form="registration" />
+ * <McpFormExample form="journey-10" />
  * ```
  */
 export function McpFormExample({
@@ -160,7 +175,8 @@ export function McpFormExample({
   const module = current && 'module' in current ? current.module : null;
   const codeFlavors: CodeFlavor[] = module
     ? [
-        markdownFlavor('prompt', t.prompt, module.prompt),
+        ...(module.journey ? [markdownFlavor('journey', t.journey, module.journey)] : []),
+        markdownFlavor('prompt', module.journey ? t.lastPrompt : t.prompt, module.prompt),
         ...(module.spec === null ? [] : [markdownFlavor('spec', t.spec, module.spec)]),
         { id: 'agent', label: t.agentCalls, language: 'js', code: agentScript(module.steps) },
         ...module.files.map((file) => ({
