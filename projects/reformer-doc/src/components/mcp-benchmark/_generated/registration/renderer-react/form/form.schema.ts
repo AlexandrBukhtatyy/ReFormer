@@ -1,6 +1,5 @@
-// @reformer-form-build 4cbe287fc886b66e собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
- * Схема формы «Форма регистрации» — одно дерево узлов на все способы реализации.
+ * Схема формы «Form» — одно дерево узлов на все способы реализации.
  *
  * Узел привязан к модели ключом `model`: поле, массив под-форм (`item`) или подформа
  * (`part`). По этому дереву сборка `createForm` строит форму, а `FormRenderer` рисует
@@ -41,7 +40,7 @@ export const formSchema = (model: FormModel<FormShape>): FormSchemaNode => ({
       selector: 'captcha',
       model: model.$.captcha,
       component: Input,
-      componentProps: { label: 'Код с картинки', testId: 'captcha' },
+      componentProps: { label: 'Капча', testId: 'captcha' },
     },
     {
       selector: 'submit',

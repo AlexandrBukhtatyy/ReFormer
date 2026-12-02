@@ -135,11 +135,11 @@ const TEXT = {
 /** Форма значка плеча — тот же знак в легенде, разбросе и диаграмме рассеяния. */
 const ARM_SHAPE: Record<ArmId, 'circle' | 'square'> = {
   'no-mcp': 'circle',
-  'mcp-dsl': 'square',
+  'mcp-code-plan': 'square',
 };
 const ARM_COLOR: Record<ArmId, string> = {
   'no-mcp': 'var(--mc-none)',
-  'mcp-dsl': 'var(--mc-dsl)',
+  'mcp-code-plan': 'var(--mc-dsl)',
 };
 /** Значок плеча без цвета модели — в легенде режима «все модели». */
 const NEUTRAL = 'var(--mc-muted)';
@@ -355,7 +355,7 @@ function SeriesLegend({
   const t = TEXT[lang];
   const dimmed = dimmer(view, scope);
   const arms = [...new Set(view.series.map((series) => series.arm))];
-  const sample = arms[0] ?? 'mcp-dsl';
+  const sample = arms[0] ?? 'mcp-code-plan';
   const byModel = view.all && !faceted;
   return (
     <ul className={styles.legend}>
@@ -939,7 +939,7 @@ const OPERATION_ORDER = ['create', 'split', 'edit', 'delete'];
 /** Короткое имя плеча — вторая строка заголовка карты для всех моделей. */
 const ARM_SHORT: Record<ArmId, Record<Lang, string>> = {
   'no-mcp': { ru: 'без MCP', en: 'no MCP' },
-  'mcp-dsl': { ru: 'с MCP', en: 'with MCP' },
+  'mcp-code-plan': { ru: 'с MCP', en: 'with MCP' },
 };
 const STACK_ORDER = ['core', 'renderer-react', 'renderer-json'];
 

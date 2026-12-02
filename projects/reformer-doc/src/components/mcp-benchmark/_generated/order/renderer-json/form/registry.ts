@@ -1,4 +1,3 @@
-// @reformer-form-build 7b7ad7035ba4bdfc собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Реестр компонентов формы «Оформление заказа»: что рендерить под каждый
  * `$component(...)` из layout-схемы. Новый компонент в схеме → регистрация здесь.
@@ -13,7 +12,6 @@ import {
   InputMask,
   InputNumber,
   RadioGroupOptions,
-  Section,
   SelectAsync,
   SelectMulti,
   Slider,
@@ -36,7 +34,6 @@ export function createRegistry(): ComponentRegistry {
     reg.component('InputMask', InputMask);
     reg.component('InputNumber', InputNumber);
     reg.component('RadioGroup', RadioGroupOptions);
-    reg.component('Section', Section);
     reg.component('Select', SelectAsync);
     reg.component('SelectMulti', SelectMulti);
     reg.component('Slider', Slider);

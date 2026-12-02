@@ -1,6 +1,5 @@
-// @reformer-form-build 1be15fafd51bd57c собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
- * Модель формы «Форма регистрации» — источник истины для всех остальных файлов.
+ * Модель формы «Form» — источник истины для всех остальных файлов.
  * Валидация, поведение и схема ссылаются на ЭТИ пути; менять их надо здесь.
  */
 import { createModel } from '@reformer/core';
@@ -14,7 +13,7 @@ export type FormShape = {
   password: string;
   /** Повтор пароля */
   confirmPassword: string;
-  /** Код с картинки */
+  /** Капча */
   captcha: string;
 };
 

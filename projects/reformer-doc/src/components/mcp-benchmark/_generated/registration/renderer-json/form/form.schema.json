@@ -1,8 +1,5 @@
 {
   "format": 2,
-  "meta": {
-    "description": "@reformer-form-build ad3c25443a70187f собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит"
-  },
   "root": {
     "component": "$component(Box)",
     "children": [
@@ -47,7 +44,7 @@
         "model": "$model(captcha)",
         "component": "$component(Input)",
         "componentProps": {
-          "label": "Код с картинки",
+          "label": "Капча",
           "testId": "captcha"
         }
       },

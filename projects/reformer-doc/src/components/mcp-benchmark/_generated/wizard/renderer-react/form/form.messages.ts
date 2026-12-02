@@ -1,4 +1,3 @@
-// @reformer-form-build 11c8d991c0b59f1a собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Тексты замечаний формы «Оформление заказа»: правило несёт код, строку по коду даёт словарь.
  * Подключение: `<ValidationMessagesProvider messages={formMessages}>` (`@reformer/cdk`) над формой.
@@ -14,12 +13,12 @@ export const formMessages = defineIssueMessages({
   'email.required': 'Введите email',
   'email.email': 'Некорректный email',
   'phone.required': 'Введите телефон',
-  'phone.pattern': 'Формат +7 (999) 999-99-99',
   'birthDate.required': 'Укажите дату рождения',
   'birthDate.minAge': 'Покупателю должно быть не меньше 18 лет',
   'company.name.required': 'Введите название организации',
   'company.inn.required': 'Введите ИНН',
   'company.inn.pattern': 'ИНН — 10 цифр',
+  'company.inn.cross': 'Неверная контрольная сумма ИНН',
   'deliveryMethod.required': 'Выберите способ получения',
   'deliveryAddress.city.required': 'Введите город',
   'deliveryAddress.street.required': 'Введите улицу',
@@ -46,8 +45,7 @@ export const formMessages = defineIssueMessages({
   'paymentMethod.cross': 'Оплата по счёту — только для юридических лиц',
   'receiptEmail.email': 'Некорректный email для чека',
   'comment.maxLength': 'Не больше 500 символов',
-  'agreeTerms.required': 'Нужно принять условия оферты',
   'recipients.email.required': 'Введите email получателя',
   'recipients.email.email': 'Некорректный email получателя',
-  'company.inn.cross': 'Неверная контрольная сумма ИНН',
+  'agreeTerms.cross': 'Нужно принять условия оферты',
 });

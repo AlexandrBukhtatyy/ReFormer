@@ -5,9 +5,9 @@ sidebar_position: 1
 # Overview
 
 The ReFormer MCP server is a service for AI assistants (Claude Code, Cursor, another MCP client):
-through it an assistant creates and changes forms built on `@reformer/*`. The service plans the
-work, builds the form module, checks the types and answers API questions, and the assistant does not
-need to read the library sources.
+through it an assistant creates and changes forms built on `@reformer/*`. The service builds the
+form module, checks the types, checks the form against the task and answers API questions, and the
+assistant does not need to read the library sources.
 
 The service is closed and paid. The open [`@reformer/mcp`](#packages) client connects it to
 your IDE: the reference, the tools and the form build run in the service, and everything that
@@ -30,9 +30,10 @@ your own infrastructure under a license, by agreement. The client points to it w
 ## Why MCP — in numbers
 
 The same agent with the server builds and edits forms more reliably, faster and cheaper than from
-the package documentation alone. Over 180 Claude Sonnet 5.5 runs (measured on November 27, 2026),
-with the `code-guided-dsl` surface — now the default — 96% of runs passed the required checks
-against 87% without MCP, the work went almost 3 times faster and cost almost 5 times less. The summary infographic and the results per scenario are on the
+the package documentation alone. Over 180 Claude Sonnet 5.5 runs (without the server — November 27,
+with the server in its default mode — December 2, 2026), all 90 runs with the server passed the
+required checks against 87% without MCP, the work went almost 3 times faster and cost 6 times less.
+The summary infographic and the results per scenario are on the
 [Measurements: with MCP and without](/benchmark/mcp) page.
 
 ## What is MCP?
@@ -90,14 +91,14 @@ The `REFORMER_SURFACE` environment variable picks what the server gives the assi
 
 ### Default: search and execute
 
-The server leads the work. The assistant starts it in `execute` with a `reformer.formStart` call
-carrying the task text or a spec, then changes the form with the builder: method chains record
-edits, `save()` sends them, and the server builds the module. Every file of the form folder — from
+The assistant writes the form as one program in `execute`: `reformer.form` opens it with the whole
+task text (or a spec by `specPath`), method chains record edits, `save()` applies them, and the
+server builds the module and checks the form against the task. Every file of the form folder — from
 the server's response — is written by the client, the JSX markup of `@reformer/core` too.
 
 ```js
-// execute — edits with the builder
-const f = reformer.form();
+// execute — one program
+const f = reformer.form({ dir: 'form', target: 'renderer-react', task: '<the whole task>' });
 f.add('email', 'Email').required().email();
 f.add('company', 'Company')
   .required()
@@ -105,9 +106,10 @@ f.add('company', 'Company')
 console.log(await f.save());
 ```
 
-Every answer ends with a `Next:` line with ready code for `execute` — until an answer says `Done`.
-`search` only reads: the current form, the task and the parsed spec, the builder methods, the plan.
-Details are in [Tools](./tools#default-search-and-execute).
+The answer names every difference of the form from the task with the chains that fix it — until it
+says "Checked against the task: no differences found.". `search` only reads: the current form, the
+task and the parsed spec, the builder methods. Details are in
+[Tools](./tools#default-search-and-execute).
 
 ### The tool set
 
@@ -171,7 +173,7 @@ Only in the `REFORMER_SURFACE=tools` set: every prompt leads through `form_build
 Prompts do not reach every client: some agents have no access to `prompts/list`. That is why the same
 content is also available in the tools (`get_context`, `plan_form`, `form_build` with `grammar`) and
 in the `reformer://guide` resource. Parsing a spec and creating a form from a description are done
-by the `plan_form` and `form_build` tools, or by `reformer.formStart` in the default surface.
+by the `plan_form` and `form_build` tools, or by `reformer.form` with the task in the default surface.
 
 ## Resources
 

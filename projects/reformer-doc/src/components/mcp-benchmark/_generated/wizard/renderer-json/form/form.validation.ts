@@ -1,4 +1,3 @@
-// @reformer-form-build 10c080502436eaa3 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Валидация формы «Оформление заказа» — правила над МОДЕЛЬЮ, не в схеме разметки.
  * Правила шагов уходят в поток `formFlow` (form.flow.ts), правила вне шагов — сюда.
@@ -20,58 +19,36 @@ import {
   max,
   maxLength,
   min,
+  minAge,
   minLength,
   pattern,
   required,
 } from '@reformer/core/validators';
-import type { Order, ItemsItem, RecipientsItem } from './model';
-
-/** Проверка поля `company.inn`: читает только его значение. */
-const companyInnCrossRule: Rule<Order['company']['inn']> = (value) => {
-  const s = String(value);
-  const d = s.split('').map(Number);
-  const sum =
-    d[0] * 2 +
-    d[1] * 4 +
-    d[2] * 10 +
-    d[3] * 3 +
-    d[4] * 5 +
-    d[5] * 9 +
-    d[6] * 4 +
-    d[7] * 6 +
-    d[8] * 8;
-  return !/^\d{10}$/.test(s) || (sum % 11) % 10 === d[9] ? null : { code: 'company.inn.cross' };
-};
+import type { FormShape, ItemsItem, RecipientsItem } from './model';
 
 /** Асинхронная проверка поля `promoCode`. Константа модуля: ядро помнит ответ по ссылке на правило. */
-const promoCodeAsyncRule: AsyncRule<Order['promoCode']> = async (value) => {
+const promoCodeAsyncRule: AsyncRule<FormShape['promoCode']> = async (value) => {
   if (!value) return null;
   await new Promise((resolve) => setTimeout(resolve, 300));
   return value === 'SALE10' || value === 'SALE20' ? null : { code: 'promoCode.async' };
 };
 
 /** Проверка поля `total`: читает только его значение. */
-const totalWarningRule: Rule<Order['total']> = (value) =>
-  value <= 100000 ? null : { code: 'total.warning', severity: 'warning' };
+const totalWarningRule: Rule<FormShape['total']> = (value) =>
+  !(value > 100000) ? null : { code: 'total.warning', severity: 'warning' };
 
-/** Проверка поля `birthDate`: читает только его значение. */
-const birthDateCrossRule: Rule<Order['birthDate']> = (value) => {
-  const s = String(value || '');
-  const b = new Date(s);
-  const t = new Date();
-  return !s || b <= new Date(t.getFullYear() - 18, t.getMonth(), t.getDate())
-    ? null
-    : { code: 'birthDate.cross' };
-};
+/** Проверка поля `agreeTerms`: читает только его значение. */
+const agreeTermsCrossRule: Rule<FormShape['agreeTerms']> = (value) =>
+  value === true ? null : { code: 'agreeTerms.cross' };
 
 /** Правила строки массива `items`: пути — от элемента. */
 const itemsRowRules = defineValidation<ItemsItem>(({ model }) => {
   validate(model.$.title, [required({ code: 'items.title.required' })]);
   validate(model.$.quantity, [
     required({ code: 'items.quantity.required' }),
+    integer({ code: 'items.quantity.integer' }),
     min(1, { code: 'items.quantity.min' }),
     max(99, { code: 'items.quantity.max' }),
-    integer({ code: 'items.quantity.integer' }),
   ]);
   validate(model.$.price, [
     required({ code: 'items.price.required' }),
@@ -88,7 +65,7 @@ const recipientsRowRules = defineValidation<RecipientsItem>(({ model }) => {
 });
 
 /** Правила шага `step1` — их проверяет `next()` потока. */
-export const step1Rules = defineValidation<Order>(({ model }) => {
+export const step1Rules = defineValidation<FormShape>(({ model }) => {
   validate(model.$.customerType, [required({ code: 'customerType.required' })]);
   validate(model.$.contact.lastName, [
     required({ code: 'contact.lastName.required' }),
@@ -100,20 +77,22 @@ export const step1Rules = defineValidation<Order>(({ model }) => {
   ]);
   validate(model.$.email, [required({ code: 'email.required' }), email({ code: 'email.email' })]);
   validate(model.$.phone, [
+    pattern(/^\+7 \(\d\d\d\) \d\d\d-\d\d-\d\d$/),
     required({ code: 'phone.required' }),
-    pattern(/^\+7 \(\d{3}\) \d{3}-\d{2}-\d{2}$/, { code: 'phone.pattern' }),
   ]);
   validateWhen(
     () => model.customerType === 'person',
     () => {
-      validate(model.$.birthDate, [required({ code: 'birthDate.required' })]);
+      validate(model.$.birthDate, [
+        required({ code: 'birthDate.required' }),
+        minAge(18, { code: 'birthDate.minAge' }),
+      ]);
     }
   );
-  validate(model.$.birthDate, [birthDateCrossRule]);
 });
 
 /** Правила шага `company` — их проверяет `next()` потока. */
-export const companyRules = defineValidation<Order>(({ model }) => {
+export const companyRules = defineValidation<FormShape>(({ model, cross }) => {
   validateWhen(
     () => model.customerType === 'company',
     () => {
@@ -122,13 +101,28 @@ export const companyRules = defineValidation<Order>(({ model }) => {
         required({ code: 'company.inn.required' }),
         pattern(/^\d{10}$/, { code: 'company.inn.pattern' }),
       ]);
+      cross(model.$.company.inn, (values) => {
+        const s = String((values.company && values.company.inn) || '');
+        return (
+          !/^\d{10}$/.test(s)
+            ? true
+            : ([0, 1, 2, 3, 4, 5, 6, 7, 8].reduce(
+                (t, i) => t + [2, 4, 10, 3, 5, 9, 4, 6, 8][i] * Number(s[i]),
+                0
+              ) %
+                11) %
+                10 ===
+              Number(s[9])
+        )
+          ? null
+          : { code: 'company.inn.cross' };
+      });
     }
   );
-  validate(model.$.company.inn, [companyInnCrossRule]);
 });
 
 /** Правила шага `step3` — их проверяет `next()` потока. */
-export const step3Rules = defineValidation<Order>(({ model }) => {
+export const step3Rules = defineValidation<FormShape>(({ model }) => {
   validate(model.$.deliveryMethod, [required({ code: 'deliveryMethod.required' })]);
   validateWhen(
     () => model.deliveryMethod !== 'pickup',
@@ -164,7 +158,7 @@ export const step3Rules = defineValidation<Order>(({ model }) => {
 });
 
 /** Правила шага `step4` — их проверяет `next()` потока. */
-export const step4Rules = defineValidation<Order>(({ model }) => {
+export const step4Rules = defineValidation<FormShape>(({ model }) => {
   validate(model.$.items, [
     minLength(1, { code: 'items.minLength' }),
     maxLength(10, { code: 'items.maxLength' }),
@@ -173,7 +167,7 @@ export const step4Rules = defineValidation<Order>(({ model }) => {
 });
 
 /** Правила шага `step5` — их проверяет `next()` потока. */
-export const step5Rules = defineValidation<Order>(({ model, cross }) => {
+export const step5Rules = defineValidation<FormShape>(({ model, cross }) => {
   validateAsync(model.$.promoCode, [promoCodeAsyncRule]);
   validateWhen(
     () => model.customerType === 'company',
@@ -196,10 +190,11 @@ export const step5Rules = defineValidation<Order>(({ model, cross }) => {
 });
 
 /** Правила шага `step6` — их проверяет `next()` потока. */
-export const step6Rules = defineValidation<Order>(({ model }) => {
-  validate(model.$.agreeTerms, [required({ code: 'agreeTerms.required' })]);
+export const step6Rules = defineValidation<FormShape>(({ model }) => {
+  validate(model.$.agreeTerms, [agreeTermsCrossRule]);
+  validate(model.$.recipients, [minLength(1, { code: 'recipients.minLength' })]);
   applyEach(model.$.recipients, recipientsRowRules);
 });
 
 /** Правил вне шагов нет: все правила — у шагов потока. */
-export const formValidation: FormValidation<Order> = {};
+export const formValidation: FormValidation<FormShape> = {};

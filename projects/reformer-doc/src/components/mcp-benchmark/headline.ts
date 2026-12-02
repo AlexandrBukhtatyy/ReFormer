@@ -19,7 +19,7 @@ import { fmtRatio, passRate, timesLabel } from './format';
 import type { ArmTotals } from './types';
 
 const NONE = sonnetJson.summary['no-mcp'];
-const DSL = sonnetJson.summary['mcp-dsl'];
+const DSL = sonnetJson.summary['mcp-code-plan'];
 const OPUS_NONE = opusJson.summary['no-mcp'];
 
 /** Пройдено и всего прогонов правки и удаления готовой формы — вместе. */

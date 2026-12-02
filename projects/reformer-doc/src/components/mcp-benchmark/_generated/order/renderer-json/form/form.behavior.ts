@@ -1,4 +1,3 @@
-// @reformer-form-build a880c808577f4d63 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Поведение формы «Оформление заказа» — связи над моделью и правила узлов схемы.
  * Скрытие узла НЕ убирает поле из модели: чтобы оно перестало валидироваться,
@@ -11,6 +10,7 @@ import {
   compute,
   copyFrom,
   disableWhen,
+  enableWhen,
   exclusiveFlag,
   hideWhen,
   onChange,
@@ -22,9 +22,9 @@ import {
 import { validateModel } from '@reformer/core/validation';
 import { formValidation } from './form.validation';
 import { submitOrder } from './api';
-import type { Order } from './model';
+import type { FormShape } from './model';
 
-export const formBehavior = defineFormBehavior<Order>(({ model, schema }) => {
+export const formBehavior = defineFormBehavior<FormShape>(({ model, schema }) => {
   disableWhen(model.$.deliveryAddress.city, () => model.deliveryMethod === 'pickup', {
     resetOnDisable: true,
   });
@@ -50,20 +50,20 @@ export const formBehavior = defineFormBehavior<Order>(({ model, schema }) => {
   applyEach(
     model.$.items,
     defineFormBehavior(({ model: item }) => {
-      compute(
-        item.$.lineTotal,
-        () => Math.round((Number(item.quantity) || 0) * (Number(item.price) || 0) * 100) / 100
-      );
+      compute(item.$.lineTotal, () => (Number(item.quantity) || 0) * (Number(item.price) || 0));
     })
   );
-  transformValue(model.$.promoCode, (value) => String(value).toUpperCase());
-  disableWhen(model.$.discount, () => model.customerType !== 'company', { resetOnDisable: true });
   compute(model.$.subtotal, () =>
-    model.items.map((r) => Number(r.lineTotal) || 0).reduce((a, b) => a + b, 0)
+    model.items.map((row) => row).reduce((a, r) => a + (Number(r.lineTotal) || 0), 0)
+  );
+  transformValue(model.$.promoCode, (value) => String(value).toUpperCase());
+  enableWhen(model.$.discount, () => model.customerType === 'company', { resetOnDisable: true });
+  compute(
+    model.$.total,
+    () => Math.round((model.subtotal ?? 0) * (1 - (model.discount ?? 0) / 100) * 100) / 100
   );
   onChange(model.$.customerType, () => {
-    if (model.customerType === 'person' && model.paymentMethod === 'invoice')
-      model.paymentMethod = 'card';
+    if (model.customerType === 'person') model.paymentMethod = 'card';
   });
   syncFields(model.$.receiptEmail, model.$.email);
   exclusiveFlag(model.$.recipients, (row) => row.$.primary);
@@ -71,11 +71,6 @@ export const formBehavior = defineFormBehavior<Order>(({ model, schema }) => {
     rows.length === 0 || rows.some((row) => row.primary)
       ? []
       : [{ index: 0, patch: { primary: true } }]
-  );
-  compute(
-    model.$.total,
-    () =>
-      Math.round(Number(model.subtotal ?? 0) * (1 - Number(model.discount ?? 0) / 100) * 100) / 100
   );
 
   // Видимость узлов схемы — по `selector`.

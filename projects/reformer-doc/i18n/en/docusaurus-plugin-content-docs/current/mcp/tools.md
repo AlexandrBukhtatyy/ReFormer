@@ -14,24 +14,17 @@ checking — comes with `REFORMER_SURFACE=tools`.
 Both tools take JavaScript — the body of an async function. The code runs in the server sandbox:
 no imports, no file system, no network.
 
-**`execute`** changes the form. The work starts with one `reformer.formStart` call: the server reads
-the task (or the spec by `specPath`), plans the stages and saves the plan in the form folder.
+**`execute`** creates and changes the form. The form is one program: `reformer.form` opens it with
+the folder, the stack and the whole task text (a task by a spec also passes `specPath`), method
+chains record edits, and `save()` applies them, builds the module, checks the types and checks the
+form against the task:
 
 ```js
-console.log(
-  await reformer.formStart({
-    dir: 'form',
-    target: 'renderer-react', // the stack from the task: core, renderer-react or renderer-json
-    task: '<the task text>',
-  })
-);
-```
-
-Then the builder `reformer.form()` changes the form. A method chain records edits, `save()` sends
-them in one batch, and the server applies them, builds the module and checks the types:
-
-```js
-const f = reformer.form();
+const f = reformer.form({
+  dir: 'form',
+  target: 'renderer-react', // the stack from the task: core, renderer-react or renderer-json
+  task: '<the whole task>',
+});
 f.add('password', 'Password')
   .required('Enter a password')
   .min(8, 'At least 8 characters')
@@ -51,17 +44,23 @@ console.log(await f.save());
 - An unknown method is not a script error: its chain gets `✗` with a hint at the method it may
   mean.
 - Edits a script did not save are saved when it finishes without an error.
-- The answer marks every edit with a `✓` or `✗` line naming the chain that made it and ends with a
-  `Next:` line with ready code for `execute` — until an answer says `Done`.
+- The answer marks every edit with a `✓` or `✗` line naming the chain that made it, shows the build
+  and names every difference of the form from the task with the chains that fix it: a field or an
+  array of the task the form lacks, a property of a field from the spec, a formula, the steps of a
+  wizard. The answer "Checked against the task: no differences found." means the form does
+  everything the task asks.
+- A ready form opens the same way — with the task of the change — and changes with the same chains
+  (`f.field(name)`, `.rename`, `.remove`, `.removeRule`). The check of a change names what the task
+  asks to change and the form does not.
 
 The form is its code. The server merges each edit into the module files, and code written by hand
 stays; an edit that cannot go in next to it is named with `file:line`. There is no
 `form.intent.json` in the folder: the server reads the form from its code.
 
 **`search`** only reads. Its code sees frozen data: `form` (fields with their rules and steps,
-arrays, steps, behavior, visibility, the submit button), `task` (the task and the parsed spec),
-`api` (builder methods with the signature, doc and example) and `plan` (stages, the last build).
-The answer is at most 4000 characters.
+arrays, steps, behavior, visibility, the submit button), `task` (the task and the parsed spec;
+`null` before the first program) and `api` (builder methods with the signature, doc and example).
+The answer is at most 6000 characters.
 
 ```js
 // the fields of the "Payment" step with their rules

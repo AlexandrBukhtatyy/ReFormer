@@ -14,9 +14,7 @@
  * Карточки и карта сценариев сравнивают один сценарий и берут все прогоны.
  */
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import gemma from '@site/src/data/mcp-benchmark-gemma4-26b.json';
 import opus from '@site/src/data/mcp-benchmark-opus.json';
-import qwen from '@site/src/data/mcp-benchmark-qwen2.5-coder-14b.json';
 import sonnet from '@site/src/data/mcp-benchmark.json';
 import type {
   ArmId,
@@ -72,34 +70,15 @@ export const MODELS: ModelInfo[] = [
     color: 'var(--mcp-model-2)',
     data: opus as unknown as McpBenchData,
   },
-  {
-    id: 'qwen2.5-coder-14b',
-    label: 'Qwen2.5-Coder 14B',
-    note: { ru: 'локально, LM Studio', en: 'local, LM Studio' },
-    color: 'var(--mcp-model-3)',
-    data: qwen as unknown as McpBenchData,
-  },
-  {
-    id: 'gemma4-26b',
-    label: 'Gemma 4 26B',
-    note: { ru: 'локально, Ollama', en: 'local, Ollama' },
-    color: 'var(--mcp-model-4)',
-    data: gemma as unknown as McpBenchData,
-  },
 ];
 
 /**
  * Готовые сравнения нескольких моделей, кроме «всех». «Все» берут только ячейки, которые есть у
- * каждой модели, — пока локальные модели прошли не всю матрицу, это одна регистрация. Две модели
- * с полной матрицей сравниваются на всех десяти сценариях.
+ * каждой модели. Пока на странице только Sonnet и Opus — обе с полной матрицей, — сравнение «Sonnet
+ * и Opus» совпадало бы со «всеми», и его нет. Локальные модели (Qwen2.5-Coder 14B, Gemma 4 26B)
+ * мерились прежним подходом сервера и вернутся после перезамера — тогда вернётся и группа.
  */
-export const GROUPS: Array<{ id: string; label: Record<Lang, string>; models: string[] }> = [
-  {
-    id: 'claude',
-    label: { ru: 'Sonnet и Opus', en: 'Sonnet and Opus' },
-    models: ['sonnet', 'opus'],
-  },
-];
+export const GROUPS: Array<{ id: string; label: Record<Lang, string>; models: string[] }> = [];
 
 /** Все модели или оба плеча. */
 export const ALL = 'all';
@@ -115,7 +94,7 @@ export function chosenModels(choice: ModelChoice): ModelInfo[] {
 /** Плечо блока: одно или оба. */
 export type ArmChoice = ArmId | typeof ALL;
 
-export const ARM_ORDER: ArmId[] = ['no-mcp', 'mcp-dsl'];
+export const ARM_ORDER: ArmId[] = ['no-mcp', 'mcp-code-plan'];
 
 // ---------- выбор блока ----------
 

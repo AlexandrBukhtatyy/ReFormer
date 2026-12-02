@@ -1,6 +1,5 @@
-// @reformer-form-build 17fa0bfab397d5d9 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
- * Валидация формы «Форма регистрации» — правила над МОДЕЛЬЮ, не в схеме разметки.
+ * Валидация формы «Form» — правила над МОДЕЛЬЮ, не в схеме разметки.
  * Подключение: createForm({ …, validation: formValidation }).
  */
 import { defineValidation, validate, validateAsync } from '@reformer/core/validation';
@@ -23,15 +22,11 @@ export const formValidation = defineValidation<FormShape>(({ model, cross }) => 
     pattern(/^[A-Za-z0-9_]+$/, { code: 'login.pattern' }),
   ]);
   validate(model.$.email, [required(), email()]);
-  validate(model.$.captcha, [
-    required({ code: 'captcha.required' }),
-    minLength(6, { code: 'captcha.minLength' }),
-    maxLength(6, { code: 'captcha.maxLength' }),
-  ]);
-  validateAsync(model.$.captcha, [captchaAsyncRule]);
+  validate(model.$.captcha, [required(), minLength(6), maxLength(6)]);
   validate(model.$.password, [required(), minLength(8)]);
   validate(model.$.confirmPassword, [required()]);
   cross(model.$.confirmPassword, (values) =>
     values.confirmPassword === values.password ? null : { code: 'confirmPassword.cross' }
   );
+  validateAsync(model.$.captcha, [captchaAsyncRule]);
 });

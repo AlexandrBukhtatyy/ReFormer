@@ -8,7 +8,7 @@
 
 ## Как сдать результат
 
-Положи модуль формы в каталог `form/` текущего рабочего каталога. Точка входа — `form/index.tsx`:
+Модуль формы — в каталоге `form/` текущего рабочего каталога. Точка входа — `form/index.tsx`:
 она экспортирует React-компонент формы (именованный `…Form` или default). Форма должна рисоваться
 этим компонентом без внешних пропсов.
 
@@ -21,12 +21,11 @@
 Проверка собирает форму так же, как `createForm` из `@reformer/core`, — из частей модуля в `form/`:
 
 - `model.ts` — `export function createFormModel()`: модель формы;
-- `form.schema.ts` — `export const formSchema` (на `@reformer/renderer-json` — документ
-  `form.schema.json`);
+- `form.schema.json` — документ схемы формы;
 - `form.validation.ts` — `export const formValidation`, если у формы есть правила;
 - `form.behavior.ts` — `export const formBehavior`, если у формы есть поведение;
 - `form.flow.ts` — `export const formFlow`, если форма — мастер с шагами;
-- `registry.ts` — на `@reformer/renderer-json` реестр компонентов документа: `export const registry`
-  или `export function createRegistry()`.
+- `registry.ts` — реестр компонентов документа: `export const registry` или
+  `export function createRegistry()`.
 
 `index.tsx` собирает форму из этих частей и экспортирует её компонент.

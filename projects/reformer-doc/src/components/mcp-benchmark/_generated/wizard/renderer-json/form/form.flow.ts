@@ -1,4 +1,3 @@
-// @reformer-form-build af43a9ccc0361c6f собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Поток шагов формы «Оформление заказа»: идентификатор шага — `selector` узла шага в схеме,
  * `next()` потока проверяет правила текущего шага.
@@ -13,9 +12,9 @@ import {
   step5Rules,
   step6Rules,
 } from './form.validation';
-import type { Order } from './model';
+import type { FormShape } from './model';
 
-export const formFlow: FormFlowConfig<Order> = {
+export const formFlow: FormFlowConfig<FormShape> = {
   steps: [
     { id: 'step1', rules: step1Rules },
     { id: 'company', rules: companyRules },

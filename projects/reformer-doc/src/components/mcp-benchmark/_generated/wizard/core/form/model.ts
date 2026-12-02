@@ -1,4 +1,3 @@
-// @reformer-form-build 2dcc99ad691cddc8 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Модель формы «Оформление заказа» — источник истины для всех остальных файлов.
  * Валидация, поведение и схема ссылаются на ЭТИ пути; менять их надо здесь.
@@ -32,7 +31,7 @@ export type Address = {
   house: string | null;
 };
 
-export type Order = {
+export type FormShape = {
   items: ItemsItem[];
   recipients: RecipientsItem[];
   /** Тип покупателя */
@@ -62,7 +61,6 @@ export type Order = {
   deliveryDate: Date | null;
   /** Адрес для счёта совпадает с адресом доставки */
   billingSame: boolean;
-  billingAddress: Address;
   /** Сумма товаров */
   subtotal: number;
   /** Промокод */
@@ -83,6 +81,7 @@ export type Order = {
   newsletter: boolean;
   /** Как вы о нас узнали */
   sources: Array<'search' | 'friends' | 'ads' | 'other'>;
+  billingAddress: Address;
 };
 
 /** Шаблон нового элемента массива `items`. */
@@ -101,7 +100,7 @@ const blankRecipientsItem = (): RecipientsItem => ({
 
 /** Модель формы — по одной на сборку: `createForm({ model: createFormModel(), … })`. */
 export const createFormModel = () =>
-  createModel<Order>({
+  createModel<FormShape>({
     items: arrayOf(blankItemsItem, [blankItemsItem()]),
     recipients: arrayOf(blankRecipientsItem, [{ ...blankRecipientsItem(), primary: true }]),
     customerType: 'person',
@@ -124,11 +123,6 @@ export const createFormModel = () =>
     },
     deliveryDate: null,
     billingSame: true,
-    billingAddress: {
-      city: '',
-      street: '',
-      house: '',
-    },
     subtotal: 0,
     promoCode: '',
     discount: 0,
@@ -139,4 +133,9 @@ export const createFormModel = () =>
     agreeTerms: false,
     newsletter: false,
     sources: [],
+    billingAddress: {
+      city: '',
+      street: '',
+      house: '',
+    },
   });

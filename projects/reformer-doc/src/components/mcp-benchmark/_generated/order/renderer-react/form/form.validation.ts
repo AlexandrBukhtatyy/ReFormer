@@ -1,6 +1,5 @@
-// @reformer-form-build 3628ab6620b1d0bd собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
- * Валидация формы «Оформление заказа в интернет-магазине» — правила над МОДЕЛЬЮ, не в схеме разметки.
+ * Валидация формы «Оформление заказа» — правила над МОДЕЛЬЮ, не в схеме разметки.
  * Подключение: createForm({ …, validation: formValidation }).
  */
 import {
@@ -23,36 +22,36 @@ import {
   pattern,
   required,
 } from '@reformer/core/validators';
-import type { Order, ItemsItem, RecipientsItem } from './model';
+import type { FormShape, ItemsItem, RecipientsItem } from './model';
+
+/** Проверка поля `company.inn`: читает только его значение. */
+const companyInnCrossRule: Rule<FormShape['company']['inn']> = (value) => {
+  const s = String(value || '');
+  return (
+    !/^\d{10}$/.test(s)
+      ? true
+      : ([0, 1, 2, 3, 4, 5, 6, 7, 8].reduce(
+          (t, i) => t + [2, 4, 10, 3, 5, 9, 4, 6, 8][i] * Number(s[i]),
+          0
+        ) %
+          11) %
+          10 ===
+        Number(s[9])
+  )
+    ? null
+    : { code: 'company.inn.cross' };
+};
 
 /** Асинхронная проверка поля `promoCode`. Константа модуля: ядро помнит ответ по ссылке на правило. */
-const promoCodeAsyncRule: AsyncRule<Order['promoCode']> = async (value) => {
+const promoCodeAsyncRule: AsyncRule<FormShape['promoCode']> = async (value) => {
   if (!value) return null;
   await new Promise((resolve) => setTimeout(resolve, 300));
   return value === 'SALE10' || value === 'SALE20' ? null : { code: 'promoCode.async' };
 };
 
 /** Проверка поля `total`: читает только его значение. */
-const totalWarningRule: Rule<Order['total']> = (value) =>
+const totalWarningRule: Rule<FormShape['total']> = (value) =>
   value <= 100000 ? null : { code: 'total.warning', severity: 'warning' };
-
-/** Проверка поля `company.inn`: читает только его значение. */
-const companyInnCrossRule: Rule<Order['company']['inn']> = (value) => {
-  const s = String(value);
-  const t =
-    Number(s.charAt(0)) * 2 +
-    Number(s.charAt(1)) * 4 +
-    Number(s.charAt(2)) * 10 +
-    Number(s.charAt(3)) * 3 +
-    Number(s.charAt(4)) * 5 +
-    Number(s.charAt(5)) * 9 +
-    Number(s.charAt(6)) * 4 +
-    Number(s.charAt(7)) * 6 +
-    Number(s.charAt(8)) * 8;
-  return s.length !== 10 || Number(s.charAt(9)) === (t % 11) % 10
-    ? null
-    : { code: 'company.inn.cross' };
-};
 
 /** Правила строки массива `items`: пути — от элемента. */
 const itemsRowRules = defineValidation<ItemsItem>(({ model }) => {
@@ -77,7 +76,7 @@ const recipientsRowRules = defineValidation<RecipientsItem>(({ model }) => {
   ]);
 });
 
-export const formValidation = defineValidation<Order>(({ model, cross }) => {
+export const formValidation = defineValidation<FormShape>(({ model, cross }) => {
   validate(model.$.customerType, [required({ code: 'customerType.required' })]);
   validate(model.$.contact.lastName, [
     required({ code: 'contact.lastName.required' }),
@@ -108,6 +107,7 @@ export const formValidation = defineValidation<Order>(({ model, cross }) => {
       validate(model.$.company.inn, [
         required({ code: 'company.inn.required' }),
         pattern(/^\d{10}$/, { code: 'company.inn.pattern' }),
+        companyInnCrossRule,
       ]);
       validate(model.$.discount, [
         min(0, { code: 'discount.min' }),
@@ -129,6 +129,15 @@ export const formValidation = defineValidation<Order>(({ model, cross }) => {
     }
   );
   validateWhen(
+    () => model.deliveryMethod === 'courier',
+    () => {
+      validate(model.$.deliveryDate, [
+        required({ code: 'deliveryDate.required' }),
+        futureDate({ code: 'deliveryDate.futureDate' }),
+      ]);
+    }
+  );
+  validateWhen(
     () => !model.billingSame,
     () => {
       validate(model.$.billingAddress.city, [required({ code: 'billingAddress.city.required' })]);
@@ -138,15 +147,10 @@ export const formValidation = defineValidation<Order>(({ model, cross }) => {
       validate(model.$.billingAddress.house, [required({ code: 'billingAddress.house.required' })]);
     }
   );
-  validateWhen(
-    () => model.deliveryMethod === 'courier',
-    () => {
-      validate(model.$.deliveryDate, [
-        required({ code: 'deliveryDate.required' }),
-        futureDate({ code: 'deliveryDate.futureDate' }),
-      ]);
-    }
-  );
+  validate(model.$.items, [
+    minLength(1, { code: 'items.minLength' }),
+    maxLength(10, { code: 'items.maxLength' }),
+  ]);
   validateAsync(model.$.promoCode, [promoCodeAsyncRule]);
   validate(model.$.total, [totalWarningRule]);
   validate(model.$.paymentMethod, [required({ code: 'paymentMethod.required' })]);
@@ -158,11 +162,7 @@ export const formValidation = defineValidation<Order>(({ model, cross }) => {
   validate(model.$.receiptEmail, [email({ code: 'receiptEmail.email' })]);
   validate(model.$.comment, [maxLength(500, { code: 'comment.maxLength' })]);
   validate(model.$.agreeTerms, [required({ code: 'agreeTerms.required' })]);
-  validate(model.$.items, [
-    minLength(1, { code: 'items.minLength' }),
-    maxLength(10, { code: 'items.maxLength' }),
-  ]);
-  validate(model.$.company.inn, [companyInnCrossRule]);
+  validate(model.$.recipients, [minLength(1, { code: 'recipients.minLength' })]);
   applyEach(model.$.items, itemsRowRules);
   applyEach(model.$.recipients, recipientsRowRules);
 });

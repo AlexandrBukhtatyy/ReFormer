@@ -1,4 +1,3 @@
-// @reformer-form-build 8e24914b2bdbc396 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Схема формы «Оформление заказа» — одно дерево узлов на все способы реализации.
  *
@@ -23,7 +22,7 @@ import {
   Textarea,
 } from '@reformer/ui-kit';
 import { DatePicker } from '@reformer/ui-kit/date-picker';
-import type { Order, ItemsItem, RecipientsItem } from './model';
+import type { FormShape, ItemsItem, RecipientsItem } from './model';
 
 /** Строка массива: пути — от элемента. Шаблон нового элемента объявлен в `model.ts`. */
 const itemsRow = (model: FormModel<ItemsItem>): FormSchemaNode => ({
@@ -75,7 +74,7 @@ const recipientsRow = (model: FormModel<RecipientsItem>): FormSchemaNode => ({
   ],
 });
 
-export const formSchema = (model: FormModel<Order>): FormSchemaNode => ({
+export const formSchema = (model: FormModel<FormShape>): FormSchemaNode => ({
   selector: 'wizard',
   component: FormWizard,
   componentProps: { submitLabel: 'Оформить заказ' },
@@ -230,7 +229,12 @@ export const formSchema = (model: FormModel<Order>): FormSchemaNode => ({
           selector: 'items',
           model: model.$.items,
           component: FieldArray,
-          componentProps: { title: 'Товары', minItems: 1, maxItems: 10 },
+          componentProps: {
+            title: 'Товары',
+            addButtonLabel: '+ Товары',
+            minItems: 1,
+            maxItems: 10,
+          },
           item: itemsRow,
         },
         {
@@ -257,7 +261,7 @@ export const formSchema = (model: FormModel<Order>): FormSchemaNode => ({
           selector: 'discount',
           model: model.$.discount,
           component: Slider,
-          componentProps: { min: 0, max: 30, step: 5, label: 'Скидка, %', testId: 'discount' },
+          componentProps: { step: 5, min: 0, max: 30, label: 'Скидка, %', testId: 'discount' },
         },
         {
           selector: 'total',
@@ -303,7 +307,11 @@ export const formSchema = (model: FormModel<Order>): FormSchemaNode => ({
           selector: 'recipients',
           model: model.$.recipients,
           component: FieldArray,
-          componentProps: { title: 'Кому отправлять уведомления', minItems: 1 },
+          componentProps: {
+            title: 'Кому отправлять уведомления',
+            addButtonLabel: '+ Кому отправлять уведомления',
+            minItems: 1,
+          },
           item: recipientsRow,
         },
         {
@@ -322,7 +330,16 @@ export const formSchema = (model: FormModel<Order>): FormSchemaNode => ({
           selector: 'sources',
           model: model.$.sources,
           component: SelectMulti,
-          componentProps: { label: 'Как вы о нас узнали', testId: 'sources' },
+          componentProps: {
+            options: [
+              { value: 'search', label: 'Поиск' },
+              { value: 'friends', label: 'Друзья' },
+              { value: 'ads', label: 'Реклама' },
+              { value: 'other', label: 'Другое' },
+            ],
+            label: 'Как вы о нас узнали',
+            testId: 'sources',
+          },
         },
       ],
     },

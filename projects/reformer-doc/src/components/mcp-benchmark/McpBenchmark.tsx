@@ -47,22 +47,22 @@ export function useLang(): Lang {
 
 export const ARM_LABELS: Record<ArmId, Record<Lang, string>> = {
   'no-mcp': { ru: 'Без MCP', en: 'No MCP' },
-  'mcp-dsl': { ru: 'С MCP', en: 'With MCP' },
+  'mcp-code-plan': { ru: 'С MCP', en: 'With MCP' },
 };
 
 export const ARM_FILL: Record<ArmId, string> = {
   'no-mcp': styles.fill_none,
-  'mcp-dsl': styles.fill_dsl,
+  'mcp-code-plan': styles.fill_dsl,
 };
 
 /** Заливка плеча в цвете модели (все модели): цвет задаёт `--series`. */
 const MODEL_FILL: Record<ArmId, string> = {
   'no-mcp': styles.modelFill_none,
-  'mcp-dsl': styles.modelFill_dsl,
+  'mcp-code-plan': styles.modelFill_dsl,
 };
 
 const BASELINE: ArmId = 'no-mcp';
-const BEST_MCP: ArmId = 'mcp-dsl';
+const BEST_MCP: ArmId = 'mcp-code-plan';
 
 const TEXT = {
   ru: {

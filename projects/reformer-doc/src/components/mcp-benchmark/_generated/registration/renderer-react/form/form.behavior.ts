@@ -1,6 +1,5 @@
-// @reformer-form-build 56aa5a16237d9595 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
- * Поведение формы «Форма регистрации» — связи над моделью и правила узлов схемы.
+ * Поведение формы «Form» — связи над моделью и правила узлов схемы.
  */
 import { defineFormBehavior, onComponentEvent } from '@reformer/core/behaviors';
 import { validateModel } from '@reformer/core/validation';

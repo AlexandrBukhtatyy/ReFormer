@@ -104,7 +104,7 @@ const MCP_MODELS: Record<string, string> = {
   opus: 'Claude Opus 5.5',
 };
 const NO_MCP = mcp.summary['no-mcp'];
-const WITH_MCP = mcp.summary['mcp-dsl'];
+const WITH_MCP = mcp.summary['mcp-code-plan'];
 
 function McpStats(): ReactNode {
   return (

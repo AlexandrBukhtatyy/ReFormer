@@ -4,7 +4,7 @@ import { formBehavior } from './form.behavior';
 import { formSchema } from './form.schema';
 import { formFlow } from './form.flow';
 import { formValidation } from './form.validation';
-import { createFormModel, type Order } from './model';
+import { createFormModel, type FormShape } from './model';
 import { FieldArraySection, FormField, FormWizard, type FormWizardStep } from '@reformer/ui-kit';
 import type { FormGroup } from '@reformer/core';
 import type { ItemsItem, RecipientsItem } from './model';
@@ -31,7 +31,7 @@ function RecipientsRow({ control }: { control: FormGroup<RecipientsItem> }) {
     </>
   );
 }
-function Step1({ control }: { control: FormGroup<Order> }) {
+function Step1({ control }: { control: FormGroup<FormShape> }) {
   return (
     <>
       <FormField control={control.customerType} />
@@ -43,7 +43,7 @@ function Step1({ control }: { control: FormGroup<Order> }) {
     </>
   );
 }
-function CompanyStep({ control }: { control: FormGroup<Order> }) {
+function CompanyStep({ control }: { control: FormGroup<FormShape> }) {
   return (
     <>
       <FormField control={control.company.name} />
@@ -51,7 +51,7 @@ function CompanyStep({ control }: { control: FormGroup<Order> }) {
     </>
   );
 }
-function Step3({ control }: { control: FormGroup<Order> }) {
+function DeliveryMethodStep({ control }: { control: FormGroup<FormShape> }) {
   return (
     <>
       <FormField control={control.deliveryMethod} />
@@ -66,15 +66,20 @@ function Step3({ control }: { control: FormGroup<Order> }) {
     </>
   );
 }
-function Step4({ control }: { control: FormGroup<Order> }) {
+function Step3({ control }: { control: FormGroup<FormShape> }) {
   return (
     <>
-      <FieldArraySection control={control.items} itemComponent={ItemsRow} title="Товары" />
+      <FieldArraySection
+        control={control.items}
+        itemComponent={ItemsRow}
+        title="Товары"
+        addButtonLabel="+ Товары"
+      />
       <FormField control={control.subtotal} />
     </>
   );
 }
-function Step5({ control }: { control: FormGroup<Order> }) {
+function Step4({ control }: { control: FormGroup<FormShape> }) {
   return (
     <>
       <FormField control={control.promoCode} />
@@ -86,13 +91,14 @@ function Step5({ control }: { control: FormGroup<Order> }) {
     </>
   );
 }
-function Step6({ control }: { control: FormGroup<Order> }) {
+function Step5({ control }: { control: FormGroup<FormShape> }) {
   return (
     <>
       <FieldArraySection
         control={control.recipients}
         itemComponent={RecipientsRow}
         title="Кому отправлять уведомления"
+        addButtonLabel="+ Кому отправлять уведомления"
       />
       <FormField control={control.agreeTerms} />
       <FormField control={control.newsletter} />
@@ -101,19 +107,19 @@ function Step6({ control }: { control: FormGroup<Order> }) {
   );
 }
 // Шаги мастера — в порядке шагов потока (form.flow.ts): шаг потока связан с шагом по месту.
-const STEPS: FormWizardStep<Order>[] = [
+const STEPS: FormWizardStep<FormShape>[] = [
   { number: 1, title: 'Покупатель', body: Step1 },
   { number: 2, title: 'Компания', body: CompanyStep },
-  { number: 3, title: 'Доставка', body: Step3 },
-  { number: 4, title: 'Товары', body: Step4 },
-  { number: 5, title: 'Оплата', body: Step5 },
-  { number: 6, title: 'Подтверждение', body: Step6 },
+  { number: 3, title: 'Доставка', body: DeliveryMethodStep },
+  { number: 4, title: 'Товары', body: Step3 },
+  { number: 5, title: 'Оплата', body: Step4 },
+  { number: 6, title: 'Подтверждение', body: Step5 },
 ];
 
-export function OrderForm() {
+export function Form() {
   // Фабрика выполняется один раз: `useMemo` здесь неверен — React вправе сбросить кэш.
   const bundle = useFormBundle(() =>
-    createForm<Order>({
+    createForm<FormShape>({
       model: createFormModel(),
       schema: formSchema,
       behavior: formBehavior,

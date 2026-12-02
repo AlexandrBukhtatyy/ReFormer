@@ -1,4 +1,3 @@
-// @reformer-form-build 7ae7ab196b99917a собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Тексты замечаний формы «Оформление заказа»: правило несёт код, строку по коду даёт словарь.
  * Подключение: `<ValidationMessagesProvider messages={formMessages}>` (`@reformer/cdk`) над формой.
@@ -20,6 +19,7 @@ export const formMessages = defineIssueMessages({
   'company.name.required': 'Введите название организации',
   'company.inn.required': 'Введите ИНН',
   'company.inn.pattern': 'ИНН — 10 цифр',
+  'company.inn.cross': 'Неверная контрольная сумма ИНН',
   'deliveryMethod.required': 'Выберите способ получения',
   'deliveryAddress.city.required': 'Введите город',
   'deliveryAddress.street.required': 'Введите улицу',
@@ -29,15 +29,6 @@ export const formMessages = defineIssueMessages({
   'billingAddress.city.required': 'Введите город',
   'billingAddress.street.required': 'Введите улицу',
   'billingAddress.house.required': 'Введите дом',
-  'promoCode.async': 'Промокод не найден',
-  'discount.min': 'Скидка не может быть отрицательной',
-  'discount.max': 'Скидка не больше 30%',
-  'total.warning': 'Крупный заказ: менеджер свяжется для подтверждения',
-  'paymentMethod.required': 'Выберите способ оплаты',
-  'paymentMethod.cross': 'Оплата по счёту — только для юридических лиц',
-  'receiptEmail.email': 'Некорректный email для чека',
-  'comment.maxLength': 'Не больше 500 символов',
-  'agreeTerms.required': 'Нужно принять условия оферты',
   'items.minLength': 'Добавьте хотя бы один товар',
   'items.maxLength': 'Не больше 10 товаров',
   'items.title.required': 'Введите наименование',
@@ -47,7 +38,15 @@ export const formMessages = defineIssueMessages({
   'items.quantity.max': 'Максимум 99',
   'items.price.required': 'Укажите цену',
   'items.price.min': 'Цена не может быть отрицательной',
+  'promoCode.async': 'Промокод не найден',
+  'discount.min': 'Скидка не может быть отрицательной',
+  'discount.max': 'Скидка не больше 30%',
+  'total.warning': 'Крупный заказ: менеджер свяжется для подтверждения',
+  'paymentMethod.required': 'Выберите способ оплаты',
+  'paymentMethod.cross': 'Оплата по счёту — только для юридических лиц',
+  'receiptEmail.email': 'Некорректный email для чека',
+  'comment.maxLength': 'Не больше 500 символов',
+  'agreeTerms.cross': 'Нужно принять условия оферты',
   'recipients.email.required': 'Введите email получателя',
   'recipients.email.email': 'Некорректный email получателя',
-  'company.inn.cross': 'Неверная контрольная сумма ИНН',
 });

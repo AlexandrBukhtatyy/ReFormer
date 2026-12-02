@@ -1,4 +1,3 @@
-// @reformer-form-build 113785942a1149b7 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Валидация формы «Регистрация» — правила над МОДЕЛЬЮ, не в схеме разметки.
  * Подключение: createForm({ …, validation: formValidation }).
@@ -16,25 +15,13 @@ const captchaAsyncRule: AsyncRule<FormShape['captcha']> = async (value) => {
 };
 
 export const formValidation = defineValidation<FormShape>(({ model, cross }) => {
-  validate(model.$.login, [
-    required({ code: 'login.required' }),
-    minLength(3, { code: 'login.minLength' }),
-    maxLength(20, { code: 'login.maxLength' }),
-    pattern(/^[A-Za-z0-9_]+$/, { code: 'login.pattern' }),
-  ]);
-  validate(model.$.email, [required({ code: 'email.required' }), email({ code: 'email.email' })]);
-  validate(model.$.password, [
-    required({ code: 'password.required' }),
-    minLength(8, { code: 'password.minLength' }),
-  ]);
-  validate(model.$.confirmPassword, [required({ code: 'confirmPassword.required' })]);
+  validate(model.$.login, [required(), minLength(3), maxLength(20), pattern(/^[A-Za-z0-9_]+$/)]);
+  validate(model.$.email, [required(), email()]);
+  validate(model.$.password, [required(), minLength(8)]);
+  validate(model.$.confirmPassword, [required()]);
   cross(model.$.confirmPassword, (values) =>
     values.confirmPassword === values.password ? null : { code: 'confirmPassword.cross' }
   );
-  validate(model.$.captcha, [
-    required({ code: 'captcha.required' }),
-    minLength(6, { code: 'captcha.minLength' }),
-    maxLength(6, { code: 'captcha.maxLength' }),
-  ]);
+  validate(model.$.captcha, [required(), minLength(6), maxLength(6)]);
   validateAsync(model.$.captcha, [captchaAsyncRule]);
 });

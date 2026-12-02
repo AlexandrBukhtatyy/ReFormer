@@ -1,4 +1,4 @@
-// Снимок прогона 20261127T020130Z-sonnet-wizard.wizard-create.renderer-react.mcp-dsl.sonnet.r1 — пишет
+// Снимок прогона 20261202T085609Z-codeplan-page-sonnet.wizard-create.renderer-react.mcp-code-plan.sonnet.r1 — пишет
 // стенд замеров MCP (mcp-examples-docs.mjs), руками не править.
 import type { McpExampleFile } from '../../../example-types';
 import file0 from './form/index.tsx?raw';
@@ -13,7 +13,7 @@ import steps from './steps.json';
 import prompt from './prompt.md.txt?raw';
 import spec from '../spec.md.txt?raw';
 
-export { OrderForm as Form } from './form/index';
+export { Form as Form } from './form/index';
 export { steps, prompt, spec };
 
 export const files: McpExampleFile[] = [

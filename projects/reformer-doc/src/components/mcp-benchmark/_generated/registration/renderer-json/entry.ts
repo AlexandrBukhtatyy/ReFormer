@@ -1,4 +1,4 @@
-// Снимок прогона 20261127T001543Z-sonnet-reg.registration-create.renderer-json.mcp-dsl.sonnet.r1 — пишет
+// Снимок прогона 20261202T085609Z-codeplan-page-sonnet.registration-create.renderer-json.mcp-code-plan.sonnet.r1 — пишет
 // стенд замеров MCP (mcp-examples-docs.mjs), руками не править.
 import type { McpExampleFile } from '../../../example-types';
 import file0 from './form/index.tsx?raw';

@@ -1,4 +1,3 @@
-// @reformer-form-build 2dcc99ad691cddc8 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Модель формы «Оформление заказа» — источник истины для всех остальных файлов.
  * Валидация, поведение и схема ссылаются на ЭТИ пути; менять их надо здесь.
@@ -32,7 +31,7 @@ export type Address = {
   house: string | null;
 };
 
-export type Order = {
+export type FormShape = {
   items: ItemsItem[];
   recipients: RecipientsItem[];
   /** Тип покупателя */
@@ -101,7 +100,7 @@ const blankRecipientsItem = (): RecipientsItem => ({
 
 /** Модель формы — по одной на сборку: `createForm({ model: createFormModel(), … })`. */
 export const createFormModel = () =>
-  createModel<Order>({
+  createModel<FormShape>({
     items: arrayOf(blankItemsItem, [blankItemsItem()]),
     recipients: arrayOf(blankRecipientsItem, [{ ...blankRecipientsItem(), primary: true }]),
     customerType: 'person',

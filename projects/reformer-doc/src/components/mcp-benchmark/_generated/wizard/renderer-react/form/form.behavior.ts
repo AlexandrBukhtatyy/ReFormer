@@ -1,4 +1,3 @@
-// @reformer-form-build 7d0c576f38e392e8 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Поведение формы «Оформление заказа» — связи над моделью и правила узлов схемы.
  * Скрытие узла НЕ убирает поле из модели: чтобы оно перестало валидироваться,
@@ -22,9 +21,9 @@ import {
   transformValue,
 } from '@reformer/core/behaviors';
 import { submitOrder } from './api';
-import type { Order } from './model';
+import type { FormShape } from './model';
 
-export const formBehavior = defineFormBehavior<Order>(({ model, schema }) => {
+export const formBehavior = defineFormBehavior<FormShape>(({ model, schema }) => {
   disableWhen(model.$.deliveryAddress.city, () => model.deliveryMethod === 'pickup', {
     resetOnDisable: true,
   });
@@ -50,13 +49,17 @@ export const formBehavior = defineFormBehavior<Order>(({ model, schema }) => {
   applyEach(
     model.$.items,
     defineFormBehavior(({ model: item }) => {
-      compute(item.$.lineTotal, () => (Number(item.quantity) || 0) * (Number(item.price) || 0));
+      compute(item.$.lineTotal, () => (item.quantity || 0) * (item.price || 0));
     })
   );
-  transformValue(model.$.promoCode, (value) => String(value).toUpperCase());
-  enableWhen(model.$.discount, () => model.customerType === 'company', { resetOnDisable: true });
   compute(model.$.subtotal, () =>
-    Array.from(model.items).reduce((s, r) => s + (Number(r.lineTotal) || 0), 0)
+    model.items.map((row) => row).reduce((a, r) => a + (r.lineTotal || 0), 0)
+  );
+  transformValue(model.$.promoCode, (value) => (value ?? '').toUpperCase());
+  enableWhen(model.$.discount, () => model.customerType === 'company', { resetOnDisable: true });
+  compute(
+    model.$.total,
+    () => Math.round((model.subtotal ?? 0) * (1 - (model.discount ?? 0) / 100) * 100) / 100
   );
   onChange(model.$.customerType, () => {
     if (model.customerType === 'person' && model.paymentMethod === 'invoice')
@@ -68,10 +71,6 @@ export const formBehavior = defineFormBehavior<Order>(({ model, schema }) => {
     rows.length === 0 || rows.some((row) => row.primary)
       ? []
       : [{ index: 0, patch: { primary: true } }]
-  );
-  compute(
-    model.$.total,
-    () => Math.round((model.subtotal ?? 0) * (1 - (model.discount ?? 0) / 100) * 100) / 100
   );
 
   // Видимость узлов схемы — по `selector`.

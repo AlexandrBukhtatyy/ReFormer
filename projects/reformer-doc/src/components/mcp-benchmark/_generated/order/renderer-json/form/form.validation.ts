@@ -1,4 +1,3 @@
-// @reformer-form-build f0909e1ed26836c1 собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 /**
  * Валидация формы «Оформление заказа» — правила над МОДЕЛЬЮ, не в схеме разметки.
  * Подключение: createForm({ …, validation: formValidation }).
@@ -23,33 +22,37 @@ import {
   pattern,
   required,
 } from '@reformer/core/validators';
-import type { Order, ItemsItem, RecipientsItem } from './model';
+import type { FormShape, ItemsItem, RecipientsItem } from './model';
 
 /** Асинхронная проверка поля `promoCode`. Константа модуля: ядро помнит ответ по ссылке на правило. */
-const promoCodeAsyncRule: AsyncRule<Order['promoCode']> = async (value) => {
+const promoCodeAsyncRule: AsyncRule<FormShape['promoCode']> = async (value) => {
   if (!value) return null;
   await new Promise((resolve) => setTimeout(resolve, 300));
-  return value === 'SALE10' || value === 'SALE20' ? null : { code: 'promoCode.async' };
+  return value === '' || value === 'SALE10' || value === 'SALE20'
+    ? null
+    : { code: 'promoCode.async' };
 };
 
 /** Проверка поля `total`: читает только его значение. */
-const totalWarningRule: Rule<Order['total']> = (value) =>
+const totalWarningRule: Rule<FormShape['total']> = (value) =>
   value <= 100000 ? null : { code: 'total.warning', severity: 'warning' };
 
 /** Проверка поля `company.inn`: читает только его значение. */
-const companyInnCrossRule: Rule<Order['company']['inn']> = (value) => {
+const companyInnCrossRule: Rule<FormShape['company']['inn']> = (value) => {
   const s = String(value);
-  const t =
-    Number(s.charAt(0)) * 2 +
-    Number(s.charAt(1)) * 4 +
-    Number(s.charAt(2)) * 10 +
-    Number(s.charAt(3)) * 3 +
-    Number(s.charAt(4)) * 5 +
-    Number(s.charAt(5)) * 9 +
-    Number(s.charAt(6)) * 4 +
-    Number(s.charAt(7)) * 6 +
-    Number(s.charAt(8)) * 8;
-  return s.length !== 10 || (t % 11) % 10 === Number(s.charAt(9))
+  return !/^\d{10}$/.test(s) ||
+    ((2 * Number(s[0]) +
+      4 * Number(s[1]) +
+      10 * Number(s[2]) +
+      3 * Number(s[3]) +
+      5 * Number(s[4]) +
+      9 * Number(s[5]) +
+      4 * Number(s[6]) +
+      6 * Number(s[7]) +
+      8 * Number(s[8])) %
+      11) %
+      10 ===
+      Number(s[9])
     ? null
     : { code: 'company.inn.cross' };
 };
@@ -77,7 +80,7 @@ const recipientsRowRules = defineValidation<RecipientsItem>(({ model }) => {
   ]);
 });
 
-export const formValidation = defineValidation<Order>(({ model, cross }) => {
+export const formValidation = defineValidation<FormShape>(({ model, cross }) => {
   validate(model.$.customerType, [required({ code: 'customerType.required' })]);
   validate(model.$.contact.lastName, [
     required({ code: 'contact.lastName.required' }),
@@ -89,8 +92,8 @@ export const formValidation = defineValidation<Order>(({ model, cross }) => {
   ]);
   validate(model.$.email, [required({ code: 'email.required' }), email({ code: 'email.email' })]);
   validate(model.$.phone, [
+    pattern(/^\+7 \(\d\d\d\) \d\d\d-\d\d-\d\d$/),
     required({ code: 'phone.required' }),
-    pattern(/^\+7 \(\d{3}\) \d{3}-\d{2}-\d{2}$/, { code: 'phone.pattern' }),
   ]);
   validateWhen(
     () => model.customerType === 'person',
@@ -163,6 +166,7 @@ export const formValidation = defineValidation<Order>(({ model, cross }) => {
   validate(model.$.receiptEmail, [email({ code: 'receiptEmail.email' })]);
   validate(model.$.comment, [maxLength(500, { code: 'comment.maxLength' })]);
   validate(model.$.agreeTerms, [required({ code: 'agreeTerms.required' })]);
+  validate(model.$.recipients, [minLength(1, { code: 'recipients.minLength' })]);
   applyEach(model.$.items, itemsRowRules);
   applyEach(model.$.recipients, recipientsRowRules);
 });

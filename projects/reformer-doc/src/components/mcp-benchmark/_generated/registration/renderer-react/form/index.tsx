@@ -1,4 +1,3 @@
-// @reformer-form-build 70a59868c4dab08b собран сервером ReFormer из form.intent.json: форму меняют через сервер (form_build; в guided — form_start, затем form_edit), а не этот файл — правка руками отсоединит его от сборки, guided её отменит
 import { createForm } from '@reformer/core';
 import { useFormBundle } from '@reformer/core/react';
 import { ValidationMessagesProvider } from '@reformer/cdk';

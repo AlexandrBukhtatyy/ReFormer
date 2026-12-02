@@ -10,8 +10,8 @@ the conversation. Each prompt loads only the relevant sections, so it does not p
 documentation.
 
 Prompts exist only in the tool set (`REFORMER_SURFACE=tools`): every one of them leads through
-`form_build`. In the default surface (`code-guided-dsl`) the server's plan leads the work, and it has
-no prompts — see [surfaces](./overview#surfaces).
+`form_build`. In the default surface (`code-guided-dsl`) the form is one program the server checks
+against the task, and it has no prompts — see [surfaces](./overview#surfaces).
 
 | Prompt        | Arguments                          | What it does                                                                                              |
 | ------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -22,8 +22,8 @@ no prompts — see [surfaces](./overview#surfaces).
 
 Creating a form from a description or a spec and detecting the project stack is the job of tools,
 not prompts: `plan_form` parses a spec (the client reads the spec file in your project),
-`form_build` builds the module, and in the default surface `reformer.formStart` in `execute` does
-the same.
+`form_build` builds the module, and in the default surface `reformer.form` with the task in
+`execute` does the same.
 
 All prompts produce the same result for any rendering approach: a model, one schema, one
 `createForm` bundle (rules — `validation` and the `flow` of steps, behavior — `behavior`); the only
