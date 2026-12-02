@@ -6,6 +6,7 @@ import {
   deriveComponentName,
   deriveInterfaceName,
   findCycle,
+  guardNullCompare,
   INTENT_CONTRACT_VERSION,
   mergeFieldChecks,
   modelPaths,
@@ -502,5 +503,47 @@ describe('раскладка и граф', () => {
       ])
     ).toEqual(['a', 'b', 'a']);
     expect(findCycle([{ target: 'a', reads: ['b'] }])).toBeNull();
+  });
+});
+
+describe('сравнение в правиле-константе на поле с пустым значением', () => {
+  it('сравнение с границей получает защиту от null', () => {
+    expect(guardNullCompare('value <= 100000', true)).toBe('value == null || value <= 100000');
+    expect(guardNullCompare('0 < value && value < 10', true)).toBe(
+      'value == null || 0 < value && value < 10'
+    );
+    expect(guardNullCompare('value > 0 ? true : false', true)).toBe(
+      'value == null || (value > 0 ? true : false)'
+    );
+  });
+
+  it('константа предупреждения на `number | null` собирается: защита в теле правила', () => {
+    const { constants } = hoistRuleConstants(
+      [
+        {
+          target: 'total',
+          rules: [],
+          cross: 'values.total <= 100000',
+          code: 'total.warning',
+          severity: 'warning',
+        },
+      ],
+      { valueType: () => "Order['total']", nullable: () => true, taken: new Set() }
+    );
+    expect(constants[0]?.lines.at(-1)).toBe(
+      "const totalWarningRule: Rule<Order['total']> = (value) => (value == null || value <= 100000 ? null : { code: 'total.warning', severity: 'warning' });"
+    );
+  });
+
+  it('без пустого значения, без сравнения или с обработкой пустого — как есть', () => {
+    expect(guardNullCompare('value <= 100000', false)).toBe('value <= 100000');
+    expect(guardNullCompare("value === 'x'", true)).toBe("value === 'x'");
+    expect(guardNullCompare('(value ?? 0) <= 100000', true)).toBe('(value ?? 0) <= 100000');
+    expect(guardNullCompare('value !== null && value <= 5', true)).toBe(
+      'value !== null && value <= 5'
+    );
+    expect(guardNullCompare('typeof value !== "number" || value <= 5', true)).toBe(
+      'typeof value !== "number" || value <= 5'
+    );
   });
 });

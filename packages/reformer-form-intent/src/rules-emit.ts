@@ -430,6 +430,11 @@ export interface HoistRuleOptions {
    * тип назвать нечем, и правило остаётся в схеме как было.
    */
   valueType: (rule: ValidationRuleIntent) => string | null;
+  /**
+   * Значение поля правила бывает пустым (`null`): сравнение в правиле-константе получает защиту
+   * {@link guardNullCompare}. Без функции — по тексту типа (`… | null`).
+   */
+  nullable?: (rule: ValidationRuleIntent) => boolean;
   /** Занятые идентификаторы модуля: имена констант их обходят и добавляются сюда же. */
   taken: Set<string>;
 }
@@ -450,6 +455,31 @@ function ownValueExpression(expr: string, path: string): string | null {
   const own = expr.replace(read, 'value');
   return own === expr || SCOPE_READ.test(own) ? null : own;
 }
+
+/** Сравнение значения поля с границей: `value <= 100000`, `0 < value`. */
+const VALUE_COMPARE =
+  /(?<![\w$.])value\s*(?:<=|>=|<(?!<)|>(?!>))|(?:<=|>=|(?<!<)<|(?<![>=])>)\s*value(?![\w$])/;
+/** Выражение само говорит о пустом значении: `value == null`, `value ?? 0`, `typeof value`. */
+const NULL_AWARE =
+  /(?<![\w$.])value\s*(?:[!=]==?\s*(?:null|undefined)|\?\?|\?\.)|(?:null|undefined)\s*[!=]==?\s*value(?![\w$])|typeof\s+value(?![\w$])|!\s*value(?![\w$])/;
+
+/**
+ * Защита сравнения от пустого значения в правиле `Rule<… | null>`: `value <= 100000` на
+ * `number | null` — ошибка типов «'value' is possibly 'null'», сборка формы падала, и модель
+ * лишним вызовом переписывала условие на `(value || 0)` (предупреждение о крупном заказе, ~30%
+ * прогонов формы заказа). Пустое значение проверку проходит, как у валидаторов ядра: обязательность —
+ * дело `required`. Читатель кода снимает защиту обратно: условие в записи формы — как его дали.
+ */
+export function guardNullCompare(expr: string, nullable: boolean): string {
+  if (!nullable || !VALUE_COMPARE.test(expr) || NULL_AWARE.test(expr)) return expr;
+  return `${NULL_GUARD}${/\?|=>|,/.test(expr) ? `(${expr})` : expr}`;
+}
+
+/** Тип значения допускает `null`: `number | null`, `Date | null`. */
+const NULLABLE_TYPE = /(?<![\w$])null(?![\w$])/;
+
+/** Начало защиты {@link guardNullCompare} — по нему её узнаёт и снимает читатель кода. */
+export const NULL_GUARD = 'value == null || ';
 
 /** Идентификатор константы из кода замечания: `inn.checksum` → `innChecksumRule`. */
 function constantName(source: string, taken: Set<string>): string {
@@ -530,7 +560,12 @@ export function hoistRuleConstants(
           type: 'Rule',
           lines: [
             `/** Проверка поля \`${label}\`: читает только его значение. */`,
-            ...ruleConstantLines(name, type, expr, issueLiteral(rule, params)),
+            ...ruleConstantLines(
+              name,
+              type,
+              guardNullCompare(expr, options.nullable?.(rule) ?? NULLABLE_TYPE.test(type)),
+              issueLiteral(rule, params)
+            ),
           ],
         });
         next = { ...next, rules: [...next.rules, name] };

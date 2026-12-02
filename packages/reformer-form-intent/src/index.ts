@@ -40,7 +40,9 @@ export {
 export {
   buildBehaviorTs,
   buildValidationSchemaTs,
+  guardNullCompare,
   mentionsName,
+  NULL_GUARD,
   mergeFieldChecks,
   operatorImportLines,
   ruleName,
