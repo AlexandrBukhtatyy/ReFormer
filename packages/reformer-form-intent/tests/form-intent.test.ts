@@ -59,6 +59,25 @@ describe('normalizeIntent', () => {
     expect(intent.behavior).toEqual([]);
   });
 
+  it('запросы к серверу: справочник с загрузкой, отправка и открытие записи — как заданы', () => {
+    const intent = normalizeIntent({
+      formName: 'Order',
+      fields: [{ name: 'city', type: 'string', component: 'Select', optionsSource: 'CITIES' }],
+      dataSources: [{ name: 'CITIES', load: { url: '/api/cities' } }],
+      requests: {
+        submit: { method: 'POST', url: '/api/orders', errors: true },
+        load: { url: '/api/orders/{id}', param: 'id' },
+      },
+    });
+    expect(intent.dataSources).toEqual([{ name: 'CITIES', load: { url: '/api/cities' } }]);
+    expect(intent.requests).toEqual({
+      submit: { method: 'POST', url: '/api/orders', errors: true },
+      load: { url: '/api/orders/{id}', param: 'id' },
+    });
+    // Без запросов ключа нет: intent ходит туда-обратно, пустой объект в нём — шум.
+    expect(normalizeIntent({ formName: 'Order', requests: {} })).not.toHaveProperty('requests');
+  });
+
   it('безымянная запись выбрасывается с предупреждением, а не роняет вызов', () => {
     const intent = normalizeIntent({
       formName: 'Order',

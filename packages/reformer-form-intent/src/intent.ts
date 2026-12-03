@@ -186,6 +186,40 @@ export interface DataSourceIntent {
    * пустой массив с пометкой, и поле выбора рисуется без вариантов.
    */
   values?: unknown[];
+  /**
+   * Варианты приходят с сервера: `GET url` → массив вариантов. Тогда `values` не нужны — поле
+   * выбора рисуется с пустым списком, пока ответ не пришёл.
+   */
+  load?: DataSourceLoad;
+}
+
+/** Загрузка вариантов справочника с сервера. */
+export interface DataSourceLoad {
+  /**
+   * Адрес запроса: `/api/cities`. `{путь}` — значение поля модели
+   * (`/api/streets?city={deliveryAddress.city}`): справочник загружается заново, когда это поле
+   * меняется; пока оно пустое — список пуст. Выбранное значение, которого нет в новом списке,
+   * сбрасывается.
+   */
+  url: string;
+  /** Ключ значения варианта в ответе; по умолчанию `value`. */
+  valueKey?: string;
+  /** Ключ подписи варианта в ответе; по умолчанию `label`. */
+  labelKey?: string;
+}
+
+/** Запросы формы к серверу: отправка и открытие записи на правку. */
+export interface FormRequests {
+  /**
+   * Отправка формы: значения формы телом JSON. `errors` — ответ `422` вида
+   * `{ "errors": { "<путь поля>": "<текст>" } }` показывается у полей.
+   */
+  submit?: { method: 'POST' | 'PUT' | 'PATCH'; url: string; errors?: boolean };
+  /**
+   * Открытие записи на правку: параметр `param` в адресе страницы (`?id=42`) → `GET url`, где
+   * `{param}` — его значение (`/api/orders/{id}`), → значения формы.
+   */
+  load?: { url: string; param: string };
 }
 
 export interface WizardIntent {
@@ -259,6 +293,8 @@ export interface FormIntent {
    */
   operators?: Record<string, string>;
   wizard?: WizardIntent;
+  /** Запросы к серверу: отправка формы и открытие записи на правку. */
+  requests?: FormRequests;
   /** Всё, чего не хватило для полного бандла, — видно потребителю. */
   warnings: string[];
 }
@@ -534,6 +570,10 @@ export function normalizeWith(
       ? { operators: partial.operators }
       : {}),
     wizard: partial.wizard,
+    // Как и `parts`: ключ — только когда запрос задан.
+    ...(partial.requests && (partial.requests.submit || partial.requests.load)
+      ? { requests: partial.requests }
+      : {}),
     warnings: notices.map((notice) => notice.message),
   };
 }
