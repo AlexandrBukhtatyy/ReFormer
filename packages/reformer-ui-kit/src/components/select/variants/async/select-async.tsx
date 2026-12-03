@@ -160,7 +160,11 @@ const SelectAsync = React.forwardRef<
     const initialLoading = !directOptions && ro.loading;
     const loadError = !directOptions && ro.error && options.length === 0;
 
+    // Пустая строка — не выбор: пункт с пустым значением Radix не допускает, а очистка идёт через
+    // `onChange(null)`. Её шлёт скрытый нативный select, пока значения нет среди пунктов, — запись,
+    // загруженная раньше своих вариантов, теряла выбранное значение.
     const handleValueChange = (newValue: string) => {
+      if (newValue === '') return;
       onChange?.(newValue);
     };
 

@@ -103,6 +103,24 @@ describe('SelectMulti (DOM): listbox', () => {
   });
 });
 
+describe('SelectAsync (DOM): значение раньше своих вариантов', () => {
+  // Скрытый нативный select Radix рисует только внутри <form> — так стоит поле разметки core. Пока
+  // значения нет среди пунктов, браузер ставит ему '' и шлёт change: jsdom этого сам не делает,
+  // событие посылает тест.
+  it('пустое значение скрытого select (значение ещё не среди пунктов) поле не стирает', () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <form>
+        <SelectAsync value="b" options={[]} onChange={onChange} />
+      </form>
+    );
+    const native = container.querySelector('select');
+    expect(native, 'скрытого select нет — Radix его не нарисовал').not.toBeNull();
+    fireEvent.change(native!, { target: { value: '' } });
+    expect(onChange).not.toHaveBeenCalledWith('');
+  });
+});
+
 describe('SelectAsync (DOM): роли e2e — как у списков китов других библиотек', () => {
   it('выбранное значение — в data-value триггера (на экране — подпись пункта)', () => {
     render(<SelectAsync value="b" options={OPTS} data-testid="input-city" />);
