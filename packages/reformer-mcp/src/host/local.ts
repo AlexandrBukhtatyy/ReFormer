@@ -85,6 +85,7 @@ export function createLocalHost(start?: string): LocalHost {
         files,
         above: { [INTENT_FILE]: directory.above?.(INTENT_FILE) ?? [] },
         ...(directory.kitCatalog ? { kit: withHash(directory.kitCatalog()) } : {}),
+        ...(directory.project ? { project: directory.project() } : {}),
       };
     },
     above(key, name) {

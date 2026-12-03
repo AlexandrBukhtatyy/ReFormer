@@ -62,6 +62,7 @@ claude mcp add --transport stdio reformer -e REFORMER_API_KEY=<ваш ключ> 
 | `REFORMER_API_KEY`     | ключ сервиса; без него облачный сервис не отвечает, и клиент сразу об этом сообщает                          |
 | `REFORMER_SERVICE_URL` | адрес сервиса без пути — для сервиса, развёрнутого у себя; по умолчанию облачный                             |
 | `REFORMER_SURFACE`     | что сервер отдаёт ассистенту: `code-guided-dsl` (по умолчанию), `tools`, … — см. [поверхности](#поверхности) |
+| `REFORMER_TARGET`      | стек форм проекта: `core`, `renderer-react` или `renderer-json` — когда стек не назван в запросе             |
 | `REFORMER_TRACE_FILE`  | журнал вызовов в файл (JSON Lines)                                                                           |
 
 ## Что остаётся у вас и что уходит в сервис

@@ -58,12 +58,13 @@ The client binary is called `reformer-mcp`: after `npm install -g @reformer/mcp`
 `reformer-mcp` instead of `npx -y @reformer/mcp`. Check the connection with `claude mcp list`. Setup
 for other IDEs (Cursor, Windsurf, Cline) is in the [Quick Start](./quick-start).
 
-| Variable               | What it sets                                                                                             |
-| ---------------------- | -------------------------------------------------------------------------------------------------------- |
-| `REFORMER_API_KEY`     | the service key; without it the cloud service does not answer, and the client says so right away         |
-| `REFORMER_SERVICE_URL` | the service address without a path — for a service deployed on your side; the cloud one by default       |
-| `REFORMER_SURFACE`     | what the server gives the assistant: `code-guided-dsl` (default), `tools`, … — see [surfaces](#surfaces) |
-| `REFORMER_TRACE_FILE`  | a call log to a file (JSON Lines)                                                                        |
+| Variable               | What it sets                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- |
+| `REFORMER_API_KEY`     | the service key; without it the cloud service does not answer, and the client says so right away          |
+| `REFORMER_SERVICE_URL` | the service address without a path — for a service deployed on your side; the cloud one by default        |
+| `REFORMER_SURFACE`     | what the server gives the assistant: `code-guided-dsl` (default), `tools`, … — see [surfaces](#surfaces)  |
+| `REFORMER_TARGET`      | the stack of the project forms: `core`, `renderer-react` or `renderer-json` — when the request names none |
+| `REFORMER_TRACE_FILE`  | a call log to a file (JSON Lines)                                                                         |
 
 ## What stays with you and what goes to the service
 

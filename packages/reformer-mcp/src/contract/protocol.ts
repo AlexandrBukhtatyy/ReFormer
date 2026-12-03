@@ -82,6 +82,15 @@ export type HostDirectory =
        * его не знает, берётся каталог вызова.
        */
       readonly kit?: { readonly hash: string; readonly json?: unknown } | null;
+      /**
+       * Проект каталога (`FormDirectory.project`): стек из настройки `REFORMER_TARGET` и пакеты
+       * `@reformer/*` приложения. Поля нет — клиент проекта не знает: стек берётся из аргумента.
+       */
+      readonly project?: {
+        readonly configured?: string;
+        readonly reformer: readonly string[];
+        readonly manifest: string | null;
+      };
     };
 
 /** Что клиент кладёт в вызов. */

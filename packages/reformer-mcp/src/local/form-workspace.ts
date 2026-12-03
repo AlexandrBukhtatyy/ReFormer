@@ -38,6 +38,7 @@ import type * as Ts from 'typescript';
 import type {
   FormDirectory,
   FormFile,
+  FormProject,
   FormWorkspace,
   OpenedFormDirectory,
   TypecheckResult,
@@ -365,7 +366,24 @@ export function describeTypecheck(start: string = process.cwd()): {
   };
 }
 
-function openDirectory(root: string, path: string): FormDirectory {
+/** Переменная регистрации MCP со стеком форм проекта (`core`, `renderer-react`, `renderer-json`). */
+export const TARGET_ENV = 'REFORMER_TARGET';
+
+/** Пакеты `@reformer/*` приложения, в котором лежит каталог, и путь его `package.json` от корня. */
+function projectOf(root: string, path: string, configured: string | undefined): FormProject {
+  const app = detectProjectStack(path);
+  return {
+    ...(configured ? { configured } : {}),
+    reformer: Object.keys(app.allDependencies)
+      .filter((name) => name.startsWith('@reformer/'))
+      .sort(),
+    manifest: app.projectRoot
+      ? relative(root, join(app.projectRoot, 'package.json')).split(sep).join('/')
+      : null,
+  };
+}
+
+function openDirectory(root: string, path: string, configured: string | undefined): FormDirectory {
   const at = (name: string): string => {
     assertPlainName(name);
     return join(path, name);
@@ -411,14 +429,25 @@ function openDirectory(root: string, path: string): FormDirectory {
       const app = detectProjectStack(path).projectRoot;
       return loadKitCatalog(kitCatalogPaths(path, defaultPackageBases(app ? [app] : []))) ?? null;
     },
+    project() {
+      // Как у кита — приложение формы, а не проект рабочего каталога.
+      return projectOf(root, path, configured);
+    },
   };
 }
 
 /**
  * @param startDirectory - От чего считать относительный путь и искать проект: у агента и сервера
  *   рабочий каталог один, поэтому `form` здесь и в его Write — один и тот же каталог.
+ * @param options.configuredTarget - Стек форм из настройки регистрации MCP; по умолчанию —
+ *   переменная `REFORMER_TARGET`. Пустая строка — настройки нет.
  */
-export function createCliFormWorkspace(startDirectory?: string): FormWorkspace {
+export function createCliFormWorkspace(
+  startDirectory?: string,
+  options: { readonly configuredTarget?: string } = {}
+): FormWorkspace {
+  const configured =
+    (options.configuredTarget ?? process.env[TARGET_ENV] ?? '').trim() || undefined;
   return {
     open(dir): OpenedFormDirectory {
       const start = startDirectory ?? process.cwd();
@@ -455,7 +484,7 @@ export function createCliFormWorkspace(startDirectory?: string): FormWorkspace {
       ) {
         return { ok: false, reason: 'node_modules and .git are not writable' };
       }
-      return { ok: true, directory: openDirectory(root, path) };
+      return { ok: true, directory: openDirectory(root, path, configured) };
     },
   };
 }

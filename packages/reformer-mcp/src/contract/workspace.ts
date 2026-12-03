@@ -38,6 +38,55 @@ export type TypecheckResult =
       readonly missing?: readonly string[];
     };
 
+/** Стек формы ReFormer: разметка JSX на `@reformer/core` или один из рендереров. */
+export type FormStack = 'core' | 'renderer-react' | 'renderer-json';
+
+/** Стеки в порядке, в котором их называет сервер. */
+export const FORM_STACKS: readonly FormStack[] = ['core', 'renderer-react', 'renderer-json'];
+
+/**
+ * Что известно о проекте формы без чтения её кода: явная настройка и пакеты ReFormer приложения.
+ * По этому сервер выбирает стек новой формы, когда его не назвал пользователь.
+ */
+export interface FormProject {
+  /**
+   * Стек из настройки `REFORMER_TARGET` регистрации MCP — как есть, без проверки: неизвестное
+   * значение сервер называет в ответе, а не подменяет молча. Настройки нет — поля нет.
+   */
+  readonly configured?: string;
+  /** Пакеты `@reformer/*` из зависимостей приложения, в котором лежит каталог формы. */
+  readonly reformer: readonly string[];
+  /** Где эти зависимости — путь `package.json` от корня проекта; приложения нет — `null`. */
+  readonly manifest: string | null;
+}
+
+/** Пакеты библиотеки, по которым видно, что формы проекта — на ReFormer. */
+const LIBRARY_PACKAGES = ['@reformer/core', '@reformer/ui-kit', '@reformer/cdk'];
+
+/** Стек по пакетам приложения: один ответ, выбор из нескольких или ничего. */
+export type PackageStack =
+  | { readonly target: FormStack }
+  | { readonly ambiguous: readonly FormStack[] }
+  | { readonly none: true };
+
+/**
+ * Стек формы по пакетам `@reformer/*` приложения.
+ *
+ * Рендерер в зависимостях — его стек; оба рендерера — выбор за пользователем: в одном приложении
+ * бывают формы на обоих. Без рендереров стек — `core`, если установлена сама библиотека (`core`,
+ * `ui-kit` или `cdk`): клиент MCP в зависимостях о формах проекта ничего не говорит.
+ */
+export function stackOfPackages(packages: readonly string[]): PackageStack {
+  const has = (name: string) => packages.includes(name);
+  const react = has('@reformer/renderer-react');
+  const json = has('@reformer/renderer-json');
+  if (react && json) return { ambiguous: ['renderer-react', 'renderer-json'] };
+  if (json) return { target: 'renderer-json' };
+  if (react) return { target: 'renderer-react' };
+  if (LIBRARY_PACKAGES.some(has)) return { target: 'core' };
+  return { none: true };
+}
+
 export interface FormDirectory {
   /** Путь для сообщений. */
   readonly label: string;
@@ -61,6 +110,11 @@ export interface FormDirectory {
    * `undefined` или метода нет — неизвестно: берётся кит рабочего каталога.
    */
   kitCatalog?(): unknown;
+  /**
+   * Проект, в котором лежит каталог формы: настройка стека и пакеты ReFormer приложения. Метода
+   * нет — адаптер проекта не знает (браузер, старый клиент): стек берётся из аргумента вызова.
+   */
+  project?(): FormProject;
 }
 
 export type OpenedFormDirectory =
