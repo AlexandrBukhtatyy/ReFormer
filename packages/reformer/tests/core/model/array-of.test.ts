@@ -151,6 +151,22 @@ describe('arrayOf — шаблон переживает замену значе�
     expect(model.get().coBorrowers).toEqual([{ name: '', phones: [] }]);
   });
 
+  it('set и patch дополняют неполный элемент из шаблона — как push', () => {
+    const model = createShape();
+
+    // Строка с сервера без части ключей: у элемента всё равно есть узлы всех полей шаблона.
+    model.patch({ coBorrowers: [{ name: 'Анна' } as CoBorrower] });
+    expect(model.get().coBorrowers).toEqual([{ name: 'Анна', phones: [] }]);
+    expect(model.coBorrowers.at(0)?.$.phones).toBeDefined();
+    model.coBorrowers.at(0)?.phones.push();
+    expect(model.get().coBorrowers[0]?.phones).toEqual([{ number: '' }]);
+
+    model.set({ coBorrowers: [{ phones: [{ number: '1' }] } as CoBorrower], tags: ['a'] });
+    expect(model.get().coBorrowers).toEqual([{ name: '', phones: [{ number: '1' }] }]);
+    // Массив без шаблона — значение как есть.
+    expect(model.get().tags).toEqual(['a']);
+  });
+
   it('reset возвращает исходные элементы и сохраняет шаблон', () => {
     const model = createShape();
     model.coBorrowers.push();

@@ -612,9 +612,17 @@ export class ModelArrayNode {
   peek(): unknown[] {
     return this.items.peek().map((node) => node.peek());
   }
+  /**
+   * Новый состав массива. Элемент-объект без части ключей (строка заказа с сервера без колонки,
+   * которой там нет) дополняется из шаблона, как у `push`: иначе у строки нет узлов этих полей, и
+   * разметка строки обращается к несуществующему полю.
+   */
   set(value: unknown): void {
     const arr = Array.isArray(value) ? value : [];
-    this.items.value = arr.map((v, i) => this.build(v, i));
+    const blank = this.template();
+    this.items.value = arr.map((v, i) =>
+      this.build(blank && isPlainObject(v) ? fillFromBlank(blank(), v) : v, i)
+    );
   }
   resetToInitial(): void {
     this.set(clone(this.initial));
