@@ -75,7 +75,7 @@
 | `Rule`, `AsyncRule`, `ValidationDefinition`, `ValidationScope`, `ValidationResult` (типы)              | `@reformer/core/validation`                      |
 | `FormValidationController`, `FormValidationRunOptions`, `ValidationStrategyKind` (типы стратегии)      | `@reformer/core/validation`                      |
 | `useFormBundle`, `useFormControl`, `useFormControlValue`, `useArrayLength`, `useSignalSnapshot`, `useFormValidation` | `@reformer/core/react`                           |
-| `useFormFlow`, `FormBundleContext`, `useFormBundleContext`                                             | `@reformer/core/react`                           |
+| `useFormFlow`, `FormBundleContext`, `useFormBundleContext`, `useNodeHidden`                            | `@reformer/core/react`                           |
 | `useComputed` (селектор над моделью), `useStore` (стор, которым владеет компонент)                     | `@reformer/core/react`                           |
 | `bindFieldProps`, `getFieldAdapter`, `FieldAdapter`, `FieldHandle`, `FieldControlState` (связка поля)  | `@reformer/core/react`                           |
 | `watchValueOf`, `FieldValueSource`, `FieldSeam` (неуправляемая привязка `uncontrolled: true`)          | `@reformer/core/react`                           |
@@ -140,6 +140,7 @@
 | `useComputed(fn, deps?, isEqual?)` | `T` (результат селектора) | Прочитанные в `fn` сигналы; будит только при смене результата | Часть модели приложения; новый объект — с `shallowEqual` |
 | `useStore(factory)` | стор (`Store<T>`) | — (держит стор, снимает после размонтирования) | Стор экрана или виджета, `resource` в компоненте |
 | `useFormFlow(bundle.flow)` | `{ current, index, completed, isFirst, isLast, validating }` | Сигналы потока шагов | Свои кнопки и индикатор шагов |
+| `useNodeHidden(node)` | `boolean` (скрыт ли узел схемы) | `hideWhen` и `setHidden` узла; будит только смена итога; `null` — без подписки | Разметка в JSX следует видимости узла: `bundle.render.node(sel)` |
 | `useIssueMessage(messages?)` | `(issue) => string` | Локаль | Текст замечания в своём компоненте |
 
 **CRITICAL**: Не деструктурируй `useFormControlValue`! Он возвращает `T` напрямую, НЕ `{ value: T }`.
@@ -1287,6 +1288,8 @@ import {
   useComputed, // селектор над моделью: перерисовка только при смене результата
   useStore, // стор, которым владеет компонент; снимается после размонтирования
   useFormFlow, // снимок потока шагов для рендера
+  FormBundleContext, // сборка в контексте разметки: визард, элементы кита со `selector`
+  useNodeHidden, // скрыт ли узел схемы (hideWhen / setHidden) — разметка в JSX следует ему
   useFormValidation, // стратегия без сборки: submit() — попытка отправки, validate() — проверка
   useIssueMessage, // текст замечания: словарь формы → локаль → английский → код
   I18nProvider,
@@ -2930,7 +2933,7 @@ function ShadcnFormField({ control }: { control: FormControl<string> }) {
 | `ctx.form.x.value.value`         | `model.x` / `model.$.x.value`                    | В behaviors читаем модель напрямую              |
 | `ctx.setFieldValue(name, value)` | `model.x = value` / `compute(...)`               | Не существует                                   |
 | `transformers`, `createTransformer` | `transformValue(signal, fn)`                  | Готового набора трансформеров нет               |
-| `useHiddenCondition`             | `useFormControlValue` + условный рендер в JSX    | Хука нет                                        |
+| `useHiddenCondition`             | `useNodeHidden(bundle.render.node(sel))` (видимость узла из `hideWhen`) или `useFormControlValue` + условный рендер в JSX | Хука нет. У элементов `@reformer/ui-kit` — проп `selector` внутри `FormBundleContext.Provider` |
 | `FormProvider`, `control` prop, `register()` | `<Component form={form} />`, `useFormControl(form.field)` | Форма передаётся через props |
 | `getFieldValue()`                | `model.field` / `useFormControlValue(form.field)`| Не существует                                   |
 
@@ -3193,9 +3196,10 @@ revalidateWhen([model.$.password], () => void validateModel(model, validation));
 2. **Условная валидация** (правила применяются только в истинной ветке) — оператор
    `validateWhen(() => cond, () => {…})` внутри схемы `defineValidation`; прогон — уровнем формы
    (`bundle.validate()` / `bundle.submission.submit`) либо раннером `validateModel`.
-3. **Скрытие из разметки** (узел вообще не рендерится) — в схеме под рендерером — оператор
-   `hideWhen(schema.node(selector), cond)`; при разметке в JSX — `useFormControlValue` + условный
-   рендер.
+3. **Скрытие из разметки** (узел вообще не рендерится) — оператор
+   `hideWhen(schema.node(selector), cond)` в поведении формы. Под рендерером узел прячет рендерер;
+   при разметке в JSX — элементы кита с пропом `selector` внутри `FormBundleContext.Provider` (или
+   хук `useNodeHidden`), либо `useFormControlValue` + условный рендер.
 
 > Условная **валидация** — оператор `validateWhen` из `@reformer/core/validation`; старого branch-узла
 > `{ when, children }` и хелпера `applyWhen` больше нет — см.
@@ -3264,8 +3268,9 @@ export const mortgageBehavior = defineFormBehavior<CreditForm>(({ model, schema 
 });
 ```
 
-`hideWhen` только записывает правило — исполняет его рендерер; при разметке в JSX он ничего не
-делает (см. раздел «Скрытие в JSX»).
+`hideWhen` только записывает правило — исполняет его рендерер. При разметке в JSX правило читают
+элементы со `selector` внутри `FormBundleContext.Provider` (см. раздел «Скрытие в JSX»); без них
+оно ничего не делает.
 
 **Скрытие — только видимость.** Поля скрытого узла (`hideWhen` или
 `schema.node(sel).setHidden(true)`) остаются включёнными, и правила их проверяют: шаг с
@@ -3321,6 +3326,90 @@ const ok: boolean = await validateModel(model, schema);
 `validateModel(model, rules)`, который о нодах не знает.
 
 ## 22. Скрытие в JSX
+
+### Условие в поведении: `hideWhen` + `selector`
+
+Разметка в JSX («React руками») может следовать тому же `hideWhen`, что и рендерер: условие живёт в
+поведении формы, а разметка только называет узел. Для этого:
+
+1. У узла в схеме сборки есть `selector` — на него ссылается правило поведения.
+2. Разметка обёрнута в `FormBundleContext.Provider value={bundle}` из `@reformer/core/react`.
+3. Элемент, который рисует узел, получает тот же `selector`: `FormField`, `Section`,
+   `FieldArraySection` из `@reformer/ui-kit`. Пока узел скрыт (`hideWhen`, `setHidden`), элемент не
+   рисуется вместе с содержимым.
+
+```tsx
+import { createForm, type FormModel, type FormSchemaNode } from '@reformer/core';
+import { defineFormBehavior, enableWhen, hideWhen } from '@reformer/core/behaviors';
+import { FormBundleContext, useFormBundle } from '@reformer/core/react';
+import { FormField, Input, RadioGroup, Section } from '@reformer/ui-kit';
+
+type Order = { customerType: 'person' | 'company'; companyName: string; inn: string };
+
+const orderSchema = (model: FormModel<Order>): FormSchemaNode => ({
+  children: [
+    {
+      model: model.$.customerType,
+      component: RadioGroup,
+      componentProps: {
+        label: 'Покупатель',
+        options: [
+          { value: 'person', label: 'Физлицо' },
+          { value: 'company', label: 'Юрлицо' },
+        ],
+      },
+    },
+    {
+      selector: 'company', // узел, который прячет поведение
+      children: [
+        { model: model.$.companyName, component: Input, componentProps: { label: 'Название' } },
+        { model: model.$.inn, component: Input, componentProps: { label: 'ИНН' } },
+      ],
+    },
+  ],
+});
+
+const orderBehavior = defineFormBehavior<Order>(({ model, schema }) => {
+  const isCompany = () => model.customerType === 'company';
+  // Скрытие — только видимость: поля узла выключаем тем же условием.
+  enableWhen([model.$.companyName, model.$.inn], isCompany, { resetOnDisable: true });
+  hideWhen(schema.node('company'), () => !isCompany());
+});
+
+function OrderForm() {
+  const order = useFormBundle(() =>
+    createForm<Order>({
+      initial: { customerType: 'person', companyName: '', inn: '' },
+      schema: orderSchema,
+      behavior: orderBehavior,
+    })
+  );
+  const { form } = order;
+
+  return (
+    <FormBundleContext.Provider value={order}>
+      <FormField control={form.customerType} />
+      <Section title="Компания" selector="company">
+        <FormField control={form.companyName} />
+        <FormField control={form.inn} />
+      </Section>
+    </FormBundleContext.Provider>
+  );
+}
+```
+
+- **Только корневая область.** Элемент ищет узел `bundle.render.node(selector)` — в корневом
+  дереве сборки. Узлы строк массива и подформ живут в своих областях (модель строки): их
+  `selector` в разметке не сработает. Строку прячут в компоненте строки — условным рендером.
+- **Без провайдера** элемент со `selector` виден всегда, в dev — предупреждение в консоли.
+- **Без `selector`** поведение элемента прежнее: он виден всегда и узлов не читает.
+- Свой компонент — хук `useNodeHidden(node)` из `@reformer/core/react`:
+  `useNodeHidden(bundle ? bundle.render.node('company') : null)` — `true`, пока узел скрыт;
+  `null` — `false` без подписки. Вне React — `bundle.render.node('company').isHidden()`.
+- Поле узла, у которого свой `selector` (`{ selector: 'inn', model: model.$.inn, … }`), прячется
+  так же: `<FormField control={form.inn} selector="inn" />`.
+
+### Условие в разметке: `useFormControlValue`
 
 Чтобы условный блок вообще не рендерился, читай значение-триггер хуком `useFormControlValue(form.field)`
 и делай ранний `return null`. Хук возвращает **только значение** (без деструктуризации `{ value }`).
@@ -3403,6 +3492,8 @@ function MortgageFields({ form }: { form: FormGroup<CreditForm> }) {
 - [17-nonexistent-api.md](./17-nonexistent-api.md) — полный список удалённого API (`applyWhen`, `ValidationSchemaFn`, `validateFormModel`, …)
 - [25-reset-when.md](./25-reset-when.md) — `resetWhen` как альтернатива, когда поле остаётся enabled
 - [19-reading-values.md](./19-reading-values.md) — `useFormControlValue` и чтение значений в React
+- [35-unified-contract.md](./35-unified-contract.md) — операторы узлов схемы (`hideWhen`, `setHidden`, `isHidden`) и области
+- `@reformer/ui-kit` — проп `selector` у `FormField`, `Section`, `FieldArraySection`
 
 ## 25. 16. READING FIELD VALUES (CRITICALLY IMPORTANT)
 
@@ -6684,6 +6775,7 @@ export const creditBehavior = defineFormBehavior<CreditForm>(({ model, form, sch
 | `onInit(node, fn)`                        | `fn` вызывается сразу, до первого рендера                  |
 | `renderEffect(schema, fn)`                | реактивный эффект, пока схема области смонтирована         |
 | `schema.node(sel).setHidden / patchProps` | принудительная видимость (поля не выключает) и пропсы узла |
+| `schema.node(sel).isHidden()`             | чтение: скрыт ли узел сейчас (реактивно)                   |
 | `schema.node(sel).getRef()`               | ref на компонент узла — объект `{ current }`               |
 
 - Область поведения — `{ model, form, schema, flow }`: `flow` — поток шагов сборки, один на всю
@@ -6694,7 +6786,10 @@ export const creditBehavior = defineFormBehavior<CreditForm>(({ model, form, sch
   не конфликтуют.
 - **Исключение — ref по пути модели**: `schema.node('phones.0.number').getRef()` ищется от корня.
 - **Операторы узлов только записывают правило — исполняет его рендерер.** При разметке в JSX они
-  ничего не делают: видимость, отправка и загрузка данных остаются в JSX.
+  ничего не делают — кроме видимости узлов корневой области: её читают элементы `@reformer/ui-kit`
+  с пропом `selector` внутри `FormBundleContext.Provider` и хук `useNodeHidden` (см.
+  `18-conditional-fields.md`). Отправка и загрузка данных остаются в JSX.
+- `schema.node(sel)` — один объект на селектор: повторный вызов отдаёт тот же.
 - Правило на селектор, которого нет в дереве, ничего не делает; в dev — предупреждение.
 - **Несколько поведений на один узел.** Условия `hideWhen` на один селектор объединяются по «или»:
   узел скрыт, пока истинно любое. Обработчики событий и хуки монтирования — стеком: действует
@@ -7875,7 +7970,7 @@ npm install @reformer/core
 | Вход                                               | Что внутри                                                                                                          |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `@reformer/core`                                   | `createForm`, `createModel`, `arrayOf`, `compileSchema`, `createFormFlow`, `createSubmission`; типы `FormModel`, `FormGroup`, `FormControl`, `FormArray`, `FormSchemaNode`, `ValidationIssue` |
-| `@reformer/core/react`                             | `useFormBundle`, `useFormControl`, `useFormControlValue`, `useArrayLength`, `useSignalSnapshot`, `useComputed`, `useStore`, `useFormFlow`, `useFormValidation`, `FormBundleContext`, `I18nProvider`, `useIssueMessage`, `bindFieldProps` |
+| `@reformer/core/react`                             | `useFormBundle`, `useFormControl`, `useFormControlValue`, `useArrayLength`, `useSignalSnapshot`, `useComputed`, `useStore`, `useFormFlow`, `useFormValidation`, `FormBundleContext`, `useNodeHidden`, `I18nProvider`, `useIssueMessage`, `bindFieldProps` |
 | `@reformer/core/validation`                        | `defineValidation`, `validate`, `validateAsync`, `validateWhen`, `apply`, `applyEach`, `validateModel`, `createFormValidation` |
 | `@reformer/core/validators`                        | фабрики правил: `required`, `min`, `max`, `minLength`, `maxLength`, `email`, `pattern`, `url`, `phone`, числа, даты, файлы |
 | `@reformer/core/validators/<имя>`                  | одно правило на вход: `required`, `email`, `min-length`, `is-date`, `min-age` и другие (правил для файлов здесь нет — только в `validators`) |
@@ -12871,7 +12966,8 @@ _Source: src/render/field-adapter.ts_
 Скрывать узел, пока условие истинно.
 
 Условие реактивно: пересчитывается при изменении любого сигнала, прочитанного внутри него.
-Принудительное `schema.node(selector).setHidden(...)` главнее условия.
+Принудительное `schema.node(selector).setHidden(...)` главнее условия. Итог читает
+`schema.node(selector).isHidden()`, в разметке JSX — хук `useNodeHidden`.
 
 Только видимость: поля скрытого узла не выключаются и проверяются правилами — переход шага
 откажет без замечаний на экране. Поля узла выключай тем же условием через `enableWhen`.
@@ -16307,6 +16403,25 @@ export interface SchemaNodeControl {
   setHidden(value: boolean): this;
   /** Убрать принудительное значение — снова действует условие `hideWhen`. */
   resetHidden(): this;
+  /**
+   * Скрыт ли узел сейчас: принудительное значение (`setHidden`), иначе условия `hideWhen`, иначе
+   * виден. Так же видимость узла считает рендерер, а узел шага — поток шагов.
+   *
+   * Чтение реактивно: внутри `computed` / `effect` оно подписывается на условия узла, на
+   * принудительное значение и на появление условия у узла. В React — хук `useNodeHidden` из
+   * `@reformer/core/react`.
+   *
+   * Учитываются только правила самого узла: скрытый предок итог не меняет — поддерево предка
+   * прячет тот, кто его рисует.
+   *
+   * @example
+   * ```typescript
+   * hideWhen(schema.node('company'), () => model.customerType !== 'company');
+   *
+   * bundle.render.node('company').isHidden(); // true — у физлица
+   * ```
+   */
+  isHidden(): boolean;
   /** Подмешать объект в `componentProps` узла. */
   patchProps(partial: Record<string, unknown>): this;
   /** Убрать подмешанные пропсы. */
@@ -16442,7 +16557,10 @@ _Source: src/form/form-bundle.ts_
 **Signature:**
 ```typescript
 export interface SchemaScope {
-  /** Управление узлом области по его `selector`. */
+  /**
+   * Управление узлом области по его `selector`. Объект один на селектор: повторный вызов отдаёт
+   * тот же, поэтому его можно держать зависимостью (`useMemo`, ключ подписки).
+   */
   node(selector: string): SchemaNodeControl;
   /**
    * @internal Записать эффект, живущий, пока область смонтирована (`renderEffect`). Возвращает
@@ -18346,6 +18464,46 @@ function ClearButton() {
 ```
 
 _Source: src/platforms/react/i18n/hooks.ts_
+
+### useNodeHidden
+
+**Kind:** `function`
+
+Скрыт ли узел схемы — для разметки в JSX: компонент перерисовывается, когда узел скрывается или
+показывается. Скрытие считается как у рендерера: принудительное значение (`setHidden`), иначе
+условия `hideWhen` поведения формы, иначе узел виден (см. `SchemaNodeControl.isHidden`).
+
+Узел берут у сборки: `bundle.render.node(selector)` — узел корневой области. Объект узла один на
+селектор, поэтому подписка не пересоздаётся на каждый рендер.
+
+`null` — узла нет (элемент без `selector`): хук возвращает `false` и не заводит ни `computed`, ни
+подписки. Порядок хуков от этого не зависит — узел может появиться и пропасть между рендерами.
+
+**Signature:**
+```typescript
+export function useNodeHidden(node: SchemaNodeControl | null): boolean
+```
+
+**Parameters:**
+- `node` — - Управление узлом схемы либо `null`.
+
+**Returns:** `true`, пока узел скрыт.
+
+**Examples:**
+
+Секция, которая следует `hideWhen` поведения
+```tsx
+import { useFormBundleContext, useNodeHidden } from '@reformer/core/react';
+
+// в поведении формы: hideWhen(schema.node('company'), () => model.customerType !== 'company');
+function CompanySection({ children }: { children: ReactNode }) {
+const bundle = useFormBundleContext();
+const hidden = useNodeHidden(bundle ? bundle.render.node('company') : null);
+return hidden ? null : <section>{children}</section>;
+}
+```
+
+_Source: src/platforms/react/hooks/use-node-hidden.ts_
 
 ### useSignalSnapshot
 

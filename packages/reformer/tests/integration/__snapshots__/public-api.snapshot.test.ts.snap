@@ -315,6 +315,7 @@ exports[`public API — входы сабпатов > PA-02 · ./react — им�
   "useIssueMessage": "функция",
   "useLocalized": "функция",
   "useMessages": "функция",
+  "useNodeHidden": "функция",
   "useSignalSnapshot": "функция",
   "useStore": "функция",
   "watchValueOf": "функция",

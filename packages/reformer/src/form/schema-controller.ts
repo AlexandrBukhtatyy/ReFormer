@@ -81,6 +81,25 @@ export interface SchemaNodeControl {
   setHidden(value: boolean): this;
   /** Убрать принудительное значение — снова действует условие `hideWhen`. */
   resetHidden(): this;
+  /**
+   * Скрыт ли узел сейчас: принудительное значение (`setHidden`), иначе условия `hideWhen`, иначе
+   * виден. Так же видимость узла считает рендерер, а узел шага — поток шагов.
+   *
+   * Чтение реактивно: внутри `computed` / `effect` оно подписывается на условия узла, на
+   * принудительное значение и на появление условия у узла. В React — хук `useNodeHidden` из
+   * `@reformer/core/react`.
+   *
+   * Учитываются только правила самого узла: скрытый предок итог не меняет — поддерево предка
+   * прячет тот, кто его рисует.
+   *
+   * @example
+   * ```typescript
+   * hideWhen(schema.node('company'), () => model.customerType !== 'company');
+   *
+   * bundle.render.node('company').isHidden(); // true — у физлица
+   * ```
+   */
+  isHidden(): boolean;
   /** Подмешать объект в `componentProps` узла. */
   patchProps(partial: Record<string, unknown>): this;
   /** Убрать подмешанные пропсы. */
@@ -120,7 +139,10 @@ export interface SchemaNodeControl {
  * @group Schema
  */
 export interface SchemaScope {
-  /** Управление узлом области по его `selector`. */
+  /**
+   * Управление узлом области по его `selector`. Объект один на селектор: повторный вызов отдаёт
+   * тот же, поэтому его можно держать зависимостью (`useMemo`, ключ подписки).
+   */
   node(selector: string): SchemaNodeControl;
   /**
    * @internal Записать эффект, живущий, пока область смонтирована (`renderEffect`). Возвращает
@@ -171,6 +193,19 @@ function removeFrom<V>(stack: V[], value: V): boolean {
   const at = stack.lastIndexOf(value);
   if (at !== -1) stack.splice(at, 1);
   return stack.length === 0;
+}
+
+/** Один объект на селектор: первый вызов создаёт его, повторные отдают тот же. */
+function oncePerSelector<V>(create: (selector: string) => V): (selector: string) => V {
+  const created = new Map<string, V>();
+  return (selector) => {
+    let value = created.get(selector);
+    if (value === undefined) {
+      value = create(selector);
+      created.set(selector, value);
+    }
+    return value;
+  };
 }
 
 /**
@@ -228,7 +263,10 @@ export function createSchemaScope(
         if (index !== -1) maps.effectRegistry.splice(index, 1);
       };
     },
-    node: (selector) => ({
+    // Управление узлом — одно на селектор: у объекта стабильная идентичность, и тот, кто держит его
+    // зависимостью (React-хук `useNodeHidden`), не пересоздаёт подписку на каждый вызов `node()`.
+    // Функция, а не метод: рендерер отдаёт `node` отдельно от области (`createRenderSchema`).
+    node: oncePerSelector<SchemaNodeControl>((selector) => ({
       setHidden(value) {
         if (maps.hiddenOverrides.get(selector) === value) return this;
         maps.hiddenOverrides.set(selector, value);
@@ -238,6 +276,9 @@ export function createSchemaScope(
       resetHidden() {
         if (maps.hiddenOverrides.delete(selector)) bump(selector);
         return this;
+      },
+      isHidden() {
+        return isNodeHidden(maps, selector);
       },
       patchProps(partial) {
         const current = maps.propsOverrides.get(selector);
@@ -346,7 +387,7 @@ export function createSchemaScope(
       },
       __selector: selector,
       __overrideMaps: maps,
-    }),
+    })),
   };
 }
 
@@ -354,6 +395,9 @@ export function createSchemaScope(
  * Скрыт ли узел области сейчас: принудительное значение (`setHidden`), иначе условия `hideWhen`,
  * иначе виден. Чтение реактивно — внутри `computed` / `effect` оно подписывается и на сигналы
  * условия, и на принудительное значение узла. Так же видимость узла считает рендерер.
+ *
+ * Функция ядра, в публичный вход она не выведена: снаружи то же чтение —
+ * `schema.node(selector).isHidden()` ({@link SchemaNodeControl.isHidden}).
  *
  * @param maps - Хранилище области.
  * @param selector - Селектор узла.

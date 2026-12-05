@@ -10,9 +10,10 @@
 2. **Условная валидация** (правила применяются только в истинной ветке) — оператор
    `validateWhen(() => cond, () => {…})` внутри схемы `defineValidation`; прогон — уровнем формы
    (`bundle.validate()` / `bundle.submission.submit`) либо раннером `validateModel`.
-3. **Скрытие из разметки** (узел вообще не рендерится) — в схеме под рендерером — оператор
-   `hideWhen(schema.node(selector), cond)`; при разметке в JSX — `useFormControlValue` + условный
-   рендер.
+3. **Скрытие из разметки** (узел вообще не рендерится) — оператор
+   `hideWhen(schema.node(selector), cond)` в поведении формы. Под рендерером узел прячет рендерер;
+   при разметке в JSX — элементы кита с пропом `selector` внутри `FormBundleContext.Provider` (или
+   хук `useNodeHidden`), либо `useFormControlValue` + условный рендер.
 
 > Условная **валидация** — оператор `validateWhen` из `@reformer/core/validation`; старого branch-узла
 > `{ when, children }` и хелпера `applyWhen` больше нет — см.
@@ -81,8 +82,9 @@ export const mortgageBehavior = defineFormBehavior<CreditForm>(({ model, schema 
 });
 ```
 
-`hideWhen` только записывает правило — исполняет его рендерер; при разметке в JSX он ничего не
-делает (см. раздел «Скрытие в JSX»).
+`hideWhen` только записывает правило — исполняет его рендерер. При разметке в JSX правило читают
+элементы со `selector` внутри `FormBundleContext.Provider` (см. раздел «Скрытие в JSX»); без них
+оно ничего не делает.
 
 **Скрытие — только видимость.** Поля скрытого узла (`hideWhen` или
 `schema.node(sel).setHidden(true)`) остаются включёнными, и правила их проверяют: шаг с
@@ -138,6 +140,90 @@ const ok: boolean = await validateModel(model, schema);
 `validateModel(model, rules)`, который о нодах не знает.
 
 ## Скрытие в JSX
+
+### Условие в поведении: `hideWhen` + `selector`
+
+Разметка в JSX («React руками») может следовать тому же `hideWhen`, что и рендерер: условие живёт в
+поведении формы, а разметка только называет узел. Для этого:
+
+1. У узла в схеме сборки есть `selector` — на него ссылается правило поведения.
+2. Разметка обёрнута в `FormBundleContext.Provider value={bundle}` из `@reformer/core/react`.
+3. Элемент, который рисует узел, получает тот же `selector`: `FormField`, `Section`,
+   `FieldArraySection` из `@reformer/ui-kit`. Пока узел скрыт (`hideWhen`, `setHidden`), элемент не
+   рисуется вместе с содержимым.
+
+```tsx
+import { createForm, type FormModel, type FormSchemaNode } from '@reformer/core';
+import { defineFormBehavior, enableWhen, hideWhen } from '@reformer/core/behaviors';
+import { FormBundleContext, useFormBundle } from '@reformer/core/react';
+import { FormField, Input, RadioGroup, Section } from '@reformer/ui-kit';
+
+type Order = { customerType: 'person' | 'company'; companyName: string; inn: string };
+
+const orderSchema = (model: FormModel<Order>): FormSchemaNode => ({
+  children: [
+    {
+      model: model.$.customerType,
+      component: RadioGroup,
+      componentProps: {
+        label: 'Покупатель',
+        options: [
+          { value: 'person', label: 'Физлицо' },
+          { value: 'company', label: 'Юрлицо' },
+        ],
+      },
+    },
+    {
+      selector: 'company', // узел, который прячет поведение
+      children: [
+        { model: model.$.companyName, component: Input, componentProps: { label: 'Название' } },
+        { model: model.$.inn, component: Input, componentProps: { label: 'ИНН' } },
+      ],
+    },
+  ],
+});
+
+const orderBehavior = defineFormBehavior<Order>(({ model, schema }) => {
+  const isCompany = () => model.customerType === 'company';
+  // Скрытие — только видимость: поля узла выключаем тем же условием.
+  enableWhen([model.$.companyName, model.$.inn], isCompany, { resetOnDisable: true });
+  hideWhen(schema.node('company'), () => !isCompany());
+});
+
+function OrderForm() {
+  const order = useFormBundle(() =>
+    createForm<Order>({
+      initial: { customerType: 'person', companyName: '', inn: '' },
+      schema: orderSchema,
+      behavior: orderBehavior,
+    })
+  );
+  const { form } = order;
+
+  return (
+    <FormBundleContext.Provider value={order}>
+      <FormField control={form.customerType} />
+      <Section title="Компания" selector="company">
+        <FormField control={form.companyName} />
+        <FormField control={form.inn} />
+      </Section>
+    </FormBundleContext.Provider>
+  );
+}
+```
+
+- **Только корневая область.** Элемент ищет узел `bundle.render.node(selector)` — в корневом
+  дереве сборки. Узлы строк массива и подформ живут в своих областях (модель строки): их
+  `selector` в разметке не сработает. Строку прячут в компоненте строки — условным рендером.
+- **Без провайдера** элемент со `selector` виден всегда, в dev — предупреждение в консоли.
+- **Без `selector`** поведение элемента прежнее: он виден всегда и узлов не читает.
+- Свой компонент — хук `useNodeHidden(node)` из `@reformer/core/react`:
+  `useNodeHidden(bundle ? bundle.render.node('company') : null)` — `true`, пока узел скрыт;
+  `null` — `false` без подписки. Вне React — `bundle.render.node('company').isHidden()`.
+- Поле узла, у которого свой `selector` (`{ selector: 'inn', model: model.$.inn, … }`), прячется
+  так же: `<FormField control={form.inn} selector="inn" />`.
+
+### Условие в разметке: `useFormControlValue`
 
 Чтобы условный блок вообще не рендерился, читай значение-триггер хуком `useFormControlValue(form.field)`
 и делай ранний `return null`. Хук возвращает **только значение** (без деструктуризации `{ value }`).
@@ -220,3 +306,5 @@ function MortgageFields({ form }: { form: FormGroup<CreditForm> }) {
 - [17-nonexistent-api.md](./17-nonexistent-api.md) — полный список удалённого API (`applyWhen`, `ValidationSchemaFn`, `validateFormModel`, …)
 - [25-reset-when.md](./25-reset-when.md) — `resetWhen` как альтернатива, когда поле остаётся enabled
 - [19-reading-values.md](./19-reading-values.md) — `useFormControlValue` и чтение значений в React
+- [35-unified-contract.md](./35-unified-contract.md) — операторы узлов схемы (`hideWhen`, `setHidden`, `isHidden`) и области
+- `@reformer/ui-kit` — проп `selector` у `FormField`, `Section`, `FieldArraySection`

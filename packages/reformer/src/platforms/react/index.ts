@@ -29,6 +29,8 @@ export { useFormFlow } from './hooks/use-form-flow';
 export type { FormFlowSnapshot } from './hooks/use-form-flow';
 // Контекст сборки: бандл `createForm` для компонентов внутри рендерера (визард).
 export { FormBundleContext, useFormBundleContext } from './form-bundle-context';
+// Видимость узла схемы в разметке JSX: `hideWhen` / `setHidden` поведения формы.
+export { useNodeHidden } from './hooks/use-node-hidden';
 export type { FieldControlState, ArrayControlState } from './hooks/types';
 
 // Связка поля с контролом: адаптер диалекта (статика `reformerAdapter`) и императивный handle.

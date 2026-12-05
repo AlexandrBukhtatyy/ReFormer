@@ -37,8 +37,25 @@ import { effect, type ReadonlySignal } from '@preact/signals-core';
  * @group React Hooks
  */
 export function useSignalSnapshot<T>(source: ReadonlySignal<T>): T {
+  // Источник есть всегда, поэтому снимок — значение сигнала, а не `undefined`.
+  return useOptionalSignalSnapshot(source) as T;
+}
+
+/** Отписка, когда подписки не было. */
+const noSubscription = (): void => {};
+
+/**
+ * Снимок сигнала, которого может не быть. Сигнал есть — как у {@link useSignalSnapshot}; `null` —
+ * ни effect, ни подписки, снимок — `undefined`. Нужен хукам с необязательным источником
+ * (`useNodeHidden` без узла): путь без источника ничего не стоит, а порядок хуков от наличия
+ * источника не зависит.
+ *
+ * @internal
+ */
+export function useOptionalSignalSnapshot<T>(source: ReadonlySignal<T> | null): T | undefined {
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
+      if (source === null) return noSubscription;
       let isFirstRun = true;
       return effect(() => {
         // Чтение ради подписки — вызовом: выражение `void source?.value` минификатор выбросил бы
@@ -53,7 +70,7 @@ export function useSignalSnapshot<T>(source: ReadonlySignal<T>): T {
     },
     [source]
   );
-  const getSnapshot = useCallback((): T => source.peek(), [source]);
+  const getSnapshot = useCallback((): T | undefined => source?.peek(), [source]);
   // Третий аргумент — снимок для SSR: значение без подписки.
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

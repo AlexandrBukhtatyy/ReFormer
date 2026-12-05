@@ -27,7 +27,7 @@
 | `ctx.form.x.value.value`         | `model.x` / `model.$.x.value`                    | В behaviors читаем модель напрямую              |
 | `ctx.setFieldValue(name, value)` | `model.x = value` / `compute(...)`               | Не существует                                   |
 | `transformers`, `createTransformer` | `transformValue(signal, fn)`                  | Готового набора трансформеров нет               |
-| `useHiddenCondition`             | `useFormControlValue` + условный рендер в JSX    | Хука нет                                        |
+| `useHiddenCondition`             | `useNodeHidden(bundle.render.node(sel))` (видимость узла из `hideWhen`) или `useFormControlValue` + условный рендер в JSX | Хука нет. У элементов `@reformer/ui-kit` — проп `selector` внутри `FormBundleContext.Provider` |
 | `FormProvider`, `control` prop, `register()` | `<Component form={form} />`, `useFormControl(form.field)` | Форма передаётся через props |
 | `getFieldValue()`                | `model.field` / `useFormControlValue(form.field)`| Не существует                                   |
 

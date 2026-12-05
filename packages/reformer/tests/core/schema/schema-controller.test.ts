@@ -140,11 +140,11 @@ describe('schema-controller — createSchemaScope', () => {
     expect(owner.__overrideMaps.versionFor('block').value).toBe(1);
   });
 
-  it('node(selector) — новый объект на каждый вызов с селектором и хранилищем; методы цепочкой', () => {
+  it('node(selector) — один объект на селектор с селектором и хранилищем; методы цепочкой', () => {
     const scope = createSchemaScope();
     const control = scope.node('block');
 
-    expect(scope.node('block')).not.toBe(control);
+    expect(scope.node('block')).toBe(control);
     expect(control.__selector).toBe('block');
     expect(control.__overrideMaps).toBe(scope.__overrideMaps);
     expect(control.setHidden(true)).toBe(control);
