@@ -287,7 +287,11 @@ function SignUpWizard() {
   колбэк по нажатию. Проверку и отправку делает `bundle.submission.submit(handler)` внутри
   колбэка, как выше. Если обернуть визард в `FormBundleContext.Provider value={bundle}`
   (`@reformer/core/react`), визард возьмёт форму и поток из контекста и сам пустит
-  `onSubmit(values)` через `bundle.submission.submit`.
+  `onSubmit(values)` через `bundle.submission.submit`. Тогда колбэк — простой обработчик значений
+  (`onSubmit={(values) => api.signUp(values)}`): он зовётся один раз и только при валидной форме.
+  Свой `bundle.submission.submit` внутри него уже не нужен — он прогнал бы проверку второй раз.
+  Провайдер ставят и ради видимости узлов: `FormField`, `Section` и `FieldArraySection` со
+  `selector` следуют `hideWhen` поведения.
 - **Состояние «Отправка…» вне сборки живое.** Визард зовёт колбэк через свою отправку без проверки
   (`createSubmission`), и кнопка показывает `kit.formWizard.submitting`, пока колбэк работает.
   Поэтому колбэк — `async` и возвращает промис, как `submit` выше.

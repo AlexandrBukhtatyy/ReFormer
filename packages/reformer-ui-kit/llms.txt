@@ -2238,6 +2238,8 @@ headless-компонента `FormField` из [`@reformer/cdk`](../../../reform
 ```typescript
 interface FormFieldProps {
   control: FormControl<any>;
+  /** Узел схемы поля: внутри FormBundleContext поле прячется вместе с ним (hideWhen / setHidden) */
+  selector?: string;
   className?: string;
   testId?: string;
   /** Подпись над контролом ('col', по умолчанию) или слева от него ('row') */
@@ -2250,6 +2252,7 @@ interface FormFieldProps {
 | Prop        | Тип              | Описание                                                                                                                                                     |
 | ----------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `control`   | `FormControl<T>` | Поле формы. Из него берутся `component`, `componentProps`, `value`, `issues` / `shouldShowIssues`, `pending`, `disabled`.                                    |
+| `selector`  | `string`         | Узел схемы поля. Внутри `FormBundleContext` поле следует видимости узла корневой области (`hideWhen`, `setHidden`): скрыт — не рисуется. См. сценарий 6.      |
 | `className` | `string`         | Класс корневой `<div>`-обёртки.                                                                                                                              |
 | `testId`    | `string`         | Префикс для `data-testid` (`field-<id>`, `label-<id>`, `input-<id>`, `error-<id>`). Если опущен — пытается взять `componentProps.testId`. Иначе `'unknown'`. |
 | `direction` | `'col' \| 'row'` | Раскладка подписи и контрола: `'col'` (по умолчанию) — подпись над контролом, `'row'` — слева от него. См. сценарий 5.                                       |
@@ -2259,7 +2262,8 @@ interface FormFieldProps {
 `control` — это критично для производительности больших форм (при ререндере
 родителя поле не пересчитывается, пока не сменился сам `FormControl`).
 
-`direction` — проп самого `FormField`, а не `componentProps`: из схемы поля он не читается.
+`direction` и `selector` — пропсы самого `FormField`, а не `componentProps`: из схемы поля они не
+читаются. `React.memo` сравнивает и их.
 
 ### Props поля, которые читает обёртка (`componentProps`)
 
@@ -2576,6 +2580,35 @@ const RowField = (props: FieldWrapperProps) => <FormField {...props} direction="
 // Либо одно поле — через componentProps.fieldWrapper листа схемы:
 { model: model.$.email, component: Input, componentProps: { label: 'Email', fieldWrapper: RowField } }
 ```
+
+### 6. Видимость по узлу схемы (`selector`)
+
+Условие видимости живёт в поведении формы — `hideWhen(schema.node('inn'), …)`, — а разметка в JSX
+только называет узел. Поле со `selector` внутри `FormBundleContext.Provider` рисуется, пока узел
+корневой области сборки виден (`hideWhen` поведения, `schema.node(sel).setHidden`):
+
+```tsx
+import { FormBundleContext } from '@reformer/core/react';
+import { FormField, Section } from '@reformer/ui-kit';
+
+// схема сборки: { selector: 'inn', model: model.$.inn, component: Input, … }
+// поведение:    hideWhen(schema.node('inn'), () => model.customerType !== 'company');
+<FormBundleContext.Provider value={order}>
+  <FormField control={order.form.customerType} />
+  <FormField control={order.form.inn} selector="inn" />
+</FormBundleContext.Provider>;
+```
+
+- Тот же проп есть у `Section` и `FieldArraySection`: скрытый узел прячет элемент вместе с
+  содержимым.
+- Узел ищется в корневой области сборки (`bundle.render.node(selector)`). Узлы строк массива и
+  подформ живут в своих областях — поле строки так не спрятать.
+- Без провайдера поле со `selector` видно всегда, в dev — одно предупреждение в консоли.
+- Без `selector` — как раньше: поле видно всегда и узлов не читает. В `FormRenderer` проп не нужен:
+  скрытые узлы рендерер не рисует сам, а обёртке поля передаёт только `control`, `className`,
+  `testId` и `children`.
+- Скрытие — только видимость: поле скрытого узла по-прежнему проверяется правилами. Выключайте его
+  тем же условием — `enableWhen` (см. `18-conditional-fields.md` в `@reformer/core`).
 
 ## 36. Anti-patterns
 
@@ -3296,7 +3329,11 @@ function SignUpWizard() {
   колбэк по нажатию. Проверку и отправку делает `bundle.submission.submit(handler)` внутри
   колбэка, как выше. Если обернуть визард в `FormBundleContext.Provider value={bundle}`
   (`@reformer/core/react`), визард возьмёт форму и поток из контекста и сам пустит
-  `onSubmit(values)` через `bundle.submission.submit`.
+  `onSubmit(values)` через `bundle.submission.submit`. Тогда колбэк — простой обработчик значений
+  (`onSubmit={(values) => api.signUp(values)}`): он зовётся один раз и только при валидной форме.
+  Свой `bundle.submission.submit` внутри него уже не нужен — он прогнал бы проверку второй раз.
+  Провайдер ставят и ради видимости узлов: `FormField`, `Section` и `FieldArraySection` со
+  `selector` следуют `hideWhen` поведения.
 - **Состояние «Отправка…» вне сборки живое.** Визард зовёт колбэк через свою отправку без проверки
   (`createSubmission`), и кнопка показывает `kit.formWizard.submitting`, пока колбэк работает.
   Поэтому колбэк — `async` и возвращает промис, как `submit` выше.
@@ -3600,6 +3637,7 @@ defineRegistry((reg) => {
 | `emptyMessage`       | `string`                                                     | —                                    | Сообщение при пустом массиве                                       |
 | `emptyMessageHint`   | `string`                                                     | —                                    | Подсказка под emptyMessage                                         |
 | `hasItems`           | `boolean`                                                    | —                                    | `false` → секция полностью скрыта                                  |
+| `selector`           | `string`                                                     | —                                    | Узел схемы секции: внутри `FormBundleContext` секция прячется вместе с узлом корневой области (`hideWhen` поведения, `setHidden`); узлы внутри строк так не адресуются |
 | `initialValue`       | `Partial<T>`                                                 | —                                    | Запасной шаблон нового item; основной — `arrayOf(blank)` в модели  |
 | `showRemoveOnSingle` | `boolean`                                                    | `false`                              | Показывать «Удалить» при одном item                                |
 | `reorderable`        | `boolean`                                                    | `false`                              | Показывать кнопки ↑/↓ для перестановки элементов                   |
@@ -4165,6 +4203,20 @@ export const MySelect = defineFieldControl(MySelectBase, { adapter: myAdapter })
 `Box` и `Section` передают элементу и атрибуты разметки — `id`, `role`, `aria-*`, `data-*`:
 `<Box role="group" aria-labelledby="contacts-title">`. В props-схеме (каталог, проверка
 `componentProps` в renderer-json) их нет: схема описывает свойства компонента, не HTML-атрибуты.
+
+`selector` у `Section` — узел схемы, который рисует секция. Разметка в JSX внутри
+`FormBundleContext.Provider` прячет секцию вместе с содержимым, пока узел корневой области скрыт
+(`hideWhen` поведения, `setHidden`). В DOM проп не попадает; вне провайдера секция видна, в dev —
+предупреждение. В схеме формы он не нужен: там скрытый узел не рисует рендерер.
+
+```tsx
+// поведение: hideWhen(schema.node('company'), () => model.customerType !== 'company');
+<FormBundleContext.Provider value={order}>
+  <Section title="Компания" titleAs="h3" titleClassName="text-lg font-semibold" selector="company">
+    <FormField control={order.form.companyName} testId="companyName" />
+  </Section>
+</FormBundleContext.Provider>
+```
 
 Карточка — компонент `Card`, а не набор классов: рамка, фон, скругление и тень приходят из
 токенов темы, `CardContent` даёт горизонтальные отступы. Внутрь добавляем только ритм.
@@ -8685,6 +8737,9 @@ headless-compound `@reformer/cdk/field-array`. Рендерит заголово
 Проп `hasItems` удобен для toggle-чекбоксов («У меня есть имущество»): при
 `false` секция скрывается целиком.
 
+Проп `selector` — то же, но условие живёт в поведении формы: внутри `FormBundleContext` секция
+прячется вместе с узлом корневой области (`hideWhen(schema.node(selector), …)`, `setHidden`).
+
 **Не для renderer-json.** Там массив описывается array-нодой, а компонент получает от
 рендерера seam `items`/`onAdd`/`onRemove`/`onMove` — под `$component(FieldArray)` нужен
 {@link FieldArray}. Если зарегистрировать сюда `FieldArraySection`, `control` не придёт
@@ -8694,6 +8749,7 @@ headless-compound `@reformer/cdk/field-array`. Рендерит заголово
 ```typescript
 export function FieldArraySection<T extends object>({
   control,
+  selector,
   itemComponent: ItemComponent,
   title,
   itemLabel,
@@ -8748,6 +8804,14 @@ _Source: src/components/field-array/variants/base/field-array-section.tsx_
 export interface FieldArraySectionProps<T extends object> {
   /** Узел массива формы (`form.<массив>`). */
   control: FormArray<T> | undefined;
+
+  /**
+   * Узел схемы, который рисует секция, — его `selector`. Внутри `FormBundleContext` секция
+   * следует видимости узла корневой области сборки (`hideWhen` поведения, `setHidden`): скрыт —
+   * не рисуется вместе со строками. Вне контекста секция видна, в dev — предупреждение. Узлы
+   * внутри строк (своя область — модель строки) так не адресуются: их скрывает поведение строки.
+   */
+  selector?: string;
 
   /** React FC получает `control: FormGroup<T>` для каждого элемента. */
   itemComponent: ComponentType<{ control: FormGroup<T> }>;
@@ -9136,6 +9200,10 @@ _Source: src/fields/field-tooltip.tsx_
 `required` он получает и рисует сам. Подсказка ВНУТРИ контрола — отдельный проп `tooltip`
 (`field-common.props.ts`).
 
+Собственные пропсы `FormField` — `direction` и `selector` (узел схемы, за видимостью которого
+следует поле) — сюда не входят: их задают у самого `FormField` в разметке, из `componentProps`
+поля обёртка их не читает. В каталоге они — в записи `FormField`.
+
 **Signature:**
 ```typescript
 export const fieldWrapperPropsSchema: PropsSchema
@@ -9480,6 +9548,8 @@ _Source: src/components/file-upload/variants/avatar/file-upload-avatar.tsx_
 - `componentProps.labelTooltip` — иконка (i) с тултипом после подписи (у inline-контролов — справа от
   контрола). Подсказка внутри самого контрола — отдельный проп `tooltip`.
 - При `pending` (async-валидация) под полем показывается «Проверка…».
+- `selector` — узел схемы поля: внутри `FormBundleContext` поле прячется вместе с узлом
+  корневой области (`hideWhen` поведения, `setHidden`).
 - `React.memo` по ссылке `control` — критично для больших форм.
 
 **Signature:**
@@ -9518,6 +9588,13 @@ export interface FormFieldProps {
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   control: FormControl<any>;
+  /**
+   * Узел схемы, который рисует поле, — его `selector`. Внутри `FormBundleContext` поле следует
+   * видимости узла корневой области сборки (`hideWhen` поведения, `setHidden`): скрыт — не
+   * рисуется. Вне контекста поле видно, в dev — предупреждение. Узлы строк массива и подформ
+   * (своя область — модель строки) так не адресуются. Без `selector` поле видно всегда.
+   */
+  selector?: string;
   /** Дополнительный CSS-класс корневого `Field`. */
   className?: string;
   /**
@@ -12938,6 +13015,7 @@ Section - секция формы с заголовком.
 **Signature:**
 ```typescript
 export function Section({
+  selector,
   title,
   titleAs: TitleTag = 'h3',
   className,
@@ -12982,6 +13060,20 @@ children: [
 }
 ```
 
+Разметка в JSX: секция следует `hideWhen` узла схемы
+```tsx
+import { FormBundleContext } from '@reformer/core/react';
+import { FormField, Section } from '@reformer/ui-kit';
+
+// поведение формы: hideWhen(schema.node('company'), () => model.customerType !== 'company');
+<FormBundleContext.Provider value={bundle}>
+<FormField control={bundle.form.customerType} />
+<Section title="Компания" selector="company">
+<FormField control={bundle.form.companyName} />
+</Section>
+</FormBundleContext.Provider>;
+```
+
 _Source: src/components/section/variants/base/section-base.tsx_
 
 ### sectionBasePropsSchema
@@ -13008,13 +13100,20 @@ _Source: src/components/section/variants/base/section-base.props.ts_
 
 **Kind:** `interface`
 
-Props компонента Section: свои (`title`, `titleAs`, `titleClassName`) и атрибуты `<section>` —
-`id`, `role`, `aria-*`, `data-*`, обработчики; они доходят до элемента. HTML-атрибут `title`
-(всплывающая подсказка) недоступен: имя занято заголовком секции.
+Props компонента Section: свои (`title`, `titleAs`, `titleClassName`, `selector`) и атрибуты
+`<section>` — `id`, `role`, `aria-*`, `data-*`, обработчики; они доходят до элемента.
+HTML-атрибут `title` (всплывающая подсказка) недоступен: имя занято заголовком секции.
 
 **Signature:**
 ```typescript
 export interface SectionProps extends Omit<ComponentProps<'section'>, 'title' | 'children'> {
+  /**
+   * Узел схемы, который рисует секция, — его `selector`. Внутри `FormBundleContext` секция
+   * следует видимости узла корневой области сборки (`hideWhen` поведения, `setHidden`): скрыт —
+   * не рисуется вместе с содержимым. Вне контекста секция видна, в dev — предупреждение. Узлы
+   * строк массива и подформ (своя область — модель строки) так не адресуются. В DOM не попадает.
+   */
+  selector?: string;
   /** Заголовок секции */
   title?: string;
   /** HTML элемент для заголовка (h1-h6). По умолчанию h3 */

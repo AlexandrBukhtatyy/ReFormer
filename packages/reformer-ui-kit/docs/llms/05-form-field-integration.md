@@ -47,6 +47,8 @@ headless-компонента `FormField` из [`@reformer/cdk`](../../../reform
 ```typescript
 interface FormFieldProps {
   control: FormControl<any>;
+  /** Узел схемы поля: внутри FormBundleContext поле прячется вместе с ним (hideWhen / setHidden) */
+  selector?: string;
   className?: string;
   testId?: string;
   /** Подпись над контролом ('col', по умолчанию) или слева от него ('row') */
@@ -59,6 +61,7 @@ interface FormFieldProps {
 | Prop        | Тип              | Описание                                                                                                                                                     |
 | ----------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `control`   | `FormControl<T>` | Поле формы. Из него берутся `component`, `componentProps`, `value`, `issues` / `shouldShowIssues`, `pending`, `disabled`.                                    |
+| `selector`  | `string`         | Узел схемы поля. Внутри `FormBundleContext` поле следует видимости узла корневой области (`hideWhen`, `setHidden`): скрыт — не рисуется. См. сценарий 6.      |
 | `className` | `string`         | Класс корневой `<div>`-обёртки.                                                                                                                              |
 | `testId`    | `string`         | Префикс для `data-testid` (`field-<id>`, `label-<id>`, `input-<id>`, `error-<id>`). Если опущен — пытается взять `componentProps.testId`. Иначе `'unknown'`. |
 | `direction` | `'col' \| 'row'` | Раскладка подписи и контрола: `'col'` (по умолчанию) — подпись над контролом, `'row'` — слева от него. См. сценарий 5.                                       |
@@ -68,7 +71,8 @@ interface FormFieldProps {
 `control` — это критично для производительности больших форм (при ререндере
 родителя поле не пересчитывается, пока не сменился сам `FormControl`).
 
-`direction` — проп самого `FormField`, а не `componentProps`: из схемы поля он не читается.
+`direction` и `selector` — пропсы самого `FormField`, а не `componentProps`: из схемы поля они не
+читаются. `React.memo` сравнивает и их.
 
 ### Props поля, которые читает обёртка (`componentProps`)
 
@@ -385,6 +389,35 @@ const RowField = (props: FieldWrapperProps) => <FormField {...props} direction="
 // Либо одно поле — через componentProps.fieldWrapper листа схемы:
 { model: model.$.email, component: Input, componentProps: { label: 'Email', fieldWrapper: RowField } }
 ```
+
+### 6. Видимость по узлу схемы (`selector`)
+
+Условие видимости живёт в поведении формы — `hideWhen(schema.node('inn'), …)`, — а разметка в JSX
+только называет узел. Поле со `selector` внутри `FormBundleContext.Provider` рисуется, пока узел
+корневой области сборки виден (`hideWhen` поведения, `schema.node(sel).setHidden`):
+
+```tsx
+import { FormBundleContext } from '@reformer/core/react';
+import { FormField, Section } from '@reformer/ui-kit';
+
+// схема сборки: { selector: 'inn', model: model.$.inn, component: Input, … }
+// поведение:    hideWhen(schema.node('inn'), () => model.customerType !== 'company');
+<FormBundleContext.Provider value={order}>
+  <FormField control={order.form.customerType} />
+  <FormField control={order.form.inn} selector="inn" />
+</FormBundleContext.Provider>;
+```
+
+- Тот же проп есть у `Section` и `FieldArraySection`: скрытый узел прячет элемент вместе с
+  содержимым.
+- Узел ищется в корневой области сборки (`bundle.render.node(selector)`). Узлы строк массива и
+  подформ живут в своих областях — поле строки так не спрятать.
+- Без провайдера поле со `selector` видно всегда, в dev — одно предупреждение в консоли.
+- Без `selector` — как раньше: поле видно всегда и узлов не читает. В `FormRenderer` проп не нужен:
+  скрытые узлы рендерер не рисует сам, а обёртке поля передаёт только `control`, `className`,
+  `testId` и `children`.
+- Скрытие — только видимость: поле скрытого узла по-прежнему проверяется правилами. Выключайте его
+  тем же условием — `enableWhen` (см. `18-conditional-fields.md` в `@reformer/core`).
 
 ## Anti-patterns
 

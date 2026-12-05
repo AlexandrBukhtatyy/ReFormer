@@ -14,6 +14,7 @@ import { type FormArray, type FormGroup } from '@reformer/core';
 import { useFormControl } from '@reformer/core/react';
 import { FieldArray } from '@reformer/cdk/field-array';
 import { useKitMessages } from '@/i18n/messages';
+import { useSelectorHidden } from '@/lib/selector-hidden';
 
 /**
  * Props обёртки поля. Объявлены здесь СВОИ, а не импортированы из `@reformer/renderer-react`:
@@ -39,6 +40,14 @@ export interface FieldWrapperProps {
 export interface FieldArraySectionProps<T extends object> {
   /** Узел массива формы (`form.<массив>`). */
   control: FormArray<T> | undefined;
+
+  /**
+   * Узел схемы, который рисует секция, — его `selector`. Внутри `FormBundleContext` секция
+   * следует видимости узла корневой области сборки (`hideWhen` поведения, `setHidden`): скрыт —
+   * не рисуется вместе со строками. Вне контекста секция видна, в dev — предупреждение. Узлы
+   * внутри строк (своя область — модель строки) так не адресуются: их скрывает поведение строки.
+   */
+  selector?: string;
 
   /** React FC получает `control: FormGroup<T>` для каждого элемента. */
   itemComponent: ComponentType<{ control: FormGroup<T> }>;
@@ -170,6 +179,9 @@ function resolveArrayNode<T extends object>(
  * Проп `hasItems` удобен для toggle-чекбоксов («У меня есть имущество»): при
  * `false` секция скрывается целиком.
  *
+ * Проп `selector` — то же, но условие живёт в поведении формы: внутри `FormBundleContext` секция
+ * прячется вместе с узлом корневой области (`hideWhen(schema.node(selector), …)`, `setHidden`).
+ *
  * **Не для renderer-json.** Там массив описывается array-нодой, а компонент получает от
  * рендерера seam `items`/`onAdd`/`onRemove`/`onMove` — под `$component(FieldArray)` нужен
  * {@link FieldArray}. Если зарегистрировать сюда `FieldArraySection`, `control` не придёт
@@ -200,6 +212,7 @@ function resolveArrayNode<T extends object>(
  */
 export function FieldArraySection<T extends object>({
   control,
+  selector,
   itemComponent: ItemComponent,
   title,
   itemLabel,
@@ -217,6 +230,7 @@ export function FieldArraySection<T extends object>({
   ...rest
 }: FieldArraySectionProps<T>): ReactNode {
   const t = useKitMessages();
+  const hidden = useSelectorHidden(selector, 'FieldArraySection');
   // Seam рендерера (`items`/`onAdd`) в пропах этого компонента не объявлен: его получает
   // `FieldArray`. Пришёл — значит компонент подставлен вместо `FieldArray` в JSON-реестре.
   const hasRendererSeam = 'items' in rest || 'onAdd' in rest;
@@ -229,6 +243,7 @@ export function FieldArraySection<T extends object>({
     (arrayNode ?? undefined) as unknown as Parameters<typeof useFormControl>[0]
   );
 
+  if (hidden) return null;
   if (hasItems === false) return null;
   if (!arrayNode) return null;
 

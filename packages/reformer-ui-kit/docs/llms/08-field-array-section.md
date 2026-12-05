@@ -197,6 +197,7 @@ defineRegistry((reg) => {
 | `emptyMessage`       | `string`                                                     | —                                    | Сообщение при пустом массиве                                       |
 | `emptyMessageHint`   | `string`                                                     | —                                    | Подсказка под emptyMessage                                         |
 | `hasItems`           | `boolean`                                                    | —                                    | `false` → секция полностью скрыта                                  |
+| `selector`           | `string`                                                     | —                                    | Узел схемы секции: внутри `FormBundleContext` секция прячется вместе с узлом корневой области (`hideWhen` поведения, `setHidden`); узлы внутри строк так не адресуются |
 | `initialValue`       | `Partial<T>`                                                 | —                                    | Запасной шаблон нового item; основной — `arrayOf(blank)` в модели  |
 | `showRemoveOnSingle` | `boolean`                                                    | `false`                              | Показывать «Удалить» при одном item                                |
 | `reorderable`        | `boolean`                                                    | `false`                              | Показывать кнопки ↑/↓ для перестановки элементов                   |

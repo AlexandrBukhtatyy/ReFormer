@@ -6,6 +6,7 @@ import { FormField as CdkFormField, useFormFieldContext } from '@reformer/cdk/fo
 import { Field, FieldContent } from '@/components/field';
 import { InfoHint } from '@/components/info-hint';
 import { useKitMessages } from '@/i18n/messages';
+import { useSelectorHidden } from '@/lib/selector-hidden';
 import { cn } from '@/lib/utils';
 
 /** Раскладка подписи относительно контрола: `col` — над ним, `row` — слева от него. */
@@ -20,6 +21,13 @@ export interface FormFieldProps {
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   control: FormControl<any>;
+  /**
+   * Узел схемы, который рисует поле, — его `selector`. Внутри `FormBundleContext` поле следует
+   * видимости узла корневой области сборки (`hideWhen` поведения, `setHidden`): скрыт — не
+   * рисуется. Вне контекста поле видно, в dev — предупреждение. Узлы строк массива и подформ
+   * (своя область — модель строки) так не адресуются. Без `selector` поле видно всегда.
+   */
+  selector?: string;
   /** Дополнительный CSS-класс корневого `Field`. */
   className?: string;
   /**
@@ -183,11 +191,14 @@ function FormFieldInner({
 
 const FormFieldComponent: React.FC<FormFieldProps> = ({
   control,
+  selector,
   className,
   testId,
   direction = 'col',
   children,
 }) => {
+  // Без `selector` (обёртка поля в рендерере) — ни вычисления, ни подписки.
+  const hidden = useSelectorHidden(selector, 'FormField');
   const inlineLabel = hasInlineLabel(control.component);
   // peek: structural, без подписки — hasDescription нужен ДО Root. Ограничение: `description`
   // фиксируется первым рендером (компонент memo'ится по control). Динамическая смена description
@@ -203,6 +214,8 @@ const FormFieldComponent: React.FC<FormFieldProps> = ({
   };
   const description = own?.description;
   const labelTooltip = own?.labelTooltip || undefined;
+
+  if (hidden) return null;
 
   return (
     <CdkFormField.Root
@@ -233,12 +246,15 @@ const FormFieldComponent: React.FC<FormFieldProps> = ({
  * - `componentProps.labelTooltip` — иконка (i) с тултипом после подписи (у inline-контролов — справа от
  *   контрола). Подсказка внутри самого контрола — отдельный проп `tooltip`.
  * - При `pending` (async-валидация) под полем показывается «Проверка…».
+ * - `selector` — узел схемы поля: внутри `FormBundleContext` поле прячется вместе с узлом
+ *   корневой области (`hideWhen` поведения, `setHidden`).
  * - `React.memo` по ссылке `control` — критично для больших форм.
  */
 export const FormField = React.memo(
   FormFieldComponent,
   (prev, next) =>
     prev.control === next.control &&
+    prev.selector === next.selector &&
     prev.className === next.className &&
     prev.testId === next.testId &&
     prev.direction === next.direction &&

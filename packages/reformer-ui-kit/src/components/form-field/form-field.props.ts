@@ -12,6 +12,10 @@ import type { PropsSchema } from '../../fields/props-schema';
  * атрибутами на `<input>`. Исключение — inline-контрол (`layout: 'inline-label'`): `label` и
  * `required` он получает и рисует сам. Подсказка ВНУТРИ контрола — отдельный проп `tooltip`
  * (`field-common.props.ts`).
+ *
+ * Собственные пропсы `FormField` — `direction` и `selector` (узел схемы, за видимостью которого
+ * следует поле) — сюда не входят: их задают у самого `FormField` в разметке, из `componentProps`
+ * поля обёртка их не читает. В каталоге они — в записи `FormField`.
  */
 export const fieldWrapperPropsSchema: PropsSchema = {
   type: 'object',

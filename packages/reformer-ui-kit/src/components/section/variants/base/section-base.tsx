@@ -5,13 +5,21 @@
  */
 
 import type { ComponentProps, ReactNode } from 'react';
+import { useSelectorHidden } from '@/lib/selector-hidden';
 
 /**
- * Props компонента Section: свои (`title`, `titleAs`, `titleClassName`) и атрибуты `<section>` —
- * `id`, `role`, `aria-*`, `data-*`, обработчики; они доходят до элемента. HTML-атрибут `title`
- * (всплывающая подсказка) недоступен: имя занято заголовком секции.
+ * Props компонента Section: свои (`title`, `titleAs`, `titleClassName`, `selector`) и атрибуты
+ * `<section>` — `id`, `role`, `aria-*`, `data-*`, обработчики; они доходят до элемента.
+ * HTML-атрибут `title` (всплывающая подсказка) недоступен: имя занято заголовком секции.
  */
 export interface SectionProps extends Omit<ComponentProps<'section'>, 'title' | 'children'> {
+  /**
+   * Узел схемы, который рисует секция, — его `selector`. Внутри `FormBundleContext` секция
+   * следует видимости узла корневой области сборки (`hideWhen` поведения, `setHidden`): скрыт —
+   * не рисуется вместе с содержимым. Вне контекста секция видна, в dev — предупреждение. Узлы
+   * строк массива и подформ (своя область — модель строки) так не адресуются. В DOM не попадает.
+   */
+  selector?: string;
   /** Заголовок секции */
   title?: string;
   /** HTML элемент для заголовка (h1-h6). По умолчанию h3 */
@@ -62,8 +70,23 @@ export interface SectionProps extends Omit<ComponentProps<'section'>, 'title' | 
  *   ],
  * }
  * ```
+ *
+ * @example Разметка в JSX: секция следует `hideWhen` узла схемы
+ * ```tsx
+ * import { FormBundleContext } from '@reformer/core/react';
+ * import { FormField, Section } from '@reformer/ui-kit';
+ *
+ * // поведение формы: hideWhen(schema.node('company'), () => model.customerType !== 'company');
+ * <FormBundleContext.Provider value={bundle}>
+ *   <FormField control={bundle.form.customerType} />
+ *   <Section title="Компания" selector="company">
+ *     <FormField control={bundle.form.companyName} />
+ *   </Section>
+ * </FormBundleContext.Provider>;
+ * ```
  */
 export function Section({
+  selector,
   title,
   titleAs: TitleTag = 'h3',
   className,
@@ -71,6 +94,8 @@ export function Section({
   children,
   ...props
 }: SectionProps): ReactNode {
+  const hidden = useSelectorHidden(selector, 'Section');
+  if (hidden) return null;
   return (
     <section data-slot="section" className={className} {...props}>
       {title && (

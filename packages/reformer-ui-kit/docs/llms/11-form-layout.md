@@ -94,6 +94,20 @@
 `<Box role="group" aria-labelledby="contacts-title">`. В props-схеме (каталог, проверка
 `componentProps` в renderer-json) их нет: схема описывает свойства компонента, не HTML-атрибуты.
 
+`selector` у `Section` — узел схемы, который рисует секция. Разметка в JSX внутри
+`FormBundleContext.Provider` прячет секцию вместе с содержимым, пока узел корневой области скрыт
+(`hideWhen` поведения, `setHidden`). В DOM проп не попадает; вне провайдера секция видна, в dev —
+предупреждение. В схеме формы он не нужен: там скрытый узел не рисует рендерер.
+
+```tsx
+// поведение: hideWhen(schema.node('company'), () => model.customerType !== 'company');
+<FormBundleContext.Provider value={order}>
+  <Section title="Компания" titleAs="h3" titleClassName="text-lg font-semibold" selector="company">
+    <FormField control={order.form.companyName} testId="companyName" />
+  </Section>
+</FormBundleContext.Provider>
+```
+
 Карточка — компонент `Card`, а не набор классов: рамка, фон, скругление и тень приходят из
 токенов темы, `CardContent` даёт горизонтальные отступы. Внутрь добавляем только ритм.
 

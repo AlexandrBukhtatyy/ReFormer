@@ -11832,6 +11832,15 @@
               "type": "boolean"
             }
           },
+          "selector": {
+            "type": "string",
+            "description": "Узел схемы, который рисует секция, — его `selector`. Внутри `FormBundleContext` секция следует видимости узла корневой области сборки (`hideWhen` поведения, `setHidden`): скрыт — не рисуется вместе со строками. Вне контекста секция видна, в dev — предупреждение. Узлы внутри строк (своя область — модель строки) так не адресуются: их скрывает поведение строки.",
+            "x-doc": {
+              "group": "Behavior",
+              "type": "string",
+              "kind": "readonly"
+            }
+          },
           "showRemoveOnSingle": {
             "type": "boolean",
             "default": false,
@@ -13383,6 +13392,15 @@
             "x-doc": {
               "group": "Behavior",
               "type": "'col' | 'row'"
+            }
+          },
+          "selector": {
+            "type": "string",
+            "description": "Узел схемы, который рисует поле, — его `selector`. Внутри `FormBundleContext` поле следует видимости узла корневой области сборки (`hideWhen` поведения, `setHidden`): скрыт — не рисуется. Вне контекста поле видно, в dev — предупреждение. Узлы строк массива и подформ (своя область — модель строки) так не адресуются. Без `selector` поле видно всегда.",
+            "x-doc": {
+              "group": "Behavior",
+              "type": "string",
+              "kind": "readonly"
             }
           },
           "testId": {
@@ -19973,6 +19991,15 @@
             "description": "Доп. CSS-класс контейнера `<section>` (напр. `grid grid-cols-2 gap-4`).",
             "x-doc": {
               "group": "Control",
+              "type": "string",
+              "kind": "readonly"
+            }
+          },
+          "selector": {
+            "type": "string",
+            "description": "Узел схемы, который рисует секция, — его `selector`. Внутри `FormBundleContext` секция следует видимости узла корневой области сборки (`hideWhen` поведения, `setHidden`): скрыт — не рисуется вместе с содержимым. Вне контекста секция видна, в dev — предупреждение. Узлы строк массива и подформ (своя область — модель строки) так не адресуются. В DOM не попадает.",
+            "x-doc": {
+              "group": "Behavior",
               "type": "string",
               "kind": "readonly"
             }
