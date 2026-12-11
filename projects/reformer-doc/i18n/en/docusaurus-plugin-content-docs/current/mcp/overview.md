@@ -6,8 +6,9 @@ sidebar_position: 1
 
 The ReFormer MCP server is a service for AI assistants (Claude Code, Cursor, another MCP client):
 through it an assistant creates and changes forms built on `@reformer/*`. The service builds the
-form module, checks the types, checks the form against the task and answers API questions, and the
-assistant does not need to read the library sources.
+form module, checks the types and answers API questions, and the assistant does not need to read
+the library sources. The assistant reads the task and the spec itself: the server runs its program
+and states facts about the form.
 
 The service is closed and paid. The open [`@reformer/mcp`](#packages) client connects it to
 your IDE: the reference, the tools and the form build run in the service, and everything that
@@ -29,11 +30,11 @@ your own infrastructure under a license, by agreement. The client points to it w
 
 ## Why MCP — in numbers
 
-The same agent with the server builds and edits forms more reliably, faster and cheaper than from
-the package documentation alone. On a user journey — 13 requests over one order form on three
-stacks, Claude Sonnet 5.5, December 2, 2026 — all 39 requests with the server in its default mode
-passed the required checks against 79% without MCP, the journey took 1.4 times less time and cost
-2.7 times less. The summary infographic and the journey grid by request are on the
+The same agent with the server builds and edits forms more reliably and cheaper than from the
+package documentation alone. On a user journey — 33 short requests over one order form on three
+stacks, Claude Sonnet 5.5, December 2026 — with the server 96 requests of 99 passed the required
+checks against 84 without MCP, the chain of requests broke 3 times against 15, and the journey cost
+2.1 times less in the same time. The summary infographic and the journey grid by request are on the
 [Measurements: with MCP and without](/benchmark/mcp) page.
 
 ## What is MCP?
@@ -62,7 +63,7 @@ for other IDEs (Cursor, Windsurf, Cline) is in the [Quick Start](./quick-start).
 | ---------------------- | --------------------------------------------------------------------------------------------------------- |
 | `REFORMER_API_KEY`     | the service key; without it the cloud service does not answer, and the client says so right away          |
 | `REFORMER_SERVICE_URL` | the service address without a path — for a service deployed on your side; the cloud one by default        |
-| `REFORMER_SURFACE`     | what the server gives the assistant: `code-guided-dsl` (default), `tools`, … — see [surfaces](#surfaces)  |
+| `REFORMER_SURFACE`     | what the server gives the assistant: `code-guided-dsl` (default) or `tools` — see [surfaces](#surfaces)   |
 | `REFORMER_TARGET`      | the stack of the project forms: `core`, `renderer-react` or `renderer-json` — when the request names none |
 | `REFORMER_TRACE_FILE`  | a call log to a file (JSON Lines)                                                                         |
 
@@ -72,34 +73,34 @@ On your machine the client:
 
 - reads and writes the form directory;
 - type-checks with your project's compiler and your package versions;
-- reads the form spec;
+- finds the stack of the project: `REFORMER_TARGET` or the `@reformer/*` packages of `package.json`;
 - saves `report_issue` reports to `.reformer/issue_reports`.
 
 With each call the client sends the service only what that call needs: the files of the form
-directory, the spec, the type-check result and the component catalog of `@reformer/ui-kit` if it is
-installed. The service returns writes as operations — the client writes them to disk. MCP does not
+directory, the type-check result, the stack of the project and the component catalog of
+`@reformer/ui-kit` if it is installed. The service does not get the task or the form spec. The service returns writes as operations — the client writes them to disk. MCP does not
 work without a network connection and a key.
 
 ## Surfaces
 
 The `REFORMER_SURFACE` environment variable picks what the server gives the assistant:
 
-| Surface                         | What the assistant sees                                                         | When to use                                                                                                |
-| ------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `code-guided-dsl` (default)     | two tools, `search` and `execute`; both take JavaScript                         | create or change a form                                                                                    |
-| `tools`                         | the [tool set](#tools), the [prompts](#prompts) and the [resources](#resources) | API reference for your own code, checking code with `validate_form`, the intent as a `form_build` argument |
-| `code`, `guided`, `code-guided` | experiments: Code Mode (one `run_script`) and profiles for small models         | measurements                                                                                               |
+| Surface                     | What the assistant sees                                                         | When to use                                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `code-guided-dsl` (default) | two tools, `search` and `execute`; both take JavaScript                         | create or change a form                                                                                    |
+| `tools`                     | the [tool set](#tools), the [prompts](#prompts) and the [resources](#resources) | API reference for your own code, checking code with `validate_form`, the intent as a `form_build` argument |
 
 ### Default: search and execute
 
-The assistant writes the form as one program in `execute`: `reformer.form` opens it with the whole
-task text (or a spec by `specPath`), method chains record edits, `save()` applies them, and the
-server builds the module and checks the form against the task. Every file of the form folder — from
-the server's response — is written by the client, the JSX markup of `@reformer/core` too.
+The assistant reads the task and the spec itself and writes the form as one program in `execute`:
+`reformer.form` opens the form folder, method chains record edits, `save()` applies them, and the
+server builds the module with a type check. Every file of the form folder — from the server's
+response — is written by the client, the JSX markup of `@reformer/core` too. The server takes the
+stack of a new form from the project; `target` is passed only when the user names the stack.
 
 ```js
 // execute — one program
-const f = reformer.form({ dir: 'form', target: 'renderer-react', task: '<the whole task>' });
+const f = reformer.form({ dir: 'form' });
 f.add('email', 'Email').required().email();
 f.add('company', 'Company')
   .required()
@@ -107,9 +108,11 @@ f.add('company', 'Company')
 console.log(await f.save());
 ```
 
-The answer names every difference of the form from the task with the chains that fix it — until it
-says "Checked against the task: no differences found.". `search` only reads: the current form, the
-task and the parsed spec, the builder methods. Details are in
+The answer is a line per chain (`✓`, or `✗` with the fix), the build and, for a form that already
+lay in the folder, what changed in it since the start of the session. A call is whole: when the
+build fails, nothing of the call stays in the form. The server checks the code, not the task:
+whether the form does what was asked, the assistant checks itself with `search`, which only reads —
+the current form, the stack of the project and the builder methods. Details are in
 [Tools](./tools#default-search-and-execute).
 
 ### The tool set
@@ -134,15 +137,15 @@ The server gives this set with `REFORMER_SURFACE=tools`.
 | `find_recipe`     | A recipe by scenario keyword (`wizard`, `form-array`, `json-schema`) or a symbol's `@example`.                                                      |
 | `search_docs`     | Full-text search across the documentation of all packages, for when you can describe the task but cannot name it.                                   |
 | `list_symbols`    | Public symbols by kind, package or part of the name.                                                                                                |
-| `plan_form`       | A draft `<dir>/form.intent.json` from a markdown form spec: fields, rules from the spec tables, steps, arrays. Never overwrites an existing file.   |
 | `form_build`      | A form module on disk from the intent: compiling, type-checking and writing the files; the form is its code, hand-written code stays.               |
 | `validate_form`   | Pre-run checking: code (`kind: "code"`), JSON schema, behavior cycles, the whole bundle and the module's file names (`kind: "layout"`).             |
 | `report_issue`    | Save a problem you found and its solution as a separate JSON report in `<project root>/.reformer/issue_reports`.                                    |
 
 A form is created along one path: the grammar `form_build {"grammar":"base"}` →
-`form_build {"dir": …, "intent": {…}}` (or a `plan_form` draft from a spec → `form_build {"dir": …}`).
-A built form is its code: a change sends only its records, hand-written code stays. The former
-`generate_form` and the aliases `validate_json_schema` and `check_behaviors` were removed in 7.0.
+`form_build {"dir": …, "intent": {…}}`. A built form is its code: a change sends only its records,
+hand-written code stays. The former `generate_form` and the aliases `validate_json_schema` and
+`check_behaviors` were removed in 7.0, the intent draft from a spec `plan_form` in December 2026:
+the assistant reads the spec.
 
 The [builder AI assistant](/docs/builder/assistant) uses the same service with the same key: it takes
 the reference and the form build from a description from the service and edits the form in the
@@ -150,10 +153,10 @@ editor. Each tool is described in detail in [Tools](./tools).
 
 ## Packages
 
-| Package                 | License | What for                                                                                                                                                |
-| ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@reformer/mcp`         | —       | the service client for IDEs, the `reformer-mcp` binary: form files, type-checking, the spec and reports stay local, everything else runs in the service |
-| `@reformer/form-intent` | MIT     | the `FormIntent` contract for your own tools: types, normalization, printing validation and behavior rules to code, layout document types, `findCycle`  |
+| Package                 | License | What for                                                                                                                                                         |
+| ----------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@reformer/mcp`         | —       | the service client for IDEs, the `reformer-mcp` binary: form files, type-checking, the project stack and reports stay local, everything else runs in the service |
+| `@reformer/form-intent` | MIT     | the `FormIntent` contract for your own tools: types, normalization, printing validation and behavior rules to code, layout document types, `findCycle`           |
 
 The `FormIntent` compiler (parsing the model's answer, the `form_build` verdict, building the module)
 is part of the service and is not published as a separate package.
@@ -172,9 +175,9 @@ Only in the `REFORMER_SURFACE=tools` set: every prompt leads through `form_build
 - `review` — a cross-package code review checklist.
 
 Prompts do not reach every client: some agents have no access to `prompts/list`. That is why the same
-content is also available in the tools (`get_context`, `plan_form`, `form_build` with `grammar`) and
-in the `reformer://guide` resource. Parsing a spec and creating a form from a description are done
-by the `plan_form` and `form_build` tools, or by `reformer.form` with the task in the default surface.
+content is also available in the tools (`get_context`, `form_build` with `grammar`) and in the
+`reformer://guide` resource. The assistant reads the form spec itself; a form is created from it by
+a `reformer.form` program in the default surface or by an intent in `form_build`.
 
 ## Resources
 

@@ -10,8 +10,8 @@ the conversation. Each prompt loads only the relevant sections, so it does not p
 documentation.
 
 Prompts exist only in the tool set (`REFORMER_SURFACE=tools`): every one of them leads through
-`form_build`. In the default surface (`code-guided-dsl`) the form is one program the server checks
-against the task, and it has no prompts — see [surfaces](./overview#surfaces).
+`form_build`. In the default surface (`code-guided-dsl`) the form is one program the server runs and
+builds with a type check, and it has no prompts — see [surfaces](./overview#surfaces).
 
 | Prompt        | Arguments                          | What it does                                                                                              |
 | ------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -21,9 +21,9 @@ against the task, and it has no prompts — see [surfaces](./overview#surfaces).
 | `review`      | `code`                             | A cross-package code review checklist                                                                     |
 
 Creating a form from a description or a spec and detecting the project stack is the job of tools,
-not prompts: `plan_form` parses a spec (the client reads the spec file in your project),
-`form_build` builds the module, and in the default surface `reformer.form` with the task in
-`execute` does the same.
+not prompts: the assistant reads the spec itself, `form_build` builds the module from the intent,
+and in the default surface the form is a `reformer.form` program in `execute`, with the stack taken
+from the project.
 
 All prompts produce the same result for any rendering approach: a model, one schema, one
 `createForm` bundle (rules — `validation` and the `flow` of steps, behavior — `behavior`); the only
@@ -32,8 +32,8 @@ difference is who renders the form.
 ## If prompts are unavailable
 
 Not every MCP client supports prompts. The same content is available through tools and resources:
-`get_context` assembles the context for a step, `plan_form` drafts the intent from a spec,
-`form_build` builds the form module from the intent, and the `reformer://guide` resource describes the
+`get_context` assembles the context for a step, `form_build {"grammar":"base"}` gives the intent
+grammar, `form_build` builds the form module from the intent, and the `reformer://guide` resource describes the
 whole path. The `code` argument of `add-feature` and `to-renderer` is the current intent of the form;
 without it the agent looks at the form itself: `form_build {"dir": …, "show": "intent"}`. Simply ask the AI:
 

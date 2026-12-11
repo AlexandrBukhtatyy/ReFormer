@@ -6,7 +6,7 @@ sidebar_position: 3
 
 The MCP server provides tools the AI can call to perform tasks. Which ones is decided by the
 `REFORMER_SURFACE` environment variable ([surfaces](./overview#surfaces)). By default there are two,
-`search` and `execute`. The set of ten tools — reference, building a form from its intent, code
+`search` and `execute`. The set of nine tools — reference, building a form from its intent, code
 checking — comes with `REFORMER_SURFACE=tools`.
 
 ## Default: search and execute
@@ -14,17 +14,12 @@ checking — comes with `REFORMER_SURFACE=tools`.
 Both tools take JavaScript — the body of an async function. The code runs in the server sandbox:
 no imports, no file system, no network.
 
-**`execute`** creates and changes the form. The form is one program: `reformer.form` opens it with
-the folder, the stack and the whole task text (a task by a spec also passes `specPath`), method
-chains record edits, and `save()` applies them, builds the module, checks the types and checks the
-form against the task:
+**`execute`** creates and changes the form. The assistant reads the task and the spec itself and
+writes the form as one program: `reformer.form` opens the form folder, method chains record edits,
+and `save()` applies them, builds the module and checks the types:
 
 ```js
-const f = reformer.form({
-  dir: 'form',
-  target: 'renderer-react', // the stack from the task: core, renderer-react or renderer-json
-  task: '<the whole task>',
-});
+const f = reformer.form({ dir: 'form' });
 f.add('password', 'Password')
   .required('Enter a password')
   .min(8, 'At least 8 characters')
@@ -38,29 +33,43 @@ f.add('company', 'Company')
 console.log(await f.save());
 ```
 
+- **The stack of a new form** is the server's to find: a form in the folder keeps its stack,
+  otherwise `REFORMER_TARGET` of the registration, otherwise the `@reformer/*` packages of the
+  `package.json` nearest to the form (one renderer — its stack, no renderer — `core`). `target` is
+  passed only when the user names the stack. Both renderers in the project or no `@reformer/*`
+  package — the answer asks to ask the user and writes nothing.
 - Conditions and formulas are arrows with one parameter: `m => m.method === 'courier'`. The server
   reads their text with the TypeScript parser and rejects an assignment, a closure over script
   variables and unknown calls.
 - An unknown method is not a script error: its chain gets `✗` with a hint at the method it may
   mean.
 - Edits a script did not save are saved when it finishes without an error.
-- The answer marks every edit with a `✓` or `✗` line naming the chain that made it, shows the build
-  and names every difference of the form from the task with the chains that fix it: a field or an
-  array of the task the form lacks, a property of a field from the spec, a formula, the steps of a
-  wizard. The answer "Checked against the task: no differences found." means the form does
-  everything the task asks.
-- A ready form opens the same way — with the task of the change — and changes with the same chains
-  (`f.field(name)`, `.rename`, `.remove`, `.removeRule`). The check of a change names what the task
-  asks to change and the form does not.
+- **A call is whole.** A chain with a refused link applies none of its links, and a build that fails
+  keeps nothing of the call in the form: the answer says so, and it has no `✓` line.
+- **The answer** marks every chain with a `✓` line, or `✗` with the fix, shows the build and, for a
+  form that already lay in the folder, what changed in it since the start of the session: facts
+  "was → is" on keys, labels, components, options, rules, visibility, reactions, order, columns,
+  steps and requests. The server checks the code, not the task: whether the user's request is done,
+  the assistant checks itself — by these facts and with `search`.
+- A ready form opens the same way and changes with the same chains (`f.field(name)`, `.rename`,
+  `.remove`, `.removeRule`).
+- An answer with an "Ask the user" line is a question for the user: the assistant does not guess, it
+  ends its turn with that question.
 
 The form is its code. The server merges each edit into the module files, and code written by hand
 stays; an edit that cannot go in next to it is named with `file:line`. There is no
 `form.intent.json` in the folder: the server reads the form from its code.
 
-**`search`** only reads. Its code sees frozen data: `form` (fields with their rules and steps,
-arrays, steps, behavior, visibility, the submit button), `task` (the task and the parsed spec;
-`null` before the first program) and `api` (builder methods with the signature, doc and example).
-The answer is at most 6000 characters.
+**`search`** only reads. Its code sees frozen data: `form` (fields with their rules, messages and
+steps, arrays, sections, steps, behavior, visibility, the submit button and the requests, `outline`
+— the whole form as text; `null` before the first program), `project` (the stack the server takes
+for a new form, or what to ask the user) and `api` (builder methods with the signature, doc and
+example). The answer is at most 6000 characters.
+
+```js
+// the whole form as text — to check it against the task
+return form.outline.join('\n');
+```
 
 ```js
 // the fields of the "Payment" step with their rules
@@ -69,26 +78,26 @@ return form.fields.filter((field) => field.step === 'Payment');
 
 ## The tool set: REFORMER_SURFACE=tools
 
-Ten tools. They run in the service, and the files — the form directory, the `plan_form` draft, the
-`report_issue` reports — are written to disk by the `@reformer/mcp` client from the service's
-response ([what stays with you](./overview#what-stays-with-you-and-what-goes-to-the-service)). It is
+Nine tools. They run in the service, and the files — the form directory and the `report_issue`
+reports — are written to disk by the `@reformer/mcp` client from the service's response ([what stays with you](./overview#what-stays-with-you-and-what-goes-to-the-service)). It is
 convenient to group the tools by the steps of working on a form.
 
-| Step                    | Tools                                                                                              |
-| ----------------------- | -------------------------------------------------------------------------------------------------- |
-| Figure out which API    | `choose_api` (requirement in your own words → operator), `get_context` (context for a build step)  |
-| Find reference material | `get_symbol_docs`, `list_symbols`, `find_recipe`, `search_docs`                                    |
-| Build the form          | `plan_form` (spec → a draft), `form_build` (intent → form module on disk, hand-written code stays) |
-| Check                   | `validate_form`: `kind` = `code`, `json-schema`, `behaviors`, `bundle`, `layout`                   |
-| Report a problem        | `report_issue`                                                                                     |
+| Step                    | Tools                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| Figure out which API    | `choose_api` (requirement in your own words → operator), `get_context` (context for a build step) |
+| Find reference material | `get_symbol_docs`, `list_symbols`, `find_recipe`, `search_docs`                                   |
+| Build the form          | `form_build` (intent → form module on disk, hand-written code stays)                              |
+| Check                   | `validate_form`: `kind` = `code`, `json-schema`, `behaviors`, `bundle`, `layout`                  |
+| Report a problem        | `report_issue`                                                                                    |
 
 `generate_form`, which returned the form files as text, and the aliases `validate_json_schema` and
 `check_behaviors` were removed in 7.0 — a call answers "Unknown tool". Use `form_build` instead of
 `generate_form`, and `validate_form` with `kind: "json-schema"` or `kind: "behaviors"` instead of the
-aliases.
+aliases. `plan_form` — an intent draft from a spec — was removed in December 2026: the assistant
+reads the spec and writes the intent itself, by the grammar `form_build {"grammar":"base"}`.
 
 The role of each tool is described in the [Overview](./overview#tools). Below are the details of
-`form_build`, `plan_form`, `validate_form` and `report_issue`.
+`form_build`, `validate_form` and `report_issue`.
 
 ## form_build
 
@@ -128,25 +137,6 @@ layout goes to the end of the form. The change is merged into the code: hand-wri
 
 The module layout and the intent format are in the `06-form-directory-layout` recipe of the
 service's reference (`reformer://docs/mcp`); `find_recipe` returns it too.
-
-## plan_form
-
-Drafts `<dir>/form.intent.json` from a markdown spec: fields with types and components, rules from
-the spec tables, wizard steps, arrays. The draft is written to disk (the first build turns it into
-code and removes it); the answer is a short summary and
-a list of what to finish by hand (formulas of computed fields and visibility conditions are not
-extracted from the text).
-
-| Parameter  | Type   | Required | Description                                                          |
-| ---------- | ------ | -------- | -------------------------------------------------------------------- |
-| `specPath` | string | Yes      | the markdown spec, absolute or relative to the working directory     |
-| `dir`      | string | No       | the form folder, as in `form_build` (`form` by default)              |
-| `target`   | string | No       | the stack from the task: `core` / `renderer-react` / `renderer-json` |
-
-- **An existing `form.intent.json` is never overwritten** — a draft starts the work, it does not
-  replace it.
-- **No free-text description** (`description` is not supported since 7.0): from a description the
-  agent writes the intent itself, by the grammar from `form_build {"grammar":"base"}`.
 
 ## validate_form
 

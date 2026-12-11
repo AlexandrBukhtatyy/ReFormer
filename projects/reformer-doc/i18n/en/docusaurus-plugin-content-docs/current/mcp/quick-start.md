@@ -91,7 +91,7 @@ starts from and remove it from the file.
 ### The tool set instead of the default
 
 By default the server gives two tools, `search` and `execute`: the assistant builds and changes the
-form as one program, and the server checks it against the task. API reference, code checking, resources and prompts are in the tool
+form as one program, and the server builds it and checks the types. API reference, code checking, resources and prompts are in the tool
 set ([surfaces](./overview#surfaces)). To turn it on, set an environment variable:
 
 ```bash
@@ -127,12 +127,14 @@ After setup, try asking the AI to help with ReFormer:
 Create a registration form with email, password and confirm password fields
 ```
 
-The assistant writes one program in `execute`: `reformer.form` with the request text and builder
+The assistant writes one program in `execute`: `reformer.form` with the form folder and builder
 chains — the fields and the rules. The server builds the form module — the model, the schema with
-components, the validation rules and the markup — checks the types and checks the form against the
-request: it names every difference with the ready chains that fix it. The client writes the form
-files in your project. The work is finished when a server answer says "Checked against the task: no
-differences found.".
+components, the validation rules and the markup — and checks the types; a refused chain gets `✗`
+with the fix. The server takes the stack of the form from your project (`REFORMER_TARGET` or the
+`@reformer/*` packages of `package.json`), and when the project does not name it, it asks the
+assistant to ask you. The client writes the form files in your project. Whether everything you asked
+for is done, the assistant checks itself: it reads the form with `search` and compares it with the
+request.
 
 ## Verifying it works
 
