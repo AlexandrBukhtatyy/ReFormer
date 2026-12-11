@@ -59,10 +59,10 @@ export interface ServiceProxyOptions {
 
 const DEFAULT_TIMEOUT_MS = 5 * 60_000;
 
-/** Строковые значения `dir:` и `specPath:` в коде скрипта — что открыть заранее. */
-function literalsOf(code: string, key: 'dir' | 'specPath'): string[] {
+/** Строковые значения `dir:` в коде скрипта — какие каталоги открыть заранее. */
+function dirLiteralsOf(code: string): string[] {
   const found: string[] = [];
-  const pattern = new RegExp(`\\b${key}\\s*:\\s*(["'\`])([^"'\`\\n]+)\\1`, 'g');
+  const pattern = /\bdir\s*:\s*(["'`])([^"'`\n]+)\1/g;
   for (const match of code.matchAll(pattern)) found.push(match[2]!);
   return found;
 }
@@ -72,8 +72,6 @@ interface Draft {
   v: number;
   state?: unknown;
   dirs: Record<string, HostDirectory>;
-  specs: Record<string, string | null>;
-  specBase: string;
   issuesLocation: string;
   uiKitCatalog: { hash: string; json?: unknown } | null;
   typechecks: Record<string, HostTypecheckResult>;
@@ -171,8 +169,6 @@ export async function connectServiceProxy(options: ServiceProxyOptions): Promise
       v: HOST_PROTOCOL_VERSION,
       ...(state !== undefined ? { state } : {}),
       dirs: {},
-      specs: {},
-      specBase: local.specBase(),
       issuesLocation: local.issuesLocation(),
       uiKitCatalog: catalog
         ? knownCatalogs.has(catalog.hash)
@@ -183,15 +179,11 @@ export async function connectServiceProxy(options: ServiceProxyOptions): Promise
     };
     // Ключи от сервиса уже нормализованы (пустой — каталог по умолчанию); из аргументов — нет.
     const dirs = new Set(activeDirs);
-    const specs = new Set<string>();
     if (typeof args?.dir === 'string') dirs.add(dirKeyOf(args.dir));
-    if (typeof args?.specPath === 'string') specs.add(args.specPath);
     if (typeof args?.code === 'string') {
-      for (const dir of literalsOf(args.code, 'dir')) dirs.add(dirKeyOf(dir));
-      for (const spec of literalsOf(args.code, 'specPath')) specs.add(spec);
+      for (const dir of dirLiteralsOf(args.code)) dirs.add(dirKeyOf(dir));
     }
     for (const dir of dirs) draft.dirs[dir] = compact(draft, local.directory(dir));
-    for (const spec of specs) draft.specs[spec] = local.spec(spec);
     return draft;
   };
 
@@ -209,7 +201,6 @@ export async function connectServiceProxy(options: ServiceProxyOptions): Promise
         ? { ...entry, above: { ...entry.above, [name]: local.above(dir, name) } }
         : entry;
     }
-    for (const spec of need.specs ?? []) draft.specs[spec] = local.spec(spec);
     if (need.uiKitCatalog) {
       const catalog = local.uiKitCatalog();
       draft.uiKitCatalog = catalog ? { hash: catalog.hash, json: catalog.json } : null;

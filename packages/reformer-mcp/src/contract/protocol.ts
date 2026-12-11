@@ -100,10 +100,6 @@ export interface HostRequest {
   readonly state?: unknown;
   /** Каталоги формы: аргумент `dir` как есть ({@link DEFAULT_DIR_KEY} — без него) → каталог. */
   readonly dirs?: Readonly<Record<string, HostDirectory>>;
-  /** Спеки: ссылка как есть → текст; `null` — не найдена. */
-  readonly specs?: Readonly<Record<string, string | null>>;
-  /** Относительно чего резолвится ссылка на спеку — для сообщения «не найдено». */
-  readonly specBase?: string;
   /**
    * Каталог кита. `hash` — отпечаток: первые 32 шестнадцатеричных знака SHA-256 от
    * `JSON.stringify(json)`; `json` — сам каталог (сервис пересчитывает отпечаток, кэширует по нему
@@ -122,7 +118,6 @@ export interface HostRequest {
 export interface HostNeed {
   readonly dirs?: readonly string[];
   readonly above?: ReadonlyArray<{ readonly dir: string; readonly name: string }>;
-  readonly specs?: readonly string[];
   readonly uiKitCatalog?: boolean;
   /** Каталоги формы, чей каталог кита нужен целиком: отпечатка сервис не знает. */
   readonly kits?: readonly string[];

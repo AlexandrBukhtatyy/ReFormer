@@ -161,6 +161,44 @@ function isBareSpecifier(name: string): boolean {
   return !name.startsWith('.') && !isAbsolute(name);
 }
 
+/**
+ * Состояние проверок одного каталога формы между сборками: кэш поиска модулей, разобранные файлы
+ * формы и прошлая программа. Без него каждая сборка заново искала модули по диску — чтение
+ * `package.json` и `stat` по `node_modules` давали около двух третей времени проверки: на форме
+ * заказа 4 с из 6 (профиль `execute`, ReFormer-5o7w.20.45). Состояние живёт, пока те же компилятор,
+ * опции и отпечаток установки пакетов: установка или удаление пакета его сбрасывает.
+ */
+interface TypecheckState {
+  readonly stamp: string;
+  readonly modules: Ts.ModuleResolutionCache;
+  /** Файлы формы по пути: тот же текст — тот же разобранный файл, программа его переиспользует. */
+  readonly sources: Map<string, { readonly text: string; readonly file: Ts.SourceFile }>;
+  program?: Ts.Program;
+}
+
+const typecheckStates = new Map<string, TypecheckState>();
+
+/** Файлы, которые меняет установка пакетов: их отпечаток сбрасывает кэш поиска модулей. */
+const INSTALL_FILES = [
+  'package.json',
+  'package-lock.json',
+  join('node_modules', '.package-lock.json'),
+];
+
+function installStamp(roots: readonly string[]): string {
+  return roots
+    .flatMap((base) =>
+      INSTALL_FILES.map((name) => {
+        try {
+          return `${statSync(join(base, name)).mtimeMs}`;
+        } catch {
+          return '-';
+        }
+      })
+    )
+    .join('|');
+}
+
 /** Спецификаторы `@reformer/*`, которые импортируют файлы формы. */
 function reformerSpecifiers(files: readonly FormFile[]): string[] {
   const found = new Set<string>(['@reformer/core']);
@@ -214,7 +252,25 @@ function typecheckModule(
   const overlay = new Map(files.map((file) => [`${formDirectory}/${file.path}`, file.content]));
   const fallbackFile = fallback ? normalize(join(fallback, FALLBACK_DIRECTORY, 'index.tsx')) : null;
 
+  const stateKey = `${ts.version}\u0000${formDirectory}\u0000${JSON.stringify(options)}`;
+  const stamp = installStamp([...new Set([root, ...(fallback ? [fallback] : [])])]);
+  let state = typecheckStates.get(stateKey);
+  if (!state || state.stamp !== stamp) {
+    const canonical = ts.sys.useCaseSensitiveFileNames
+      ? (name: string) => name
+      : (name: string) => name.toLowerCase();
+    state = {
+      stamp,
+      modules: ts.createModuleResolutionCache(formDirectory, canonical, options),
+      sources: new Map(),
+    };
+    typecheckStates.set(stateKey, state);
+  }
+  const memo = state;
+
   const host = ts.createCompilerHost(options);
+  // Кэш поиска модулей — и для ссылок на типы: компилятор берёт из него кэш `package.json`.
+  host.getModuleResolutionCache = () => memo.modules;
   const { fileExists, readFile, directoryExists, getSourceFile } = host;
   host.getCurrentDirectory = () => formDirectory;
   host.fileExists = (name) => overlay.has(normalize(name)) || fileExists.call(host, name);
@@ -224,7 +280,12 @@ function typecheckModule(
   host.getSourceFile = (name, version, onError, shouldCreate) => {
     const key = normalize(name);
     if (overlay.has(key)) {
-      return ts.createSourceFile(name, overlay.get(key) as string, version, true);
+      const text = overlay.get(key) as string;
+      const known = memo.sources.get(key);
+      if (known && known.text === text) return known.file;
+      const file = ts.createSourceFile(name, text, version, true);
+      memo.sources.set(key, { text, file });
+      return file;
     }
     let mtimeMs = -1;
     try {
@@ -250,7 +311,7 @@ function typecheckModule(
       containingFile,
       options,
       host,
-      undefined,
+      memo.modules,
       undefined,
       mode
     );
@@ -260,33 +321,26 @@ function typecheckModule(
       fallbackFile,
       options,
       host,
-      undefined,
+      memo.modules,
       undefined,
       mode
     );
     return secondary.resolvedModule ? secondary : primary;
   };
-  if (fallbackFile) {
-    host.resolveModuleNameLiterals = (
-      literals,
-      containingFile,
-      _redirected,
-      _options,
-      sourceFile
-    ) =>
-      literals.map((literal) => {
-        const modeOf = (
-          ts as unknown as {
-            getModeForUsageLocation?: (
-              file: Ts.SourceFile,
-              usage: Ts.StringLiteralLike,
-              options?: Ts.CompilerOptions
-            ) => Ts.ResolutionMode;
-          }
-        ).getModeForUsageLocation;
-        return resolveOne(literal.text, containingFile, modeOf?.(sourceFile, literal, options));
-      });
-  }
+  // Поиск модулей всегда идёт через кэш: и с запасным корнем, и без него.
+  host.resolveModuleNameLiterals = (literals, containingFile, _redirected, _options, sourceFile) =>
+    literals.map((literal) => {
+      const modeOf = (
+        ts as unknown as {
+          getModeForUsageLocation?: (
+            file: Ts.SourceFile,
+            usage: Ts.StringLiteralLike,
+            options?: Ts.CompilerOptions
+          ) => Ts.ResolutionMode;
+        }
+      ).getModeForUsageLocation;
+      return resolveOne(literal.text, containingFile, modeOf?.(sourceFile, literal, options));
+    });
 
   const entry = `${formDirectory}/index.tsx`;
   const missing = reformerSpecifiers(files).filter(
@@ -305,7 +359,9 @@ function typecheckModule(
   }
 
   const roots = [...overlay.keys()].filter((name) => /\.tsx?$/.test(name));
-  const program = ts.createProgram(roots, options, host);
+  // Прошлая программа каталога: компилятор переиспользует её файлы и найденные модули.
+  const program = ts.createProgram(roots, options, host, memo.program);
+  memo.program = program;
   const diagnostics: TypeDiagnostic[] = [];
   for (const rootName of roots) {
     const sourceFile = program.getSourceFile(rootName);

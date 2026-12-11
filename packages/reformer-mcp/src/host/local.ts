@@ -12,7 +12,6 @@ import { createHash } from 'node:crypto';
 import { createCliFormWorkspace } from '../local/form-workspace.js';
 import { createCliIssueSink } from '../local/issue-sink.js';
 import { localPlatformStatus } from '../local/status.js';
-import { createCliSpecSource } from '../local/spec-source.js';
 import { loadUiKitCatalog } from '../local/ui-kit-catalog.js';
 import {
   DEFAULT_DIR_KEY,
@@ -47,8 +46,6 @@ function withHash(json: unknown): { readonly hash: string; readonly json: unknow
 export interface LocalHost {
   directory(key: string): HostDirectory;
   above(key: string, name: string): string[];
-  spec(ref: string): string | null;
-  specBase(): string;
   issuesLocation(): string;
   /** Каталог кита с отпечатком; `null` — кит не установлен. */
   uiKitCatalog(): { readonly hash: string; readonly json: unknown } | null;
@@ -64,7 +61,6 @@ export interface LocalHost {
  */
 export function createLocalHost(start?: string): LocalHost {
   const workspace = createCliFormWorkspace(start);
-  const specs = createCliSpecSource();
   const issues = createCliIssueSink();
   const open = (key: string) => workspace.open(key === DEFAULT_DIR_KEY ? null : key);
 
@@ -92,8 +88,6 @@ export function createLocalHost(start?: string): LocalHost {
       const opened = open(key);
       return opened.ok ? (opened.directory.above?.(name) ?? []) : [];
     },
-    spec: (ref) => specs.read(ref),
-    specBase: () => specs.describe?.() ?? process.cwd(),
     issuesLocation: () => issues.location(),
     uiKitCatalog: () => withHash(loadUiKitCatalog()),
     async typecheck(key, files) {
