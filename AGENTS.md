@@ -17,14 +17,17 @@
 
 ### MCP-сервер
 
-`@reformer/mcp` — единая точка справки: клиент сервиса ReFormer (нужен ключ `REFORMER_API_KEY`).
-Регистрация в Claude Code:
+`@reformer/mcp` — клиент закрытого сервиса ReFormer для ИИ-ассистентов (нужен ключ
+`REFORMER_API_KEY`): ассистент описывает форму вызовами конструктора, а сервер собирает модуль формы
+и проверяет типы. Регистрация в Claude Code:
 
 ```bash
 claude mcp add --transport stdio reformer --env REFORMER_API_KEY=<ключ> -- npx -y @reformer/mcp
 ```
 
-По умолчанию — два инструмента, `search` и `execute` (форма собирается конструктором по плану сервиса). С `REFORMER_SURFACE=tools`: 10 tools (`choose_api`, `get_context`, `get_symbol_docs`, `find_recipe`, `search_docs`, `list_symbols`, `plan_form`, `form_build`, `validate_form`, `report_issue`); resources `reformer://guide`, `reformer://status`, `reformer://catalog`, `reformer://docs/<пакет>[/<раздел>]`; prompts `start-here`, `add-feature`, `to-renderer`, `review`. Форма создаётся одним путём: грамматика `form_build {"grammar":"base"}` → `form_build {"dir":…,"intent":{…}}` (модуль собирает сервис, файлы пишет клиент; форма — её код, правка шлёт только свои записи, ручной код остаётся); `generate_form` удалён в 7.0. Подробно — [packages/reformer-mcp/README.md](packages/reformer-mcp/README.md) и [обзор MCP](projects/reformer-doc/docs/mcp/overview.md).
+Подключение — [страница MCP-сервера](projects/reformer-doc/docs/mcp/overview.md) и
+[README клиента](packages/reformer-mcp/README.md); замеры агента с сервером и без —
+[отчёт](projects/reformer-doc/src/pages/benchmark/mcp.mdx).
 
 ### Эталонные примеры
 

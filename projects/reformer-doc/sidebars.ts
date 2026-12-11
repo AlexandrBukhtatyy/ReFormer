@@ -397,15 +397,8 @@ const sidebars: SidebarsConfig = {
     },
   ],
 
-  // ── MCP: сервер для AI-ассистентов ─────────────────────────────────────────
-  mcpSidebar: [
-    'mcp/overview',
-    'mcp/quick-start',
-    'mcp/tools',
-    'mcp/diagnostic-codes',
-    'mcp/prompts',
-    'mcp/examples',
-  ],
+  // ── MCP: сервер для AI-ассистентов — описание, подключение и ссылка на отчёт замеров ──
+  mcpSidebar: ['mcp/overview'],
 
   // ── Builder: визуальный редактор форм и его плагины ───────────────────────
   builderSidebar: [

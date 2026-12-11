@@ -1897,7 +1897,7 @@
     "message": "Token savings"
   },
   "homepage.hidden.tokens.text": {
-    "message": "With MCP, creating a form takes almost 9 times fewer tokens. Form code is 2–2.5 times shorter — less for the model to read and write."
+    "message": "With MCP, creating a form takes 6 times fewer tokens. Form code is 2–2.5 times shorter — less for the model to read and write."
   },
   "homepage.hidden.bugs.title": {
     "message": "Fewer bugs by design"

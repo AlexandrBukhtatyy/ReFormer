@@ -152,9 +152,6 @@ compute(model.$.total, () => model.price * model.quantity);
 compute(model.$.a, () => model.b + 1, { when: () => model.a !== model.b + 1 });
 ```
 
-ИИ-ассистент с [MCP-сервером ReFormer](/docs/mcp/tools) проверяет граф заранее: инструмент
-`validate_form` с `kind: 'behaviors'` находит циклы по списку «цель — какие поля читает».
-
 ## Подводные камни
 
 - **Не читайте `model.get()` внутри `compute`.** Это снимок без подписки: пересчёта не будет.

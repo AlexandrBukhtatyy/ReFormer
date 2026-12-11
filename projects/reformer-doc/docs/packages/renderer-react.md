@@ -110,7 +110,7 @@ export function SignInPage() {
 | `RenderNodeFn`, `ContainerComponentProps`                 | пропы своих контейнеров                                                  |
 | `RenderNodeComponent`, `useRenderContext`                 | отрисовка отдельного узла и настройки рендерера внутри своего компонента |
 
-Полный список — в README пакета и в справке MCP (`get_symbol_docs`).
+Полный список — в README пакета.
 
 ## Подводные камни
 
