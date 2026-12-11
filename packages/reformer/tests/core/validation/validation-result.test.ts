@@ -221,6 +221,23 @@ describe('runValidation и applyValidationResult — сбор отдельно �
     expect(form.name.valid.value).toBe(true);
   });
 
+  it('результат, собранный вручную (ответ сервера), ложится поверх прогона; пустой — гасит', async () => {
+    const { model, form } = build();
+    applyValidationResult(await runValidation(model, nameRequired));
+    expect(form.name.issues.value.map((issue) => issue.code)).toEqual(['required']);
+
+    // Без меток определений: результат не от runValidation — заменяет замечания прогона целиком.
+    applyValidationResult({
+      status: 'invalid',
+      issues: new Map([[model.$.name, [{ code: 'server.taken', message: 'Занято' }]]]),
+      failures: [],
+    });
+    expect(form.name.issues.value.map((issue) => issue.code)).toEqual(['server.taken']);
+
+    applyValidationResult({ status: 'valid', issues: new Map([[model.$.name, []]]), failures: [] });
+    expect(form.name.issues.value).toEqual([]);
+  });
+
   it('отменённый результат не разносится', async () => {
     const { model, form } = build({ login: 'ivan' });
     const answers = [deferred<null>(), deferred<{ code: string; message: string } | null>()];

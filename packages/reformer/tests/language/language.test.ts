@@ -104,9 +104,11 @@ describe('createLanguage — загрузка и показанный язык',
     const onError = vi.fn();
     const language = createLanguage({ load, initial: 'ru', detect: null, onError });
     await resolve('ru', RU);
-    const failed = language.set('en');
+    // Ожидание отказа — до отклонения загрузки: `reject` ждёт и макрозадачу, и промис `set`, у
+    // которого ещё нет обработчика, Node отметил бы как необработанный — vitest считает это ошибкой.
+    const failed = expect(language.set('en')).rejects.toThrow('сеть');
     await reject('en', new Error('сеть'));
-    await expect(failed).rejects.toThrow('сеть');
+    await failed;
     expect(language.code.value).toBe('ru');
     expect((language.error.value as Error).message).toBe('сеть');
     expect(onError).toHaveBeenCalledWith(expect.any(Error), 'en');

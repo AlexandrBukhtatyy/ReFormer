@@ -99,6 +99,9 @@ describe('collections — applyEach', () => {
 
     expect(attach((m) => m.$.address)).toThrowError(/applyEach\("address"\): цель — группа/);
     expect(attach((m) => m.$.title)).toThrowError(/applyEach\("title"\): цель — поле-лист/);
+    // Цель без пути — сообщение без него: пустая цель и объект не из модели.
+    expect(attach(() => null)).toThrowError(/applyEach: цель — null, а нужен массив/);
+    expect(attach(() => ({}))).toThrowError(/applyEach: цель — не ручка модели/);
     expect(rowRuns).not.toHaveBeenCalled();
   });
 

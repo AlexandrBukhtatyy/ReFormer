@@ -8,7 +8,7 @@ import { createFormFromModel } from '../../../src/form/create-form';
 import { rawNode } from '../../../src/form/nodes/node-kind';
 import type { FormGroupNode } from '../../../src/form/nodes/form-group-node';
 import { isLazyLeaf } from '../../../src/form/nodes/lazy-leaf';
-import { getNodeForSignal } from '../../../src/form/signal-node-registry';
+import { GLOBAL_NODES, getNodeForSignal } from '../../../src/form/signal-node-registry';
 
 interface Profile {
   email: string;
@@ -84,5 +84,23 @@ describe('ленивый лист группы', () => {
 
     expect(getNodeForSignal(model.$.name)).toBe(form.name);
     expect(built(group, 'email')).toBe(false);
+  });
+});
+
+describe('общий реестр вне сборки (GLOBAL_NODES)', () => {
+  it('ленивый лист записывается своей нодой; привязка узла и корень — без действия', () => {
+    const { model, group } = createProfile();
+    const handle = {};
+    const slot = group.childAt('email');
+    expect(isLazyLeaf(slot)).toBe(true);
+
+    GLOBAL_NODES.register(handle, slot as Parameters<typeof GLOBAL_NODES.register>[1]);
+
+    expect(GLOBAL_NODES.get(handle)).toBe(getNodeForSignal(model.$.email));
+    expect(() => {
+      GLOBAL_NODES.bind({} as Parameters<typeof GLOBAL_NODES.bind>[0], slot as never);
+      GLOBAL_NODES.attachRoot(group as never, {} as never);
+    }).not.toThrow();
+    expect(GLOBAL_NODES.seq).toBe(0);
   });
 });

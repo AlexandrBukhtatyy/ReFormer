@@ -169,6 +169,32 @@ describe('bindFieldProps', () => {
     expect(props.defaultChecked).toBe(true);
     expect(props).not.toHaveProperty('checked');
   });
+
+  it('uncontrolled без toValue и fromEmit — значение и эмит как есть', () => {
+    const s = { ...seam(), control: signalSource('Анна') };
+    const props = bindFieldProps({ uncontrolled: true }, s);
+
+    expect(props.defaultValue).toBe('Анна');
+    (props.onChange as (v: unknown) => void)('Иван');
+    expect(s.onChange).toHaveBeenCalledWith('Иван');
+    expect(props.onBlur).toBe(s.onBlur);
+  });
+
+  it('uncontrolled с valueProp без default-пропа и своим bindBlur', () => {
+    const s = { ...seam(), control: signalSource('x') };
+    const adapter: FieldAdapter = {
+      uncontrolled: true,
+      valueProp: 'files',
+      bindBlur: (onBlur) => ({ onFocusOut: onBlur }),
+    };
+    const props = bindFieldProps(adapter, s);
+
+    expect(props).not.toHaveProperty('defaultValue');
+    expect(props).not.toHaveProperty('files');
+    expect(props.onFocusOut).toBe(s.onBlur);
+    expect(props).not.toHaveProperty('onBlur');
+    expect(typeof props.ref).toBe('function');
+  });
 });
 
 describe('hasInlineLabel', () => {

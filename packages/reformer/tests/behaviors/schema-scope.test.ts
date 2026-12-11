@@ -282,3 +282,31 @@ describe('Управление узлом схемы', () => {
     expect(scope.node('other').getRef()).not.toBe(ref);
   });
 });
+
+describe('Сброс правок схемы внутри поведения', () => {
+  it('сброс снимает запись поведения; снятие поведения не трогает чужие правки', () => {
+    const model = createShape();
+    const controller = createSchemaController();
+    const form = createFormFromModel<Shape>({
+      model,
+      schemaController: controller,
+      behavior: defineFormBehavior<Shape>(({ schema }) => {
+        schema.node('a').setHidden(true).resetHidden();
+        schema.node('b').patchProps({ title: 'x' }).resetProps();
+        schema.node('c').resetHidden().resetProps(); // записей поведения у узла нет
+        schema.node('d').patchProps({ title: 'своё' });
+      }),
+    });
+    const root = controller.scopeOf(model);
+    const maps = root.__overrideMaps;
+
+    expect(maps.hiddenOverrides.has('a')).toBe(false);
+    expect(maps.propsOverrides.has('b')).toBe(false);
+
+    root.node('d').patchProps({ title: 'чужое' }); // проп переписали после поведения
+    (form as unknown as { dispose(): void }).dispose();
+
+    expect(maps.propsOverrides.get('d')).toEqual({ title: 'чужое' });
+    expect(maps.hiddenOverrides.has('a')).toBe(false);
+  });
+});
