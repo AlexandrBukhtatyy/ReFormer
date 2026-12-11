@@ -33,7 +33,7 @@ import {
   type Series,
   type View,
 } from './models';
-import { fmtRatio, fmtTokens, fmtUsd, percent } from './format';
+import { fmtRatio, fmtTokens, fmtUsd, paceOf, percent } from './format';
 import type { ArmId, ArmSummary, Operation } from './types';
 import styles from './mcp-benchmark.module.css';
 
@@ -46,22 +46,22 @@ export function useLang(): Lang {
 
 export const ARM_LABELS: Record<ArmId, Record<Lang, string>> = {
   'no-mcp': { ru: 'Без MCP', en: 'No MCP' },
-  'mcp-code-plan': { ru: 'С MCP', en: 'With MCP' },
+  mcp: { ru: 'С MCP', en: 'With MCP' },
 };
 
 export const ARM_FILL: Record<ArmId, string> = {
   'no-mcp': styles.fill_none,
-  'mcp-code-plan': styles.fill_dsl,
+  mcp: styles.fill_dsl,
 };
 
 /** Заливка плеча в цвете модели (все модели): цвет задаёт `--series`. */
 const MODEL_FILL: Record<ArmId, string> = {
   'no-mcp': styles.modelFill_none,
-  'mcp-code-plan': styles.modelFill_dsl,
+  mcp: styles.modelFill_dsl,
 };
 
 const BASELINE: ArmId = 'no-mcp';
-const BEST_MCP: ArmId = 'mcp-code-plan';
+const BEST_MCP: ArmId = 'mcp';
 
 const TEXT = {
   ru: {
@@ -92,6 +92,7 @@ const TEXT = {
     score: 'Средний счёт проверок',
     scoreHint: 'доля пройденных проверок, 0–1',
     min: 'мин',
+    sec: 'с',
     opsShort: {
       create: 'создание',
       edit: 'правки',
@@ -149,6 +150,7 @@ const TEXT = {
     score: 'Mean check score',
     scoreHint: 'share of passed checks, 0–1',
     min: 'min',
+    sec: 's',
     opsShort: {
       create: 'create',
       edit: 'edits',
@@ -241,9 +243,14 @@ export function checkLabel(check: string, lang: Lang): string {
   return check;
 }
 
+/** Время прогона: меньше минуты — в секундах, иначе 0,3 и 0,4 минуты слились бы в «0.3 мин». */
 export const fmtMinutes = (value: number | null, lang: Lang): string =>
-  value === null ? '—' : `${value < 10 ? value.toFixed(1) : Math.round(value)} ${TEXT[lang].min}`;
-// Форматы без зависимостей живут в format.ts (их берёт и лендинг); здесь — для графиков отчёта.
+  value === null
+    ? '—'
+    : value < 1
+      ? `${Math.round(value * 60)} ${TEXT[lang].sec}`
+      : `${value < 10 ? value.toFixed(1) : Math.round(value)} ${TEXT[lang].min}`;
+// Форматы без зависимостей живут в format.ts (их берёт и главная); здесь — для графиков отчёта.
 export { fmtTokens, fmtUsd };
 
 // ---------- модели: подписи, заливка, наведение ----------
@@ -574,6 +581,16 @@ function SummaryTiles({ view }: { view: View }): ReactNode {
   // это то же отношение сумм.
   const perRun = (s: ArmSummary) => (s.runs > 0 ? s.minutesTotal / s.runs : null);
   const sameRuns = none.runs === dsl.runs;
+  // «Быстрее» или «медленнее» — только при заметной разнице (paceOf): у Sonnet 10 декабря 2026 года
+  // ×1.0 подписывался «быстрее». Медленнее — кратность в обратную сторону, чтобы она была больше 1.
+  const pace = paceOf(perRun(none), perRun(dsl));
+  const speedValue =
+    pace === 'slower' ? ratio(perRun(dsl), perRun(none)) : ratio(perRun(none), perRun(dsl));
+  const paceWord = {
+    faster: lang === 'en' ? 'faster' : 'быстрее',
+    slower: lang === 'en' ? 'slower' : 'медленнее',
+    same: lang === 'en' ? 'the same time' : 'столько же времени',
+  }[pace];
   // Локальная модель стоимости не считает: плитка показывает платную модель на тех же задачах.
   const paid =
     dsl.costTotal === null
@@ -625,14 +642,14 @@ function SummaryTiles({ view }: { view: View }): ReactNode {
     },
     {
       kicker: t.speed,
-      value: ratio(perRun(none), perRun(dsl)),
+      value: speedValue,
       caption: sameRuns
         ? lang === 'en'
-          ? `faster: ${fmtMinutes(dsl.minutesTotal, lang)} for ${dsl.runs} runs ${t.vs} ${fmtMinutes(none.minutesTotal, lang)}`
-          : `быстрее: ${fmtMinutes(dsl.minutesTotal, lang)} на ${t.runs(dsl.runs)} ${t.vs} ${fmtMinutes(none.minutesTotal, lang)}`
+          ? `${paceWord}: ${fmtMinutes(dsl.minutesTotal, lang)} for ${dsl.runs} runs ${t.vs} ${fmtMinutes(none.minutesTotal, lang)}`
+          : `${paceWord}: ${fmtMinutes(dsl.minutesTotal, lang)} на ${t.runs(dsl.runs)} ${t.vs} ${fmtMinutes(none.minutesTotal, lang)}`
         : lang === 'en'
-          ? `faster per run on average: ${fmtMinutes(dsl.minutesTotal, lang)} for ${dsl.runs} runs ${t.vs} ${fmtMinutes(none.minutesTotal, lang)} for ${none.runs}`
-          : `быстрее в среднем на прогон: ${fmtMinutes(dsl.minutesTotal, lang)} на ${t.runs(dsl.runs)} ${t.vs} ${fmtMinutes(none.minutesTotal, lang)} на ${t.runs(none.runs)}`,
+          ? `${paceWord} per run on average: ${fmtMinutes(dsl.minutesTotal, lang)} for ${dsl.runs} runs ${t.vs} ${fmtMinutes(none.minutesTotal, lang)} for ${none.runs}`
+          : `${paceWord} в среднем на прогон: ${fmtMinutes(dsl.minutesTotal, lang)} на ${t.runs(dsl.runs)} ${t.vs} ${fmtMinutes(none.minutesTotal, lang)} на ${t.runs(none.runs)}`,
       note:
         lang === 'en'
           ? `median run: ${fmtMinutes(dsl.minutesMedian, lang)} ${t.vs} ${fmtMinutes(none.minutesMedian, lang)}`

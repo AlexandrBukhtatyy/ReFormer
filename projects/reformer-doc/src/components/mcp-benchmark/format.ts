@@ -1,6 +1,6 @@
 /**
  * Формулы и форматы чисел замеров MCP без зависимостей: их берут инфографика отчёта
- * (McpBenchmark.tsx), карточка отчёта на странице-списке /benchmark и секция лендинга — числа везде
+ * (McpBenchmark.tsx) и карточка отчёта на главной и на странице «Отчёты» (headline.ts) — числа везде
  * совпадают. Модуль не тянет models.ts с данными всех моделей.
  */
 
@@ -14,6 +14,20 @@ export const percent = (passes: number, runs: number): number => (runs ? (passes
 /** Доля пройденных прогонов, целым процентом. */
 export const passRate = (s: { passes: number; runs: number }): number =>
   Math.round(percent(s.passes, s.runs));
+
+/**
+ * Время плеч сравнивается словом «быстрее» или «медленнее», только когда одно отличается от другого
+ * хотя бы на десятую. При меньшей разнице плитки пишут «столько же времени»: на замере 10 декабря
+ * 2026 года ×1.0 подписывался «быстрее».
+ */
+export type Pace = 'faster' | 'slower' | 'same';
+
+/** Темп MCP против базы по их времени: `none` — без MCP, `mcp` — с ним. */
+export const paceOf = (none: number | null, mcp: number | null): Pace => {
+  if (none === null || mcp === null || none <= 0 || mcp <= 0) return 'same';
+  if (none / mcp >= 1.1) return 'faster';
+  return mcp / none >= 1.1 ? 'slower' : 'same';
+};
 
 /** «×4.3» — во сколько раз `a` больше `b`; без данных — «—». */
 export const timesLabel = (a: number | null, b: number | null): string =>

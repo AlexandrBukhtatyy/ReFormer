@@ -1,0 +1,639 @@
+[
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "search",
+    "code": "return {form: form && form.outline, project, api: api.map(a=>`${a.on}.${a.signature} — ${a.doc.slice(0,160)}`)}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "search",
+    "code": "const names=['removeOption','digit','rule','sameAs','warning','future','minAge','asyncCheck','hideWhen','enableWhen','disableWhen','resetWhen','transform','exclusive','setOnChange','startRows','addLabel','min','max','sync','copyFrom','check','when','showWhen','compute','section','fields','after','array','column','submit','title','required','component','pattern','mask','type','options','initial','rule','int','integer'];\nreturn api.filter(a=>names.includes(a.name)&&a.on!=='Step').map(a=>`${a.on}.${a.signature}\\n  ${a.doc}${a.example?'\\n  ex: '+a.example:''}`).slice(0,60).join('\\n').slice(0,5900)",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "search",
+    "code": "const names=['resetWhen','transform','exclusive','setOnChange','startRows','addLabel','sync','copyFrom','compute','column','required','int','integer','disableWhen','digit'];\nreturn api.filter(a=>names.includes(a.name)||a.on==='Rows'||a.on==='Section').map(a=>`${a.on}.${a.signature}\\n  ${a.doc}${a.example?'\\n  ex: '+a.example:''}`).filter((s,i)=>!/^Field\\.(required|digit)/.test(s)).join('\\n')",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "search",
+    "code": "return api.filter(a=>/rule|check|custom|function/i.test(a.name+a.signature+a.doc)).map(a=>`${a.on}.${a.signature}\\n  ${a.doc}`).filter(s=>/^Field\\.(rule|check|asyncCheck|pattern|removeRule)|custom|named|Form\\./i.test(s)).join('\\n').slice(0,5000)",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.title(\"Оформление заказа в интернет-магазине\", \"OrderForm\");\nf.add(\"customerType\",\"Тип покупателя\").options([{value:\"person\",label:\"Физическое лицо\"},{value:\"company\",label:\"Юридическое лицо\"}]).component(\"RadioGroup\").initial(\"person\").required(\"Выберите тип покупателя\");\nf.add(\"contact.lastName\",\"Фамилия\").required(\"Введите фамилию\").minLength(2,\"Минимум 2 символа\");\nf.add(\"contact.firstName\",\"Имя\").required(\"Введите имя\").minLength(2,\"Минимум 2 символа\");\nf.add(\"email\",\"Email\").required(\"Введите email\").email(\"Некорректный email\");\nf.add(\"phone\",\"Телефон\").mask(\"+7 (999) 999-99-99\").required(\"Введите телефон\").pattern(/^\\+7 \\(\\d{3}\\) \\d{3}-\\d{2}-\\d{2}$/,\"Формат +7 (999) 999-99-99\");\nf.add(\"birthDate\",\"Дата рождения\").type(\"date\").required(\"Укажите дату рождения\").minAge(18,\"Покупателю должно быть не меньше 18 лет\").when(m=>m.customerType===\"person\");\nf.add(\"company.name\",\"Название организации\").required(\"Введите название организации\").when(m=>m.customerType===\"company\");\nf.add(\"company.inn\",\"ИНН\").required(\"Введите ИНН\").pattern(/^\\d{10}$/,\"ИНН — 10 цифр\").check(v=>!/^\\d{10}$/.test(v.company.inn) || ((Number(v.company.inn[0])*2+Number(v.company.inn[1])*4+Number(v.company.inn[2])*10+Number(v.company.inn[3])*3+Number(v.company.inn[4])*5+Number(v.company.inn[5])*9+Number(v.company.inn[6])*4+Number(v.company.inn[7])*6+Number(v.company.inn[8])*8)%11)%10===Number(v.company.inn[9]),\"Неверная контрольная сумма ИНН\").when(m=>m.customerType===\"company\");\nf.add(\"deliveryMethod\",\"Способ получения\").options([{value:\"pickup\",label:\"Самовывоз\"},{value:\"courier\",label:\"Курьер\"},{value:\"post\",label:\"Почта\"}]).component(\"Select\").initial(\"pickup\").required(\"Выберите способ получения\");\nfor (const [p, withRule] of [[\"deliveryAddress\"],[\"billingAddress\"]]) {}\nf.add(\"deliveryAddress.city\",\"Город\").required(\"Введите город\").when(m=>m.deliveryMethod!==\"pickup\");\nf.add(\"deliveryAddress.street\",\"Улица\").required(\"Введите улицу\").when(m=>m.deliveryMethod!==\"pickup\");\nf.add(\"deliveryAddress.house\",\"Дом\").required(\"Введите дом\").when(m=>m.deliveryMethod!==\"pickup\");\nf.add(\"deliveryDate\",\"Дата доставки\").type(\"date\").component(\"DatePicker\").required(\"Выберите дату доставки\").future(\"Дата доставки — не раньше завтрашнего дня\").when(m=>m.deliveryMethod===\"courier\").showWhen(m=>m.deliveryMethod===\"courier\").resetWhen(m=>m.deliveryMethod!==\"courier\");\nf.add(\"billingSame\",\"Адрес для счёта совпадает с адресом доставки\").type(\"boolean\").initial(true);\nf.add(\"billingAddress.city\",\"Город\").required(\"Введите город\").when(m=>!m.billingSame);\nf.add(\"billingAddress.street\",\"Улица\").required(\"Введите улицу\").when(m=>!m.billingSame);\nf.add(\"billingAddress.house\",\"Дом\").required(\"Введите дом\").when(m=>!m.billingSame);\nf.field(\"deliveryAddress\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.field(\"billingAddress\").copyFrom(\"deliveryAddress\",m=>m.billingSame).disableWhen(m=>m.billingSame);\n\nconst items=f.array(\"items\",\"Товары\",{min:1,max:10}).required(\"Добавьте хотя бы один товар\").min(1,\"Добавьте хотя бы один товар\").max(10,\"Не больше 10 товаров\").addLabel(\"+ Добавить товар\");\nitems.column(\"title\",\"Наименование\").required(\"Введите наименование\");\nitems.column(\"quantity\",\"Количество\").type(\"number\").initial(1).required(\"Укажите количество\").rule(\"integer()\",\"Количество — целое число\").min(1,\"Минимум 1\").max(99,\"Максимум 99\");\nitems.column(\"price\",\"Цена\").type(\"number\").required(\"Укажите цену\").min(0,\"Цена не может быть отрицательной\");\nitems.column(\"lineTotal\",\"Сумма\").type(\"number\").initial(0).readonly().compute(r=>(Number(r.quantity)||0)*(Number(r.price)||0));\nf.add(\"subtotal\",\"Сумма товаров\").type(\"number\").initial(0).readonly().compute(m=>m.items.reduce((s,i)=>s+(Number(i.lineTotal)||0),0));\n\nf.add(\"promoCode\",\"Промокод\").optional().transform(v=>String(v??\"\").toUpperCase()).asyncCheck(v=>!v||v===\"SALE10\"||v===\"SALE20\",{delay:300,message:\"Промокод не найден\"});\nf.add(\"discount\",\"Скидка, %\").type(\"number\").component(\"Slider\").initial(0).step(5).min(0,\"Скидка не может быть отрицательной\").max(30,\"Скидка не больше 30%\").enableWhen(m=>m.customerType===\"company\",{resetOnDisable:true});\nf.add(\"total\",\"Итого\").type(\"number\").initial(0).readonly().compute(m=>Math.round(Number(m.subtotal||0)*(1-Number(m.discount||0)/100)*100)/100).warning(v=>v.total<=100000,\"Крупный заказ: менеджер свяжется для подтверждения\");\nf.add(\"paymentMethod\",\"Способ оплаты\").options([{value:\"card\",label:\"Картой онлайн\"},{value:\"cash\",label:\"При получении\"},{value:\"invoice\",label:\"По счёту\"}]).component(\"RadioGroup\").initial(\"card\").required(\"Выберите способ оплаты\").check(v=>v.paymentMethod!==\"invoice\"||v.customerType===\"company\",\"Оплата по счёту — только для юридических лиц\").setOnChange(\"customerType\",m=>m.customerType===\"person\"&&m.paymentMethod===\"invoice\",\"card\");\nf.add(\"receiptEmail\",\"Email для чека\").email(\"Некорректный email для чека\").sync(\"email\");\nf.add(\"comment\",\"Комментарий к заказу\").component(\"Textarea\").maxLength(500,\"Не больше 500 символов\");\n\nconst rec=f.array(\"recipients\",\"Кому отправлять уведомления\");\nrec.column(\"email\",\"Email получателя\").required(\"Введите email получателя\").email(\"Некорректный email получателя\");\nrec.column(\"primary\",\"Основной получатель\").type(\"boolean\").initial(false).exclusive();\nrec.startRows([{primary:true}]).addLabel(\"+ Добавить получателя\");\nf.add(\"agreeTerms\",\"Согласен с условиями оферты\").type(\"boolean\").initial(false).required(\"Нужно принять условия оферты\");\nf.add(\"newsletter\",\"Получать новости и акции\").type(\"boolean\").component(\"Switch\").initial(false);\nf.add(\"sources\",\"Как вы о нас узнали\").options([{value:\"search\",label:\"Поиск\"},{value:\"friends\",label:\"Друзья\"},{value:\"ads\",label:\"Реклама\"},{value:\"other\",label:\"Другое\"}]).component(\"SelectMulti\").optional();\n\nf.section(\"Покупатель\").fields(\"customerType\",\"contact.lastName\",\"contact.firstName\",\"email\",\"phone\",\"birthDate\");\nf.section(\"Компания\").fields(\"company.name\",\"company.inn\").showWhen(m=>m.customerType===\"company\");\nf.section(\"Доставка\").fields(\"deliveryMethod\",\"deliveryAddress.city\",\"deliveryAddress.street\",\"deliveryAddress.house\",\"deliveryDate\",\"billingSame\",\"billingAddress.city\",\"billingAddress.street\",\"billingAddress.house\");\nf.section(\"Товары\").fields(\"items\",\"subtotal\");\nf.section(\"Оплата\").fields(\"promoCode\",\"discount\",\"total\",\"paymentMethod\",\"receiptEmail\",\"comment\");\nf.section(\"Подтверждение\").fields(\"recipients\",\"agreeTerms\",\"newsletter\",\"sources\");\nf.submit(\"Оформить заказ\",\"submitOrder\");\nconsole.log(await f.save());",
+    "answer": "✗ form_build: type errors: 11 — nothing written.",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "search",
+    "code": "return form ? form.outline.join(\"\\n\") : null",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.title(\"Оформление заказа в интернет-магазине\", \"OrderForm\");\nf.add(\"customerType\",\"Тип покупателя\").options([{value:\"person\",label:\"Физическое лицо\"},{value:\"company\",label:\"Юридическое лицо\"}]).component(\"RadioGroup\").initial(\"person\").required(\"Выберите тип покупателя\");\nf.add(\"contact.lastName\",\"Фамилия\").required(\"Введите фамилию\").minLength(2,\"Минимум 2 символа\");\nf.add(\"contact.firstName\",\"Имя\").required(\"Введите имя\").minLength(2,\"Минимум 2 символа\");\nf.add(\"email\",\"Email\").required(\"Введите email\").email(\"Некорректный email\");\nf.add(\"phone\",\"Телефон\").mask(\"+7 (999) 999-99-99\").required(\"Введите телефон\").pattern(/^\\+7 \\(\\d{3}\\) \\d{3}-\\d{2}-\\d{2}$/,\"Формат +7 (999) 999-99-99\");\nf.add(\"birthDate\",\"Дата рождения\").type(\"date\").required(\"Укажите дату рождения\").minAge(18,\"Покупателю должно быть не меньше 18 лет\").when(m=>m.customerType===\"person\");\nf.add(\"company.name\",\"Название организации\").required(\"Введите название организации\").when(m=>m.customerType===\"company\");\nf.add(\"company.inn\",\"ИНН\").required(\"Введите ИНН\").pattern(/^\\d{10}$/,\"ИНН — 10 цифр\").check(v=>!/^\\d{10}$/.test(String(v.company.inn)) || ((Number(String(v.company.inn)[0])*2+Number(String(v.company.inn)[1])*4+Number(String(v.company.inn)[2])*10+Number(String(v.company.inn)[3])*3+Number(String(v.company.inn)[4])*5+Number(String(v.company.inn)[5])*9+Number(String(v.company.inn)[6])*4+Number(String(v.company.inn)[7])*6+Number(String(v.company.inn)[8])*8)%11)%10===Number(String(v.company.inn)[9]),\"Неверная контрольная сумма ИНН\").when(m=>m.customerType===\"company\");\nf.add(\"deliveryMethod\",\"Способ получения\").options([{value:\"pickup\",label:\"Самовывоз\"},{value:\"courier\",label:\"Курьер\"},{value:\"post\",label:\"Почта\"}]).component(\"Select\").initial(\"pickup\").required(\"Выберите способ получения\");\nf.add(\"deliveryAddress.city\",\"Город\").required(\"Введите город\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryAddress.street\",\"Улица\").required(\"Введите улицу\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryAddress.house\",\"Дом\").required(\"Введите дом\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryDate\",\"Дата доставки\").type(\"date\").component(\"DatePicker\").required(\"Выберите дату доставки\").future(\"Дата доставки — не раньше завтрашнего дня\").when(m=>m.deliveryMethod===\"courier\").showWhen(m=>m.deliveryMethod===\"courier\").resetWhen(m=>m.deliveryMethod!==\"courier\");\nf.add(\"billingSame\",\"Адрес для счёта совпадает с адресом доставки\").type(\"boolean\").initial(true);\nf.add(\"billingAddress.city\",\"Город\").required(\"Введите город\").when(m=>!m.billingSame).copyFrom(\"deliveryAddress.city\",m=>m.billingSame).disableWhen(m=>m.billingSame);\nf.add(\"billingAddress.street\",\"Улица\").required(\"Введите улицу\").when(m=>!m.billingSame).copyFrom(\"deliveryAddress.street\",m=>m.billingSame).disableWhen(m=>m.billingSame);\nf.add(\"billingAddress.house\",\"Дом\").required(\"Введите дом\").when(m=>!m.billingSame).copyFrom(\"deliveryAddress.house\",m=>m.billingSame).disableWhen(m=>m.billingSame);\n\nconst items=f.array(\"items\",\"Товары\",{min:1,max:10}).min(1,\"Добавьте хотя бы один товар\").max(10,\"Не больше 10 товаров\").addLabel(\"+ Добавить товар\");\nitems.column(\"title\",\"Наименование\").required(\"Введите наименование\");\nitems.column(\"quantity\",\"Количество\").type(\"number\").initial(1).required(\"Укажите количество\").rule(\"integer()\",\"Количество — целое число\").min(1,\"Минимум 1\").max(99,\"Максимум 99\");\nitems.column(\"price\",\"Цена\").type(\"number\").required(\"Укажите цену\").min(0,\"Цена не может быть отрицательной\");\nitems.column(\"lineTotal\",\"Сумма\").type(\"number\").initial(0).readonly().compute(r=>(Number(r.quantity)||0)*(Number(r.price)||0));\nf.add(\"subtotal\",\"Сумма товаров\").type(\"number\").initial(0).readonly().compute(m=>m.items.reduce((s,i)=>s+(Number(i.lineTotal)||0),0));\n\nf.add(\"promoCode\",\"Промокод\").optional().transform(v=>String(v??\"\").toUpperCase()).asyncCheck(v=>!v||v===\"SALE10\"||v===\"SALE20\",{delay:300,message:\"Промокод не найден\"});\nf.add(\"discount\",\"Скидка, %\").type(\"number\").component(\"Slider\").initial(0).step(5).min(0,\"Скидка не может быть отрицательной\").max(30,\"Скидка не больше 30%\").enableWhen(m=>m.customerType===\"company\",{resetOnDisable:true});\nf.add(\"total\",\"Итого\").type(\"number\").initial(0).readonly().compute(m=>Math.round(Number(m.subtotal||0)*(1-Number(m.discount||0)/100)*100)/100).warning(v=>Number(v.total)<=100000,\"Крупный заказ: менеджер свяжется для подтверждения\");\nf.add(\"paymentMethod\",\"Способ оплаты\").options([{value:\"card\",label:\"Картой онлайн\"},{value:\"cash\",label:\"При получении\"},{value:\"invoice\",label:\"По счёту\"}]).component(\"RadioGroup\").initial(\"card\").required(\"Выберите способ оплаты\").check(v=>v.paymentMethod!==\"invoice\"||v.customerType===\"company\",\"Оплата по счёту — только для юридических лиц\").setOnChange(\"customerType\",m=>m.customerType===\"person\"&&m.paymentMethod===\"invoice\",\"card\");\nf.add(\"receiptEmail\",\"Email для чека\").email(\"Некорректный email для чека\").sync(\"email\");\nf.add(\"comment\",\"Комментарий к заказу\").component(\"Textarea\").maxLength(500,\"Не больше 500 символов\");\n\nconst rec=f.array(\"recipients\",\"Кому отправлять уведомления\");\nrec.column(\"email\",\"Email получателя\").required(\"Введите email получателя\").email(\"Некорректный email получателя\");\nrec.column(\"primary\",\"Основной получатель\").type(\"boolean\").initial(false).exclusive();\nrec.startRows([{primary:true}]).addLabel(\"+ Добавить получателя\");\nf.add(\"agreeTerms\",\"Согласен с условиями оферты\").type(\"boolean\").initial(false).required(\"Нужно принять условия оферты\");\nf.add(\"newsletter\",\"Получать новости и акции\").type(\"boolean\").component(\"Switch\").initial(false);\nf.add(\"sources\",\"Как вы о нас узнали\").options([{value:\"search\",label:\"Поиск\"},{value:\"friends\",label:\"Друзья\"},{value:\"ads\",label:\"Реклама\"},{value:\"other\",label:\"Другое\"}]).component(\"SelectMulti\").optional();\n\nf.section(\"Покупатель\").fields(\"customerType\",\"contact.lastName\",\"contact.firstName\",\"email\",\"phone\",\"birthDate\");\nf.section(\"Компания\").fields(\"company.name\",\"company.inn\").showWhen(m=>m.customerType===\"company\");\nf.section(\"Доставка\").fields(\"deliveryMethod\",\"deliveryAddress.city\",\"deliveryAddress.street\",\"deliveryAddress.house\",\"deliveryDate\",\"billingSame\",\"billingAddress.city\",\"billingAddress.street\",\"billingAddress.house\");\nf.section(\"Товары\").fields(\"items\",\"subtotal\");\nf.section(\"Оплата\").fields(\"promoCode\",\"discount\",\"total\",\"paymentMethod\",\"receiptEmail\",\"comment\");\nf.section(\"Подтверждение\").fields(\"recipients\",\"agreeTerms\",\"newsletter\",\"sources\");\nf.submit(\"Оформить заказ\",\"submitOrder\");\nconst r = await f.save();\nconsole.log(r.split(\"\\n\").filter(l=>!l.startsWith(\"- ✓\")).join(\"\\n\"));",
+    "answer": "✗ form_build: type errors: 11 — nothing written.",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.title(\"Оформление заказа в интернет-магазине\", \"OrderForm\");\nf.add(\"customerType\",\"Тип покупателя\").options([{value:\"person\",label:\"Физическое лицо\"},{value:\"company\",label:\"Юридическое лицо\"}]).component(\"RadioGroup\").initial(\"person\").required(\"Выберите тип покупателя\");\nf.add(\"contact.lastName\",\"Фамилия\").required(\"Введите фамилию\").minLength(2,\"Минимум 2 символа\");\nf.add(\"contact.firstName\",\"Имя\").required(\"Введите имя\").minLength(2,\"Минимум 2 символа\");\nf.add(\"email\",\"Email\").required(\"Введите email\").email(\"Некорректный email\");\nf.add(\"phone\",\"Телефон\").mask(\"+7 (999) 999-99-99\").required(\"Введите телефон\").pattern(/^\\+7 \\(\\d{3}\\) \\d{3}-\\d{2}-\\d{2}$/,\"Формат +7 (999) 999-99-99\");\nf.add(\"birthDate\",\"Дата рождения\").type(\"date\").required(\"Укажите дату рождения\").minAge(18,\"Покупателю должно быть не меньше 18 лет\").when(m=>m.customerType===\"person\");\nf.add(\"company.name\",\"Название организации\").required(\"Введите название организации\").when(m=>m.customerType===\"company\");\nf.add(\"company.inn\",\"ИНН\").required(\"Введите ИНН\").pattern(/^\\d{10}$/,\"ИНН — 10 цифр\").check(v=>!v.company.inn || !/^\\d{10}$/.test(v.company.inn) || ((Number(v.company.inn[0])*2+Number(v.company.inn[1])*4+Number(v.company.inn[2])*10+Number(v.company.inn[3])*3+Number(v.company.inn[4])*5+Number(v.company.inn[5])*9+Number(v.company.inn[6])*4+Number(v.company.inn[7])*6+Number(v.company.inn[8])*8)%11)%10===Number(v.company.inn[9]),\"Неверная контрольная сумма ИНН\").when(m=>m.customerType===\"company\");\nf.add(\"deliveryMethod\",\"Способ получения\").options([{value:\"pickup\",label:\"Самовывоз\"},{value:\"courier\",label:\"Курьер\"},{value:\"post\",label:\"Почта\"}]).component(\"Select\").initial(\"pickup\").required(\"Выберите способ получения\");\nf.add(\"deliveryAddress.city\",\"Город\").required(\"Введите город\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryAddress.street\",\"Улица\").required(\"Введите улицу\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryAddress.house\",\"Дом\").required(\"Введите дом\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryDate\",\"Дата доставки\").type(\"date\").component(\"DatePicker\").required(\"Выберите дату доставки\").future(\"Дата доставки — не раньше завтрашнего дня\").when(m=>m.deliveryMethod===\"courier\").showWhen(m=>m.deliveryMethod===\"courier\").resetWhen(m=>m.deliveryMethod!==\"courier\");\nf.add(\"billingSame\",\"Адрес для счёта совпадает с адресом доставки\").type(\"boolean\").initial(true);\nf.add(\"billingAddress.city\",\"Город\").required(\"Введите город\").when(m=>!m.billingSame).copyFrom(\"deliveryAddress.city\",m=>m.billingSame).disableWhen(m=>m.billingSame);\nf.add(\"billingAddress.street\",\"Улица\").required(\"Введите улицу\").when(m=>!m.billingSame).copyFrom(\"deliveryAddress.street\",m=>m.billingSame).disableWhen(m=>m.billingSame);\nf.add(\"billingAddress.house\",\"Дом\").required(\"Введите дом\").when(m=>!m.billingSame).copyFrom(\"deliveryAddress.house\",m=>m.billingSame).disableWhen(m=>m.billingSame);\n\nconst items=f.array(\"items\",\"Товары\",{min:1,max:10}).min(1,\"Добавьте хотя бы один товар\").max(10,\"Не больше 10 товаров\").addLabel(\"+ Добавить товар\");\nitems.column(\"title\",\"Наименование\").required(\"Введите наименование\");\nitems.column(\"quantity\",\"Количество\").type(\"number\").initial(1).required(\"Укажите количество\").rule(\"integer()\",\"Количество — целое число\").min(1,\"Минимум 1\").max(99,\"Максимум 99\");\nitems.column(\"price\",\"Цена\").type(\"number\").required(\"Укажите цену\").min(0,\"Цена не может быть отрицательной\");\nitems.column(\"lineTotal\",\"Сумма\").type(\"number\").initial(0).readonly().compute(r=>(Number(r.quantity)||0)*(Number(r.price)||0));\nf.add(\"subtotal\",\"Сумма товаров\").type(\"number\").initial(0).readonly().compute(m=>m.items.reduce((s,i)=>s+(Number(i.lineTotal)||0),0));\n\nf.add(\"promoCode\",\"Промокод\").optional().transform(v=>String(v??\"\").toUpperCase()).asyncCheck(v=>!v||v===\"SALE10\"||v===\"SALE20\",{delay:300,message:\"Промокод не найден\"});\nf.add(\"discount\",\"Скидка, %\").type(\"number\").component(\"Slider\").initial(0).step(5).min(0,\"Скидка не может быть отрицательной\").max(30,\"Скидка не больше 30%\").enableWhen(m=>m.customerType===\"company\",{resetOnDisable:true});\nf.add(\"total\",\"Итого\").type(\"number\").initial(0).readonly().compute(m=>Math.round(Number(m.subtotal||0)*(1-Number(m.discount||0)/100)*100)/100).warning(v=>Number(v.total)<=100000,\"Крупный заказ: менеджер свяжется для подтверждения\");\nf.add(\"paymentMethod\",\"Способ оплаты\").options([{value:\"card\",label:\"Картой онлайн\"},{value:\"cash\",label:\"При получении\"},{value:\"invoice\",label:\"По счёту\"}]).component(\"RadioGroup\").initial(\"card\").required(\"Выберите способ оплаты\").check(v=>v.paymentMethod!==\"invoice\"||v.customerType===\"company\",\"Оплата по счёту — только для юридических лиц\").setOnChange(\"customerType\",m=>m.customerType===\"person\"&&m.paymentMethod===\"invoice\",\"card\");\nf.add(\"receiptEmail\",\"Email для чека\").email(\"Некорректный email для чека\").sync(\"email\");\nf.add(\"comment\",\"Комментарий к заказу\").component(\"Textarea\").maxLength(500,\"Не больше 500 символов\");\n\nconst rec=f.array(\"recipients\",\"Кому отправлять уведомления\");\nrec.column(\"email\",\"Email получателя\").required(\"Введите email получателя\").email(\"Некорректный email получателя\");\nrec.column(\"primary\",\"Основной получатель\").type(\"boolean\").initial(false).exclusive();\nrec.startRows([{primary:true}]).addLabel(\"+ Добавить получателя\");\nf.add(\"agreeTerms\",\"Согласен с условиями оферты\").type(\"boolean\").initial(false).required(\"Нужно принять условия оферты\");\nf.add(\"newsletter\",\"Получать новости и акции\").type(\"boolean\").component(\"Switch\").initial(false);\nf.add(\"sources\",\"Как вы о нас узнали\").options([{value:\"search\",label:\"Поиск\"},{value:\"friends\",label:\"Друзья\"},{value:\"ads\",label:\"Реклама\"},{value:\"other\",label:\"Другое\"}]).component(\"SelectMulti\").optional();\n\nf.section(\"Покупатель\").fields(\"customerType\",\"contact.lastName\",\"contact.firstName\",\"email\",\"phone\",\"birthDate\");\nf.section(\"Компания\").fields(\"company.name\",\"company.inn\").showWhen(m=>m.customerType===\"company\");\nf.section(\"Доставка\").fields(\"deliveryMethod\",\"deliveryAddress.city\",\"deliveryAddress.street\",\"deliveryAddress.house\",\"deliveryDate\",\"billingSame\",\"billingAddress.city\",\"billingAddress.street\",\"billingAddress.house\");\nf.section(\"Товары\").fields(\"items\",\"subtotal\");\nf.section(\"Оплата\").fields(\"promoCode\",\"discount\",\"total\",\"paymentMethod\",\"receiptEmail\",\"comment\");\nf.section(\"Подтверждение\").fields(\"recipients\",\"agreeTerms\",\"newsletter\",\"sources\");\nf.submit(\"Оформить заказ\",\"submitOrder\");\nconst r = await f.save();\nconsole.log(r.split(\"\\n\").filter(l=>!l.startsWith(\"- ✓\")).join(\"\\n\"));",
+    "answer": "✗ form_build: type errors: 11 — nothing written.",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.title(\"Оформление заказа в интернет-магазине\", \"OrderForm\");\nf.add(\"customerType\",\"Тип покупателя\").options([{value:\"person\",label:\"Физическое лицо\"},{value:\"company\",label:\"Юридическое лицо\"}]).component(\"RadioGroup\").initial(\"person\").required(\"Выберите тип покупателя\");\nf.add(\"contact.lastName\",\"Фамилия\").required(\"Введите фамилию\").minLength(2,\"Минимум 2 символа\");\nf.add(\"contact.firstName\",\"Имя\").required(\"Введите имя\").minLength(2,\"Минимум 2 символа\");\nf.add(\"email\",\"Email\").required(\"Введите email\").email(\"Некорректный email\");\nf.add(\"phone\",\"Телефон\").mask(\"+7 (999) 999-99-99\").required(\"Введите телефон\").pattern(/^\\+7 \\(\\d{3}\\) \\d{3}-\\d{2}-\\d{2}$/,\"Формат +7 (999) 999-99-99\");\nf.add(\"birthDate\",\"Дата рождения\").type(\"date\").required(\"Укажите дату рождения\").minAge(18,\"Покупателю должно быть не меньше 18 лет\").when(m=>m.customerType===\"person\");\nf.add(\"company.name\",\"Название организации\").required(\"Введите название организации\").when(m=>m.customerType===\"company\");\nf.add(\"company.inn\",\"ИНН\").required(\"Введите ИНН\").pattern(/^\\d{10}$/,\"ИНН — 10 цифр\").check(v=>!/^\\d{10}$/.test(v.company.inn ?? \"\") || ((Number((v.company.inn ?? \"\")[0])*2+Number((v.company.inn ?? \"\")[1])*4+Number((v.company.inn ?? \"\")[2])*10+Number((v.company.inn ?? \"\")[3])*3+Number((v.company.inn ?? \"\")[4])*5+Number((v.company.inn ?? \"\")[5])*9+Number((v.company.inn ?? \"\")[6])*4+Number((v.company.inn ?? \"\")[7])*6+Number((v.company.inn ?? \"\")[8])*8)%11)%10===Number((v.company.inn ?? \"\")[9]),\"Неверная контрольная сумма ИНН\").when(m=>m.customerType===\"company\");\nf.add(\"deliveryMethod\",\"Способ получения\").options([{value:\"pickup\",label:\"Самовывоз\"},{value:\"courier\",label:\"Курьер\"},{value:\"post\",label:\"Почта\"}]).component(\"Select\").initial(\"pickup\").required(\"Выберите способ получения\");\nf.add(\"deliveryAddress.city\",\"Город\").required(\"Введите город\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryAddress.street\",\"Улица\").required(\"Введите улицу\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryAddress.house\",\"Дом\").required(\"Введите дом\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryDate\",\"Дата доставки\").type(\"date\").component(\"DatePicker\").required(\"Выберите дату доставки\").future(\"Дата доставки — не раньше завтрашнего дня\").when(m=>m.deliveryMethod===\"courier\").showWhen(m=>m.deliveryMethod===\"courier\").resetWhen(m=>m.deliveryMethod!==\"courier\");\nf.add(\"billingSame\",\"Адрес для счёта совпадает с адресом доставки\").type(\"boolean\").initial(true);\nf.add(\"billingAddress.city\",\"Город\").required(\"Введите город\").when(m=>!m.billingSame).copyFrom(\"deliveryAddress.city\",m=>m.billingSame).disableWhen(m=>m.billingSame);\nf.add(\"billingAddress.street\",\"Улица\").required(\"Введите улицу\").when(m=>!m.billingSame).copyFrom(\"deliveryAddress.street\",m=>m.billingSame).disableWhen(m=>m.billingSame);\nf.add(\"billingAddress.house\",\"Дом\").required(\"Введите дом\").when(m=>!m.billingSame).copyFrom(\"deliveryAddress.house\",m=>m.billingSame).disableWhen(m=>m.billingSame);\n\nconst items=f.array(\"items\",\"Товары\",{min:1,max:10}).min(1,\"Добавьте хотя бы один товар\").max(10,\"Не больше 10 товаров\").addLabel(\"+ Добавить товар\");\nitems.column(\"title\",\"Наименование\").required(\"Введите наименование\");\nitems.column(\"quantity\",\"Количество\").type(\"number\").initial(1).required(\"Укажите количество\").rule(\"integer()\",\"Количество — целое число\").min(1,\"Минимум 1\").max(99,\"Максимум 99\");\nitems.column(\"price\",\"Цена\").type(\"number\").required(\"Укажите цену\").min(0,\"Цена не может быть отрицательной\");\nitems.column(\"lineTotal\",\"Сумма\").type(\"number\").initial(0).readonly().compute(r=>(Number(r.quantity)||0)*(Number(r.price)||0));\nf.add(\"subtotal\",\"Сумма товаров\").type(\"number\").initial(0).readonly().compute(m=>m.items.reduce((s,i)=>s+(Number(i.lineTotal)||0),0));\n\nf.add(\"promoCode\",\"Промокод\").optional().transform(v=>String(v??\"\").toUpperCase()).asyncCheck(v=>!v||v===\"SALE10\"||v===\"SALE20\",{delay:300,message:\"Промокод не найден\"});\nf.add(\"discount\",\"Скидка, %\").type(\"number\").component(\"Slider\").initial(0).step(5).min(0,\"Скидка не может быть отрицательной\").max(30,\"Скидка не больше 30%\").enableWhen(m=>m.customerType===\"company\",{resetOnDisable:true});\nf.add(\"total\",\"Итого\").type(\"number\").initial(0).readonly().compute(m=>Math.round(Number(m.subtotal||0)*(1-Number(m.discount||0)/100)*100)/100).warning(v=>Number(v.total)<=100000,\"Крупный заказ: менеджер свяжется для подтверждения\");\nf.add(\"paymentMethod\",\"Способ оплаты\").options([{value:\"card\",label:\"Картой онлайн\"},{value:\"cash\",label:\"При получении\"},{value:\"invoice\",label:\"По счёту\"}]).component(\"RadioGroup\").initial(\"card\").required(\"Выберите способ оплаты\").check(v=>v.paymentMethod!==\"invoice\"||v.customerType===\"company\",\"Оплата по счёту — только для юридических лиц\").setOnChange(\"customerType\",m=>m.customerType===\"person\"&&m.paymentMethod===\"invoice\",\"card\");\nf.add(\"receiptEmail\",\"Email для чека\").email(\"Некорректный email для чека\").sync(\"email\");\nf.add(\"comment\",\"Комментарий к заказу\").component(\"Textarea\").maxLength(500,\"Не больше 500 символов\");\n\nconst rec=f.array(\"recipients\",\"Кому отправлять уведомления\");\nrec.column(\"email\",\"Email получателя\").required(\"Введите email получателя\").email(\"Некорректный email получателя\");\nrec.column(\"primary\",\"Основной получатель\").type(\"boolean\").initial(false).exclusive();\nrec.startRows([{primary:true}]).addLabel(\"+ Добавить получателя\");\nf.add(\"agreeTerms\",\"Согласен с условиями оферты\").type(\"boolean\").initial(false).required(\"Нужно принять условия оферты\");\nf.add(\"newsletter\",\"Получать новости и акции\").type(\"boolean\").component(\"Switch\").initial(false);\nf.add(\"sources\",\"Как вы о нас узнали\").options([{value:\"search\",label:\"Поиск\"},{value:\"friends\",label:\"Друзья\"},{value:\"ads\",label:\"Реклама\"},{value:\"other\",label:\"Другое\"}]).component(\"SelectMulti\").optional();\n\nf.section(\"Покупатель\").fields(\"customerType\",\"contact.lastName\",\"contact.firstName\",\"email\",\"phone\",\"birthDate\");\nf.section(\"Компания\").fields(\"company.name\",\"company.inn\").showWhen(m=>m.customerType===\"company\");\nf.section(\"Доставка\").fields(\"deliveryMethod\",\"deliveryAddress.city\",\"deliveryAddress.street\",\"deliveryAddress.house\",\"deliveryDate\",\"billingSame\",\"billingAddress.city\",\"billingAddress.street\",\"billingAddress.house\");\nf.section(\"Товары\").fields(\"items\",\"subtotal\");\nf.section(\"Оплата\").fields(\"promoCode\",\"discount\",\"total\",\"paymentMethod\",\"receiptEmail\",\"comment\");\nf.section(\"Подтверждение\").fields(\"recipients\",\"agreeTerms\",\"newsletter\",\"sources\");\nf.submit(\"Оформить заказ\",\"submitOrder\");\nconst r = await f.save();\nconsole.log(r.split(\"\\n\").filter(l=>!l.startsWith(\"- ✓\")).join(\"\\n\"));",
+    "answer": "✗ form_build: type errors: 11 — nothing written.",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.title(\"Оформление заказа в интернет-магазине\", \"OrderForm\");\nf.add(\"customerType\",\"Тип покупателя\").options([{value:\"person\",label:\"Физическое лицо\"},{value:\"company\",label:\"Юридическое лицо\"}]).component(\"RadioGroup\").initial(\"person\").required(\"Выберите тип покупателя\");\nf.add(\"contact.lastName\",\"Фамилия\").required(\"Введите фамилию\").minLength(2,\"Минимум 2 символа\");\nf.add(\"contact.firstName\",\"Имя\").required(\"Введите имя\").minLength(2,\"Минимум 2 символа\");\nf.add(\"email\",\"Email\").required(\"Введите email\").email(\"Некорректный email\");\nf.add(\"phone\",\"Телефон\").mask(\"+7 (999) 999-99-99\").required(\"Введите телефон\").pattern(/^\\+7 \\(\\d{3}\\) \\d{3}-\\d{2}-\\d{2}$/,\"Формат +7 (999) 999-99-99\");\nf.add(\"birthDate\",\"Дата рождения\").type(\"date\").required(\"Укажите дату рождения\").minAge(18,\"Покупателю должно быть не меньше 18 лет\").when(m=>m.customerType===\"person\");\nf.add(\"company.name\",\"Название организации\").required(\"Введите название организации\").when(m=>m.customerType===\"company\");\nf.add(\"company.inn\",\"ИНН\").required(\"Введите ИНН\").pattern(/^\\d{10}$/,\"ИНН — 10 цифр\").check(v=>Number.isNaN(Number(v.company.inn)) || Number(v.company.inn)<1 || ((Math.floor(Number(v.company.inn)/1000000000)%10*2+Math.floor(Number(v.company.inn)/100000000)%10*4+Math.floor(Number(v.company.inn)/10000000)%10*10+Math.floor(Number(v.company.inn)/1000000)%10*3+Math.floor(Number(v.company.inn)/100000)%10*5+Math.floor(Number(v.company.inn)/10000)%10*9+Math.floor(Number(v.company.inn)/1000)%10*4+Math.floor(Number(v.company.inn)/100)%10*6+Math.floor(Number(v.company.inn)/10)%10*8)%11)%10===Number(v.company.inn)%10,\"Неверная контрольная сумма ИНН\").when(m=>m.customerType===\"company\");\nf.add(\"deliveryMethod\",\"Способ получения\").options([{value:\"pickup\",label:\"Самовывоз\"},{value:\"courier\",label:\"Курьер\"},{value:\"post\",label:\"Почта\"}]).component(\"Select\").initial(\"pickup\").required(\"Выберите способ получения\");\nf.add(\"deliveryAddress.city\",\"Город\").required(\"Введите город\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryAddress.street\",\"Улица\").required(\"Введите улицу\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryAddress.house\",\"Дом\").required(\"Введите дом\").when(m=>m.deliveryMethod!==\"pickup\").disableWhen(m=>m.deliveryMethod===\"pickup\",{resetOnDisable:true});\nf.add(\"deliveryDate\",\"Дата доставки\").type(\"date\").component(\"DatePicker\").required(\"Выберите дату доставки\").future(\"Дата доставки — не раньше завтрашнего дня\").when(m=>m.deliveryMethod===\"courier\").showWhen(m=>m.deliveryMethod===\"courier\").resetWhen(m=>m.deliveryMethod!==\"courier\");\nf.add(\"billingSame\",\"Адрес для счёта совпадает с адресом доставки\").type(\"boolean\").initial(true);\nf.add(\"billingAddress.city\",\"Город\").required(\"Введите город\").when(m=>!m.billingSame).copyFrom(\"deliveryAddress.city\",m=>m.billingSame).disableWhen(m=>m.billingSame);\nf.add(\"billingAddress.street\",\"Улица\").required(\"Введите улицу\").when(m=>!m.billingSame).copyFrom(\"deliveryAddress.street\",m=>m.billingSame).disableWhen(m=>m.billingSame);\nf.add(\"billingAddress.house\",\"Дом\").required(\"Введите дом\").when(m=>!m.billingSame).copyFrom(\"deliveryAddress.house\",m=>m.billingSame).disableWhen(m=>m.billingSame);\n\nconst items=f.array(\"items\",\"Товары\",{min:1,max:10}).min(1,\"Добавьте хотя бы один товар\").max(10,\"Не больше 10 товаров\").addLabel(\"+ Добавить товар\");\nitems.column(\"title\",\"Наименование\").required(\"Введите наименование\");\nitems.column(\"quantity\",\"Количество\").type(\"number\").initial(1).required(\"Укажите количество\").rule(\"integer()\",\"Количество — целое число\").min(1,\"Минимум 1\").max(99,\"Максимум 99\");\nitems.column(\"price\",\"Цена\").type(\"number\").required(\"Укажите цену\").min(0,\"Цена не может быть отрицательной\");\nitems.column(\"lineTotal\",\"Сумма\").type(\"number\").initial(0).readonly().compute(r=>(Number(r.quantity)||0)*(Number(r.price)||0));\nf.add(\"subtotal\",\"Сумма товаров\").type(\"number\").initial(0).readonly().compute(m=>m.items.reduce((s,i)=>s+(Number(i.lineTotal)||0),0));\n\nf.add(\"promoCode\",\"Промокод\").optional().transform(v=>String(v??\"\").toUpperCase()).asyncCheck(v=>!v||v===\"SALE10\"||v===\"SALE20\",{delay:300,message:\"Промокод не найден\"});\nf.add(\"discount\",\"Скидка, %\").type(\"number\").component(\"Slider\").initial(0).step(5).min(0,\"Скидка не может быть отрицательной\").max(30,\"Скидка не больше 30%\").enableWhen(m=>m.customerType===\"company\",{resetOnDisable:true});\nf.add(\"total\",\"Итого\").type(\"number\").initial(0).readonly().compute(m=>Math.round(Number(m.subtotal||0)*(1-Number(m.discount||0)/100)*100)/100).warning(v=>Number(v.total)<=100000,\"Крупный заказ: менеджер свяжется для подтверждения\");\nf.add(\"paymentMethod\",\"Способ оплаты\").options([{value:\"card\",label:\"Картой онлайн\"},{value:\"cash\",label:\"При получении\"},{value:\"invoice\",label:\"По счёту\"}]).component(\"RadioGroup\").initial(\"card\").required(\"Выберите способ оплаты\").check(v=>v.paymentMethod!==\"invoice\"||v.customerType===\"company\",\"Оплата по счёту — только для юридических лиц\").setOnChange(\"customerType\",m=>m.customerType===\"person\"&&m.paymentMethod===\"invoice\",\"card\");\nf.add(\"receiptEmail\",\"Email для чека\").email(\"Некорректный email для чека\").sync(\"email\");\nf.add(\"comment\",\"Комментарий к заказу\").component(\"Textarea\").maxLength(500,\"Не больше 500 символов\");\n\nconst rec=f.array(\"recipients\",\"Кому отправлять уведомления\");\nrec.column(\"email\",\"Email получателя\").required(\"Введите email получателя\").email(\"Некорректный email получателя\");\nrec.column(\"primary\",\"Основной получатель\").type(\"boolean\").initial(false).exclusive();\nrec.startRows([{primary:true}]).addLabel(\"+ Добавить получателя\");\nf.add(\"agreeTerms\",\"Согласен с условиями оферты\").type(\"boolean\").initial(false).required(\"Нужно принять условия оферты\");\nf.add(\"newsletter\",\"Получать новости и акции\").type(\"boolean\").component(\"Switch\").initial(false);\nf.add(\"sources\",\"Как вы о нас узнали\").options([{value:\"search\",label:\"Поиск\"},{value:\"friends\",label:\"Друзья\"},{value:\"ads\",label:\"Реклама\"},{value:\"other\",label:\"Другое\"}]).component(\"SelectMulti\").optional();\n\nf.section(\"Покупатель\").fields(\"customerType\",\"contact.lastName\",\"contact.firstName\",\"email\",\"phone\",\"birthDate\");\nf.section(\"Компания\").fields(\"company.name\",\"company.inn\").showWhen(m=>m.customerType===\"company\");\nf.section(\"Доставка\").fields(\"deliveryMethod\",\"deliveryAddress.city\",\"deliveryAddress.street\",\"deliveryAddress.house\",\"deliveryDate\",\"billingSame\",\"billingAddress.city\",\"billingAddress.street\",\"billingAddress.house\");\nf.section(\"Товары\").fields(\"items\",\"subtotal\");\nf.section(\"Оплата\").fields(\"promoCode\",\"discount\",\"total\",\"paymentMethod\",\"receiptEmail\",\"comment\");\nf.section(\"Подтверждение\").fields(\"recipients\",\"agreeTerms\",\"newsletter\",\"sources\");\nf.submit(\"Оформить заказ\",\"submitOrder\");\nconst r = await f.save();\nconsole.log(r.split(\"\\n\").filter(l=>!l.startsWith(\"- ✓\")).join(\"\\n\"));",
+    "answer": "✗ form_build: type errors: 11 — nothing written.",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "search",
+    "code": "return form ? {f: form.fields.find(f=>f.name.includes('inn')), files: form.files} : null",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"company.inn\").removeRule();\nf.field(\"company.inn\").required(\"Введите ИНН\").pattern(/^\\d{10}$/,\"ИНН — 10 цифр\").check(v=>Number.isNaN(Number(v.company.inn)) || Number(v.company.inn)<1 || ((Math.floor(Number(v.company.inn)/1000000000)%10*2+Math.floor(Number(v.company.inn)/100000000)%10*4+Math.floor(Number(v.company.inn)/10000000)%10*10+Math.floor(Number(v.company.inn)/1000000)%10*3+Math.floor(Number(v.company.inn)/100000)%10*5+Math.floor(Number(v.company.inn)/10000)%10*9+Math.floor(Number(v.company.inn)/1000)%10*4+Math.floor(Number(v.company.inn)/100)%10*6+Math.floor(Number(v.company.inn)/10)%10*8)%11)%10===Number(v.company.inn)%10,\"Неверная контрольная сумма ИНН\").when(m=>m.customerType===\"company\");\nconst r = await f.save();\nconsole.log(r.split(\"\\n\").filter(l=>!l.startsWith(\"- ✓\")).join(\"\\n\"));",
+    "answer": "✓ form_build: written 7, unchanged 0.",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "search",
+    "code": "return form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"total\").removeRule();\nf.field(\"total\").warning(v=>Number(v.total)<=100000,\"Крупный заказ: менеджер свяжется для подтверждения\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 2, unchanged 5.",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "search",
+    "code": "const o=form.outline.join(\"\\n\"); return {tail:o.slice(o.indexOf('  total')), submit:form.submit, h:form.submitHandler, files:form.files}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"company.inn\").removeRule();\nf.field(\"company.inn\").required(\"Введите ИНН\").pattern(/^\\d{10}$/,\"ИНН — 10 цифр\").check(v=>!/^\\d{10}$/.test(v.company.inn ?? \"\") || ((Number((v.company.inn ?? \"\")[0])*2+Number((v.company.inn ?? \"\")[1])*4+Number((v.company.inn ?? \"\")[2])*10+Number((v.company.inn ?? \"\")[3])*3+Number((v.company.inn ?? \"\")[4])*5+Number((v.company.inn ?? \"\")[5])*9+Number((v.company.inn ?? \"\")[6])*4+Number((v.company.inn ?? \"\")[7])*6+Number((v.company.inn ?? \"\")[8])*8)%11)%10===Number((v.company.inn ?? \"\")[9]),\"Неверная контрольная сумма ИНН\").when(m=>m.customerType===\"company\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 2, unchanged 5.",
+    "error": false
+  },
+  {
+    "request": "01 · Создание по спецификации",
+    "tool": "search",
+    "code": "return form.outline.filter(l=>l.includes('company.inn'))",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "02 · Заголовок формы",
+    "tool": "search",
+    "code": "return {t: form && form.title, o: form && form.outline.join(\"\\n\"), api: api.filter(a=>a.name===\"title\")}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "02 · Заголовок формы",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" }); f.title(\"Быстрый заказ\"); console.log(await f.save())",
+    "answer": "✓ form_build: written 5, unchanged 2.",
+    "error": false
+  },
+  {
+    "request": "03 · Переименование ключа",
+    "tool": "search",
+    "code": "return form ? form.outline.join(\"\\n\") : \"none\"",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "03 · Переименование ключа",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"customerType\").rename(\"payerType\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 4, unchanged 3.",
+    "error": false
+  },
+  {
+    "request": "04 · Подпись поля",
+    "tool": "search",
+    "code": "return form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "04 · Подпись поля",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"contact.lastName\").label(\"Фамилия покупателя\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 2, unchanged 5.",
+    "error": false
+  },
+  {
+    "request": "05 · Подсказка в поле",
+    "tool": "search",
+    "code": "return form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "05 · Подсказка в поле",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"phone\").placeholder(\"+7 (___) ___-__-__\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 1, unchanged 6.",
+    "error": false
+  },
+  {
+    "request": "06 · Порядок полей",
+    "tool": "search",
+    "code": "return form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "06 · Порядок полей",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"receiptEmail\").before(\"paymentMethod\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 1, unchanged 6.",
+    "error": false
+  },
+  {
+    "request": "07 · Предел значения",
+    "tool": "search",
+    "code": "return form && form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "07 · Предел значения",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"discount\").removeRule(\"max\").max(50, \"Скидка не больше 50%\").when(m => m.payerType === \"company\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 3, unchanged 4.",
+    "error": false
+  },
+  {
+    "request": "08 · Необязательное поле",
+    "tool": "search",
+    "code": "return form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "08 · Необязательное поле",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"phone\").optional();\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 3, unchanged 4.",
+    "error": false
+  },
+  {
+    "request": "09 · Снятие ограничения",
+    "tool": "search",
+    "code": "return form ? form.outline.join(\"\\n\") : \"none\"",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "09 · Снятие ограничения",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"comment\").removeRule(\"maxLength\");\nconsole.log(await f.save())",
+    "answer": "✓ form_build: written 2, unchanged 5.",
+    "error": false
+  },
+  {
+    "request": "09 · Снятие ограничения",
+    "tool": "search",
+    "code": "return form.fields.find(f => f.name === \"comment\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "10 · Условная обязательность",
+    "tool": "search",
+    "code": "return form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "10 · Условная обязательность",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"comment\").required(\"Укажите комментарий для оплаты по счёту\").when(m => m.paymentMethod === \"invoice\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 2, unchanged 5.",
+    "error": false
+  },
+  {
+    "request": "11 · Новый вариант выбора",
+    "tool": "search",
+    "code": "return form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "11 · Новый вариант выбора",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"paymentMethod\").option(\"sbp\", \"СБП\", { after: \"card\" });\nconsole.log(await f.save())",
+    "answer": "✓ form_build: written 2, unchanged 5.",
+    "error": false
+  },
+  {
+    "request": "11 · Новый вариант выбора",
+    "tool": "search",
+    "code": "return form.outline.filter(l => /paymentMethod|'card'|sbp/.test(l)).join(\"\\n\") + \"\\n---\\n\" + form.outline.join(\"\\n\").slice(5900)",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "12 · Подпись варианта",
+    "tool": "search",
+    "code": "return form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "12 · Подпись варианта",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"paymentMethod\").option(\"cash\", \"Наличными или картой при получении\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 1, unchanged 6.",
+    "error": false
+  },
+  {
+    "request": "13 · Смена компонента",
+    "tool": "search",
+    "code": "return form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "13 · Смена компонента",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"payerType\").component(\"Select\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 1, unchanged 6.",
+    "error": false
+  },
+  {
+    "request": "14 · Значение справочника",
+    "tool": "search",
+    "code": "return form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "14 · Значение справочника",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"deliveryMethod\").option(\"pickupPoint\", \"Пункт выдачи\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 2, unchanged 5.",
+    "error": false
+  },
+  {
+    "request": "14 · Значение справочника",
+    "tool": "search",
+    "code": "return form.outline.filter(l => /deliveryMethod|deliveryAddress|pickup/.test(l)).join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "15 · Подпись в справочнике",
+    "tool": "search",
+    "code": "return form ? form.outline.join(\"\\n\") : {project}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "15 · Подпись в справочнике",
+    "tool": "search",
+    "code": "return api.filter(a=>/option/i.test(a.name))",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "15 · Подпись в справочнике",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"deliveryMethod\").option(\"post\", \"Почта России\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 1, unchanged 6.",
+    "error": false
+  },
+  {
+    "request": "16 · Вычисляемое поле",
+    "tool": "search",
+    "code": "return {o: form && form.outline.join(\"\\n\"), b: form && form.behaviors}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "16 · Вычисляемое поле",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.add(\"deliveryCost\", \"Стоимость доставки\").type(\"number\").readonly().compute(m => m.deliveryMethod === \"courier\" ? 500 : m.deliveryMethod === \"post\" ? 300 : m.deliveryMethod === \"pickupPoint\" ? 150 : 0).after(\"discount\");\nf.field(\"total\").compute(m => Math.round((Number(m.subtotal || 0) * (1 - Number(m.discount || 0) / 100) + Number(m.deliveryCost || 0)) * 100) / 100);\nconsole.log(await f.save());\n",
+    "answer": "✓ form_build: written 3, unchanged 4.",
+    "error": false
+  },
+  {
+    "request": "17 · Снятие копирования",
+    "tool": "search",
+    "code": "return form && {outline: form.outline.join(\"\\n\"), behaviors: form.behaviors}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "17 · Снятие копирования",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"receiptEmail\").removeBehavior(\"sync\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: nothing new to build — the form is the same; it stays built, types checked.",
+    "error": false
+  },
+  {
+    "request": "17 · Снятие копирования",
+    "tool": "search",
+    "code": "return {b: form.behaviors.filter(b => b.target.includes('receiptEmail') || b.sources.includes('receiptEmail') || b.sources.includes('email')), api: api.filter(a => ['removeBehavior','sync'].includes(a.name))}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "17 · Снятие копирования",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"receiptEmail\").removeBehavior(\"syncFields\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 1, unchanged 6.",
+    "error": false
+  },
+  {
+    "request": "18 · Условная видимость",
+    "tool": "search",
+    "code": "return form && form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "18 · Условная видимость",
+    "tool": "search",
+    "code": "return form.outline.join(\"\\n\").slice(5900)",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "18 · Условная видимость",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"sources\").showWhen(m => m.newsletter === true);\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 1, unchanged 6.",
+    "error": false
+  },
+  {
+    "request": "19 · Колонка списка",
+    "tool": "search",
+    "code": "return form && form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "19 · Колонка списка",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.array(\"items\").column(\"article\", \"Артикул\").type(\"string\").pattern(/^\\d{8}$/, \"Артикул — 8 цифр\").after(\"title\");\nconsole.log(await f.save())",
+    "answer": "✓ form_build: written 4, unchanged 3.",
+    "error": false
+  },
+  {
+    "request": "20 · Размер списка",
+    "tool": "search",
+    "code": "return form && {outline: form.outline.join(\"\\n\")}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "20 · Размер списка",
+    "tool": "search",
+    "code": "return {api: api.filter(a=>a.on===\"Rows\"), rest: form.outline.join(\"\\n\").slice(5900)}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "20 · Размер списка",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.array(\"items\").max(20, \"Не больше 20 товаров\");\nconsole.log(await f.save())",
+    "answer": "✓ form_build: written 2, unchanged 5.",
+    "error": false
+  },
+  {
+    "request": "21 · Ключ списка",
+    "tool": "search",
+    "code": "return form.outline.join(\"\\n\")",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "21 · Ключ списка",
+    "tool": "search",
+    "code": "const t=form.outline.join(\"\\n\"); return {tail:t.slice(5800), hits:form.outline.filter(l=>/recipient|notifyTo/i.test(l))}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "21 · Ключ списка",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"recipients\").rename(\"notifyTo\");\nconsole.log(await f.save())",
+    "answer": "✓ form_build: written 4, unchanged 3.",
+    "error": false
+  },
+  {
+    "request": "21 · Ключ списка",
+    "tool": "search",
+    "code": "return {b: form.behaviors.filter(b=>/notifyTo|recipient/.test(JSON.stringify(b))), a: form.arrays.find(a=>a.name===\"notifyTo\"), left: JSON.stringify(form).match(/.{0,40}recipient.{0,40}/gi)}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "22 · Вопрос без правки",
+    "tool": "search",
+    "code": "return form ? form.outline.join(\"\\n\") : {form, project}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "22 · Вопрос без правки",
+    "tool": "search",
+    "code": "const t = form.outline.join(\"\\n\"); return t.slice(t.indexOf(\"Section «Подтверждение»\"))",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "23 · Откат к спецификации",
+    "tool": "search",
+    "code": "return {t: form && form.outline.join(\"\\n\"), b: form && form.behaviors}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "23 · Откат к спецификации",
+    "tool": "search",
+    "code": "return {b: form.behaviors.filter(b=>/email/i.test(JSON.stringify(b))), api: api.filter(a=>a.name===\"sync\")}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "23 · Откат к спецификации",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"receiptEmail\").sync(\"email\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 1, unchanged 6.",
+    "error": false
+  },
+  {
+    "request": "24 · Справочник с сервера",
+    "tool": "search",
+    "code": "return {t: form && form.outline.join(\"\\n\"), api: api.filter(a=>/optionsFrom|loadFrom/.test(a.name))}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "24 · Справочник с сервера",
+    "tool": "search",
+    "code": "return {a: api.filter(a=>/optionsFrom|loadFrom|component/.test(a.name)), o: form.outline.join(\"\\n\").slice(5900), s: form.submitTo, l: form.loadFrom}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "24 · Справочник с сервера",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"deliveryAddress.city\").optionsFrom(\"/api/cities\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 3, unchanged 5.",
+    "error": false
+  },
+  {
+    "request": "25 · Зависимый справочник",
+    "tool": "search",
+    "code": "return {o: form && form.outline.join(\"\\n\"), files: form?.files, api: api.filter(a=>/optionsFrom|resetWhen|disableWhen|enableWhen/.test(a.name))}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "25 · Зависимый справочник",
+    "tool": "search",
+    "code": "return {api: api.filter(a=>/optionsFrom|resetWhen|component|removeRule|removeBehavior|type|setOnChange/.test(a.name)), beh: form.behaviors.filter(b=>/city|street|billing/.test(b.target+b.sources)), f: form.fields.filter(f=>/city|street/.test(f.name))}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "25 · Зависимый справочник",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.field(\"deliveryAddress.street\")\n  .optionsFrom(\"/api/streets?city={deliveryAddress.city}\")\n  .setOnChange(\"deliveryAddress.city\", m => true, \"\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 2, unchanged 6.",
+    "error": false
+  },
+  {
+    "request": "25 · Зависимый справочник",
+    "tool": "search",
+    "code": "return {l: form.loadFrom, s: form.fields.find(f=>f.name===\"deliveryAddress.street\"), b: form.behaviors.filter(b=>/street/.test(b.target))}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "26 · Открытие записи",
+    "tool": "search",
+    "code": "return {o: form && form.outline.join(\"\\n\"), files: form?.files, load: form?.loadFrom, to: form?.submitTo, api: api.filter(a=>/loadFrom|submitTo|startRows/i.test(a.name))}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "26 · Открытие записи",
+    "tool": "search",
+    "code": "return {o: form.outline.join(\"\\n\").slice(5800), files: form.files, load: form.loadFrom, to: form.submitTo, h: form.submitHandler, api: api.filter(a=>/loadFrom|submitTo|startRows/i.test(a.name))}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "26 · Открытие записи",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.loadFrom(\"/api/orders/{id}\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 2, unchanged 6.",
+    "error": false
+  },
+  {
+    "request": "26 · Открытие записи",
+    "tool": "search",
+    "code": "return {load: form.loadFrom, behaviors: form.behaviors.filter(b=>/city|street|paymentMethod|notify|billing|deliveryDate/i.test(b.target)).map(b=>[b.kind,b.target,b.when])}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "27 · Сохранение с уточнением",
+    "tool": "search",
+    "code": "return {form: form && {outline: form.outline.join(\"\\n\"), submit: form.submit, submitTo: form.submitTo, h: form.submitHandler, files: form.files}, project, api: api.filter(a=>/submit|load/i.test(a.name))}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "27 · Сохранение с уточнением",
+    "tool": "search",
+    "code": "return {tail: form.outline.join(\"\\n\").slice(5900), submit: form.submit, submitTo: form.submitTo, h: form.submitHandler, load: form.loadFrom, api: api.filter(a=>/submit|load/i.test(a.name))}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "27 · Сохранение с уточнением",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.submitTo(\"POST\", \"/api/orders\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 1, unchanged 7.",
+    "error": false
+  },
+  {
+    "request": "27 · Сохранение с уточнением",
+    "tool": "search",
+    "code": "return {load: form.loadFrom, submitTo: form.submitTo, tail: form.outline.slice(-3), files: form.files}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "27 · Сохранение с уточнением",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.loadFrom(\"/api/orders/{id}\");\nconsole.log(await f.save());",
+    "answer": "✓ form_build: nothing new to build — the form is the same; it stays built, types checked.",
+    "error": false
+  },
+  {
+    "request": "27 · Сохранение с уточнением",
+    "tool": "execute",
+    "code": "const f = reformer.form({ dir: \"form\" });\nf.submitTo(\"POST\", \"/api/orders\", { errors: true });\nconsole.log(await f.save());",
+    "answer": "✓ form_build: written 3, unchanged 5.",
+    "error": false
+  },
+  {
+    "request": "28 · Ошибки сервера у полей",
+    "tool": "search",
+    "code": "return {form: form && form.outline.join(\"\\n\"), submitTo: form?.submitTo, handler: form?.submitHandler, project, api: api.filter(a=>/submit|error/i.test(a.name+a.doc)).map(a=>[a.on,a.signature,a.doc,a.example])}",
+    "answer": "",
+    "error": false
+  },
+  {
+    "request": "28 · Ошибки сервера у полей",
+    "tool": "search",
+    "code": "return {tail: form.outline.join(\"\\n\").slice(5900), submitTo: form.submitTo, submit: form.submit, handler: form.submitHandler, files: form.files, api: api.filter(a=>/submit|422/i.test(a.name+a.doc)).map(a=>[a.on,a.signature,a.doc])}",
+    "answer": "",
+    "error": false
+  }
+]

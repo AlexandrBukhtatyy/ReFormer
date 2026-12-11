@@ -9,8 +9,7 @@ import Ecosystem from '@site/src/components/landing/Ecosystem';
 import BuilderShowcase from '@site/src/components/landing/BuilderShowcase';
 import WhyReformer from '@site/src/components/landing/WhyReformer';
 import HiddenBenefits from '@site/src/components/landing/HiddenBenefits';
-import LandingBenchmark from '@site/src/components/benchmark/LandingBenchmark';
-import LandingMcp from '@site/src/components/mcp-benchmark/LandingMcp';
+import LandingReports from '@site/src/components/landing/LandingReports';
 
 import styles from './index.module.css';
 
@@ -43,7 +42,7 @@ function HomepageHeader() {
             <Translate id="homepage.examples">Примеры</Translate>
           </Link>
           <Link className="button button--outline button--secondary button--lg" to="/benchmark">
-            <Translate id="homepage.benchmark">Бенчмарк</Translate>
+            <Translate id="homepage.reports">Отчёты</Translate>
           </Link>
         </div>
       </div>
@@ -64,8 +63,7 @@ export default function Home(): ReactNode {
       <HomepageHeader />
       <main>
         <Ecosystem />
-        <LandingBenchmark />
-        <LandingMcp />
+        <LandingReports />
         <WhyReformer />
         <HiddenBenefits />
         <BuilderShowcase />

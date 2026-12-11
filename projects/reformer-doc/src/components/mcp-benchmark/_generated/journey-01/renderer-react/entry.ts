@@ -1,4 +1,4 @@
-// Снимок пути journey-01: прогон 20261202T194600Z-journey-sonnet.order-journey-01-create.renderer-react.mcp-code-plan.sonnet.r1 — пишет
+// Снимок пути journey-01: прогон 20261210T141149Z-stage4-code-sonnet-renderer-react.order-user-journey-01-create.renderer-react.mcp-code.sonnet.r1 — пишет
 // стенд замеров MCP (mcp-examples-docs.mjs), руками не править.
 import type { McpExampleFile } from '../../../example-types';
 import file0 from './form/index.tsx?raw';
@@ -13,7 +13,7 @@ import prompt from './prompt.md.txt?raw';
 import journey from '../journey.md.txt?raw';
 import spec from '../spec.md.txt?raw';
 
-export { Form as Form } from './form/index';
+export { OrderForm as Form } from './form/index';
 export { steps, prompt, journey, spec };
 
 export const files: McpExampleFile[] = [

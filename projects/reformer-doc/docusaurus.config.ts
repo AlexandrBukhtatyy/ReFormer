@@ -319,11 +319,11 @@ const config: Config = {
           className: 'navbar-builder-dev',
         },
         {
-          // Список отчётов бенчмарков (src/pages/benchmark/index.tsx), сами отчёты — /benchmark/*;
+          // Страница «Отчёты» (src/pages/benchmark/index.tsx), сами отчёты — /benchmark/*;
           // подсвечен на всех них. Подпись на en — i18n/en/docusaurus-theme-classic/navbar.json.
           to: '/benchmark',
           activeBasePath: 'benchmark',
-          label: 'Бенчмарк',
+          label: 'Отчёты',
           position: 'left',
         },
         {

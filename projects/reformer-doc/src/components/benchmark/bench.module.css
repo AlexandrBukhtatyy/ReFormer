@@ -1,6 +1,6 @@
 /**
- * Графики и плитки бенчмарка (страница /benchmark и лендинг). У каждого участника свой цвет —
- * один и тот же во всех графиках: ReFormer — насыщенные тона акцента сайта (core — сам акцент,
+ * Графики бенчмарка (отчёты /benchmark/forms и /benchmark/frameworks). У каждого участника свой
+ * цвет — один и тот же во всех графиках: ReFormer — насыщенные тона акцента сайта (core — сам акцент,
  * JSON — светлее). Конкуренты — фирменные цвета с их сайтов, приглушённые прозрачностью 0.35,
  * чтобы не спорить с ReFormer: Formik — голубой логотипа #4C9AFF, React Hook Form — розовый
  * #EC5990, RJSF — графит (логотип у него чёрный; синий сайта документации — стандартный
@@ -70,7 +70,6 @@
 
 .chart,
 .legend,
-.tile,
 .scoreTile {
   --bench-core: var(--ifm-color-primary);
   /* #8d949e в обеих темах: в светлой — emphasis-600, в тёмной шкала Infima перевёрнута. */
@@ -82,7 +81,6 @@
 
 [data-theme='dark'] .chart,
 [data-theme='dark'] .legend,
-[data-theme='dark'] .tile,
 [data-theme='dark'] .scoreTile {
   --bench-rival: var(--ifm-color-emphasis-400);
   --bench-surface: var(--ifm-background-color);
@@ -238,28 +236,6 @@
   }
 }
 
-/*
- * Компактный вид (плитки лендинга): имя и значение строкой, тонкий бар под ними на всю ширину —
- * в плитке шириной 250px бар в одной строке с подписями был бы слишком коротким.
- */
-.chartCompact .bars {
-  gap: 0.35rem;
-}
-
-.chart.chartCompact .barRow {
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'name value'
-    'track track';
-  row-gap: 0.15rem;
-  min-height: 0;
-  font-size: 0.75rem;
-}
-
-.chartCompact .barTrack {
-  height: 8px;
-}
-
 /* ── Легенда ───────────────────────────────────────────────────────────── */
 .legend {
   display: flex;
@@ -328,61 +304,11 @@
 }
 
 /* ── Плитки ────────────────────────────────────────────────────────────── */
-.tile {
-  container-type: inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  min-width: 0;
-  padding: 1.25rem 1.25rem 1.1rem;
-  border: 1px solid var(--ifm-color-emphasis-300);
-  border-top: 3px solid var(--ifm-color-primary);
-  border-radius: 12px;
-  background: var(--ifm-background-surface-color);
-}
-
-.tileValue {
-  font-size: 2.6rem;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  color: var(--ifm-color-primary);
-}
-
+/* Единица в числе плитки отчёта форм (useTileText); в карточке отчёта её размер задаёт карточка. */
 .tileValueUnit {
   font-size: 1.4rem;
   font-weight: 600;
   margin-left: 0.2rem;
-}
-
-.tileClaim {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--ifm-font-color-base);
-}
-
-.tileContext {
-  margin: 0;
-  font-size: 0.8rem;
-  line-height: 1.4;
-  color: var(--ifm-color-emphasis-700);
-}
-
-/* Оговорка: где ReFormer уступает в смежной метрике — рядом с утверждением, а не только в отчёте. */
-.tileCaveat {
-  margin: 0;
-  padding-left: 0.55rem;
-  border-left: 2px solid var(--ifm-color-warning);
-  font-size: 0.8rem;
-  line-height: 1.4;
-  color: var(--ifm-color-emphasis-800);
-}
-
-.tile .chart {
-  margin-top: auto;
-  padding-top: 0.35rem;
 }
 
 /* Счёт против конкурента: тонкая сегментная полоса «быстрее / без разницы / медленнее». */

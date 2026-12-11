@@ -1,5 +1,5 @@
 /**
- * Реестр компонентов формы «Оформление заказа»: что рендерить под каждый
+ * Реестр компонентов формы «Оформление заказа в интернет-магазине»: что рендерить под каждый
  * `$component(...)` из layout-схемы. Новый компонент в схеме → регистрация здесь.
  */
 import {
@@ -12,6 +12,7 @@ import {
   InputMask,
   InputNumber,
   RadioGroupOptions,
+  Section,
   SelectAsync,
   SelectMulti,
   Slider,
@@ -34,6 +35,7 @@ export function createRegistry(): ComponentRegistry {
     reg.component('InputMask', InputMask);
     reg.component('InputNumber', InputNumber);
     reg.component('RadioGroup', RadioGroupOptions);
+    reg.component('Section', Section);
     reg.component('Select', SelectAsync);
     reg.component('SelectMulti', SelectMulti);
     reg.component('Slider', Slider);

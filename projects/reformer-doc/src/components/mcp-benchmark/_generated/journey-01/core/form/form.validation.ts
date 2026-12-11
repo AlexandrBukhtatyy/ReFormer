@@ -22,42 +22,29 @@ import {
   pattern,
   required,
 } from '@reformer/core/validators';
-import type { FormShape, ItemsItem, RecipientsItem } from './model';
+import type { Order, ItemsItem, RecipientsItem } from './model';
 
 /** Асинхронная проверка поля `promoCode`. Константа модуля: ядро помнит ответ по ссылке на правило. */
-const promoCodeAsyncRule: AsyncRule<FormShape['promoCode']> = async (value) => {
+const promoCodeAsyncRule: AsyncRule<Order['promoCode']> = async (value) => {
   if (!value) return null;
   await new Promise((resolve) => setTimeout(resolve, 300));
-  return value === 'SALE10' || value === 'SALE20' ? null : { code: 'promoCode.async' };
+  return String(value) === 'SALE10' || String(value) === 'SALE20'
+    ? null
+    : { code: 'promoCode.async' };
 };
 
 /** Проверка поля `total`: читает только его значение. */
-const totalWarningRule: Rule<FormShape['total']> = (value) =>
+const totalWarningRule: Rule<Order['total']> = (value) =>
   value <= 100000 ? null : { code: 'total.warning', severity: 'warning' };
-
-/** Проверка поля `agreeTerms`: читает только его значение. */
-const agreeTermsCrossRule: Rule<FormShape['agreeTerms']> = (value) =>
-  value === true ? null : { code: 'agreeTerms.cross' };
-
-/** Проверка поля `company.inn`: читает только его значение. */
-const companyInnCrossRule: Rule<FormShape['company']['inn']> = (value) => {
-  const s = String(value);
-  const w = [2, 4, 10, 3, 5, 9, 4, 6, 8];
-  return ((t) => !/^\d{10}$/.test(s) || (t % 11) % 10 === Number(s[9]))(
-    [0, 1, 2, 3, 4, 5, 6, 7, 8].reduce((t, i) => t + Number(s[i]) * w[i], 0)
-  )
-    ? null
-    : { code: 'company.inn.cross' };
-};
 
 /** Правила строки массива `items`: пути — от элемента. */
 const itemsRowRules = defineValidation<ItemsItem>(({ model }) => {
   validate(model.$.title, [required({ code: 'items.title.required' })]);
   validate(model.$.quantity, [
     required({ code: 'items.quantity.required' }),
+    integer({ code: 'items.quantity.integer' }),
     min(1, { code: 'items.quantity.min' }),
     max(99, { code: 'items.quantity.max' }),
-    integer({ code: 'items.quantity.integer' }),
   ]);
   validate(model.$.price, [
     required({ code: 'items.price.required' }),
@@ -73,7 +60,7 @@ const recipientsRowRules = defineValidation<RecipientsItem>(({ model }) => {
   ]);
 });
 
-export const formValidation = defineValidation<FormShape>(({ model, cross }) => {
+export const formValidation = defineValidation<Order>(({ model, cross }) => {
   validate(model.$.customerType, [required({ code: 'customerType.required' })]);
   validate(model.$.contact.lastName, [
     required({ code: 'contact.lastName.required' }),
@@ -101,11 +88,33 @@ export const formValidation = defineValidation<FormShape>(({ model, cross }) => 
     () => model.customerType === 'company',
     () => {
       validate(model.$.company.name, [required({ code: 'company.name.required' })]);
+      validate(model.$.company.inn, [
+        required({ code: 'company.inn.required' }),
+        pattern(/^\d{10}$/, { code: 'company.inn.pattern' }),
+      ]);
       validate(model.$.discount, [
         min(0, { code: 'discount.min' }),
         max(30, { code: 'discount.max' }),
       ]);
     }
+  );
+  cross(model.$.company.inn, (values) =>
+    values.customerType !== 'company' ||
+    String(values.company.inn).length !== 10 ||
+    ((Number(String(values.company.inn)[0]) * 2 +
+      Number(String(values.company.inn)[1]) * 4 +
+      Number(String(values.company.inn)[2]) * 10 +
+      Number(String(values.company.inn)[3]) * 3 +
+      Number(String(values.company.inn)[4]) * 5 +
+      Number(String(values.company.inn)[5]) * 9 +
+      Number(String(values.company.inn)[6]) * 4 +
+      Number(String(values.company.inn)[7]) * 6 +
+      Number(String(values.company.inn)[8]) * 8) %
+      11) %
+      10 ===
+      Number(String(values.company.inn)[9])
+      ? null
+      : { code: 'company.inn.cross' }
   );
   validate(model.$.deliveryMethod, [required({ code: 'deliveryMethod.required' })]);
   validateWhen(
@@ -153,17 +162,7 @@ export const formValidation = defineValidation<FormShape>(({ model, cross }) => 
   );
   validate(model.$.receiptEmail, [email({ code: 'receiptEmail.email' })]);
   validate(model.$.comment, [maxLength(500, { code: 'comment.maxLength' })]);
-  validate(model.$.agreeTerms, [agreeTermsCrossRule]);
-  validateWhen(
-    () => model.customerType === 'company',
-    () => {
-      validate(model.$.company.inn, [
-        required({ code: 'company.inn.required' }),
-        pattern(/^\d{10}$/, { code: 'company.inn.pattern' }),
-      ]);
-    }
-  );
-  validate(model.$.company.inn, [companyInnCrossRule]);
+  validate(model.$.agreeTerms, [required({ code: 'agreeTerms.required' })]);
   applyEach(model.$.items, itemsRowRules);
   applyEach(model.$.recipients, recipientsRowRules);
 });

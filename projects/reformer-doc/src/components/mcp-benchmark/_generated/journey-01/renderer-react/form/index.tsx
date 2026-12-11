@@ -7,12 +7,12 @@ import { formBehavior } from './form.behavior';
 import { formMessages } from './form.messages';
 import { formSchema } from './form.schema';
 import { formValidation } from './form.validation';
-import { createFormModel, type FormShape } from './model';
+import { createFormModel, type Order } from './model';
 
-export function Form() {
+export function OrderForm() {
   // Фабрика выполняется один раз: `useMemo` здесь неверен — React вправе сбросить кэш.
   const bundle = useFormBundle(() =>
-    createForm<FormShape>({
+    createForm<Order>({
       model: createFormModel(),
       schema: formSchema,
       behavior: formBehavior,

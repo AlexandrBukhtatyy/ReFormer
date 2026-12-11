@@ -91,7 +91,7 @@ export function chosenModels(choice: ModelChoice): ModelInfo[] {
 /** Плечо блока: одно или оба. */
 export type ArmChoice = ArmId | typeof ALL;
 
-export const ARM_ORDER: ArmId[] = ['no-mcp', 'mcp-code-plan'];
+export const ARM_ORDER: ArmId[] = ['no-mcp', 'mcp'];
 
 // ---------- выбор блока ----------
 

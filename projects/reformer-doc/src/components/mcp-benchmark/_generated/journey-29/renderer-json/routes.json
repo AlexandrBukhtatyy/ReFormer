@@ -1,0 +1,77 @@
+{
+  "GET /api/cities": [
+    {
+      "value": "Казань",
+      "label": "Казань"
+    },
+    {
+      "value": "Москва",
+      "label": "Москва"
+    },
+    {
+      "value": "Санкт-Петербург",
+      "label": "Санкт-Петербург"
+    }
+  ],
+  "GET /api/streets?city=Казань": [
+    {
+      "value": "Баумана",
+      "label": "Баумана"
+    },
+    {
+      "value": "Кремлёвская",
+      "label": "Кремлёвская"
+    }
+  ],
+  "GET /api/streets?city=Москва": [
+    {
+      "value": "Тверская",
+      "label": "Тверская"
+    },
+    {
+      "value": "Арбат",
+      "label": "Арбат"
+    }
+  ],
+  "GET /api/streets?city=Санкт-Петербург": [
+    {
+      "value": "Невский проспект",
+      "label": "Невский проспект"
+    }
+  ],
+  "GET /api/orders/42": {
+    "payerType": "person",
+    "contact": {
+      "lastName": "Сидоров",
+      "firstName": "Пётр"
+    },
+    "email": "sidorov@example.com",
+    "phone": "+7 (999) 765-43-21",
+    "birthDate": "1985-03-20",
+    "deliveryMethod": "post",
+    "deliveryAddress": {
+      "city": "Москва",
+      "street": "Тверская",
+      "house": "7"
+    },
+    "billingSame": true,
+    "items": [
+      {
+        "title": "Монитор",
+        "quantity": 2,
+        "price": 15000
+      }
+    ],
+    "paymentMethod": "card",
+    "notifyTo": [
+      {
+        "email": "sidorov@example.com",
+        "primary": true
+      }
+    ],
+    "agreeTerms": true
+  },
+  "POST /api/orders": {
+    "id": 42
+  }
+}

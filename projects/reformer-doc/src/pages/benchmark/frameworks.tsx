@@ -139,7 +139,7 @@ function Hero(): ReactNode {
     <header className={styles.hero}>
       <div className="container">
         <Link className={styles.backLink} to="/benchmark">
-          <Translate id="benchmark.backToHub">← Все бенчмарки</Translate>
+          <Translate id="benchmark.backToHub">← Все отчёты</Translate>
         </Link>
         <p className={styles.kicker}>
           <Translate

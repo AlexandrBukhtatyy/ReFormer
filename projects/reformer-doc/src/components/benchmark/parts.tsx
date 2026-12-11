@@ -2,12 +2,11 @@ import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import Translate, { translate } from '@docusaurus/Translate';
 import { usePluralForm } from '@docusaurus/theme-common';
-import BarChart from './BarChart';
 import { isDashed, libStyle } from './colors';
 import { type Tile, sizeClaim } from './highlights';
 import { useBenchText } from './i18n';
 import { useParticipants } from './participants';
-import { type BenchMeta, CORE, fmt, libLabel } from './types';
+import { type BenchMeta, fmt, libLabel } from './types';
 import styles from './bench.module.css';
 
 /**
@@ -186,9 +185,10 @@ export interface TileText {
 }
 
 /**
- * Тексты плитки — для лендинга (HighlightTile) и карточки отчёта на странице-списке /benchmark:
- * одни формулировки и правила честности. Формулировки привязаны к id плитки (форма и метрика
- * задаются в highlights.ts — меняя их там, поправьте и текст здесь); числа — из данных.
+ * Тексты плитки отчёта форм — для его карточки на странице «Отчёты» и на главной
+ * (components/reports/ReportCards.tsx): одни формулировки и правила честности. Формулировки
+ * привязаны к id плитки (форма и метрика задаются в highlights.ts — меняя их там, поправьте и текст
+ * здесь); числа — из данных.
  */
 export function useTileText(tile: Tile): TileText {
   const t = useBenchText();
@@ -342,34 +342,4 @@ export function useTileText(tile: Tile): TileText {
   }
 
   return { value, claim, context, caveat, unit };
-}
-
-/** Плитка лендинга: тексты — useTileText, под ними мини-график ReFormer и конкурентов. */
-export function HighlightTile({ tile }: { tile: Tile }): ReactNode {
-  const { value, claim, context, caveat, unit } = useTileText(tile);
-  return (
-    <div className={styles.tile}>
-      <div className={styles.tileValue}>{value}</div>
-      <p className={styles.tileClaim}>{claim}</p>
-      <p className={styles.tileContext}>{context}</p>
-      {caveat && <p className={styles.tileCaveat}>{caveat}</p>}
-      <BarChart
-        title={null}
-        unit={tile.unit}
-        // У рендеров числа без «шт»: что считается, говорит число плитки.
-        unitLabel={tile.id === 'renders' ? '' : unit}
-        rows={tile.bars}
-        best={CORE}
-        compact
-        // Бандл — до десятых КБ, рендеры — целые, как число плитки; остальное — как в отчёте.
-        format={
-          tile.id === 'bundle'
-            ? (v) => (v === null ? '—' : v.toFixed(1))
-            : tile.id === 'renders'
-              ? (v) => (v === null ? '—' : v.toFixed(0))
-              : undefined
-        }
-      />
-    </div>
-  );
 }

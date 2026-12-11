@@ -1,7 +1,7 @@
 /**
  * Живые формы страницы «Замеры: с MCP и без»: что собрал агент с MCP.
  *
- * Снимки пути пользователя — форма после запросов 01, 10 и 13 на каждом стеке, где путь до снимка
+ * Снимки пути пользователя — форма после запросов 01, 28 и 29 на каждом стеке, где путь до снимка
  * прошёл без провалов (каталог `_generated/`, пишет стенд замеров MCP, `mcp-examples-docs.mjs`).
  * Снимок грузится отдельным чанком, когда форму открывают. Вкладка «Код» — сначала тексты запросов
  * пути, промпт последнего запроса и спецификация (markdown, показаны документом), затем вызовы
@@ -19,6 +19,7 @@ import remarkGfm from 'remark-gfm';
 import { ApiPreview, type CodeFlavor } from '../demo/ApiPreview';
 import { DemoLocale } from '../demo/DemoLocale';
 import { MCP_EXAMPLES } from './_generated';
+import { setApiRoutes } from './api-stub';
 import type { McpExampleModule, McpExampleRun, McpExampleStep } from './example-types';
 import { Choice, fmtMinutes, fmtUsd, plural, useLang, type Lang } from './McpBenchmark';
 import { MODELS } from './models';
@@ -137,7 +138,7 @@ type Loaded = { stack: string; module: McpExampleModule } | { stack: string; err
  *
  * @example
  * ```mdx
- * <McpFormExample form="journey-10" />
+ * <McpFormExample form="journey-28" />
  * ```
  */
 export function McpFormExample({
@@ -163,7 +164,12 @@ export function McpFormExample({
   useEffect(() => {
     let alive = true;
     entry.load().then(
-      (module) => alive && setLoaded({ stack, module }),
+      (module) => {
+        if (!alive) return;
+        // Маршруты `/api/…` — до того, как форма смонтируется и пойдёт за справочниками.
+        setApiRoutes(module.routes ?? null);
+        setLoaded({ stack, module });
+      },
       () => alive && setLoaded({ stack, error: true })
     );
     return () => {

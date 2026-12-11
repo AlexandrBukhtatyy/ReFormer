@@ -860,23 +860,11 @@
   "homepage.examples": {
     "message": "Examples"
   },
-  "homepage.benchmark": {
-    "message": "Benchmark"
+  "homepage.reports": {
+    "message": "Reports"
   },
-  "homepage.benchmark.kicker": {
-    "message": "Forms benchmark · {date}"
-  },
-  "homepage.benchmark.title": {
-    "message": "ReFormer vs Formik, React Hook Form and RJSF"
-  },
-  "homepage.benchmark.lead": {
-    "message": "Two forms from real specifications — a registration form with a captcha and a six-step credit application — built on every library. Production builds, identical UI and behavior, measured in Chromium."
-  },
-  "homepage.benchmark.footnote": {
-    "message": "CPU {cpu}x, medians over {runs} runs · the report also shows where ReFormer falls behind"
-  },
-  "homepage.benchmark.cta": {
-    "message": "View the report →"
+  "homepage.reports.kicker": {
+    "message": "Reports"
   },
   "homepage.benchmark.ready.claim": {
     "message": "faster to a ready form than {rivals}"
@@ -926,78 +914,6 @@
   },
   "homepage.benchmark.memory.context": {
     "message": "Registration: JS memory after load and garbage collection minus the same page without a form library"
-  },
-  "homepage.mcp.kicker": {
-    "message": "MCP measurements · {date}"
-  },
-  "homepage.mcp.title": {
-    "message": "An AI assistant with the MCP server and without it"
-  },
-  "homepage.mcp.lead": {
-    "message": "The same agent — Claude Sonnet in Claude Code — walks a user journey: {steps} requests over one order form, from creating it from a spec to editing the wizard. In one arm with only the packages and their docs, in the other with the MCP server. Every request is checked by the same verifier: build, types, form behavior and the browser."
-  },
-  "homepage.mcp.arm.none": {
-    "message": "without MCP"
-  },
-  "homepage.mcp.arm.dsl": {
-    "message": "with MCP"
-  },
-  "homepage.mcp.unit.min": {
-    "message": "min"
-  },
-  "homepage.mcp.unit.sec": {
-    "message": "s"
-  },
-  "homepage.mcp.quality.kicker": {
-    "message": "Quality"
-  },
-  "homepage.mcp.quality.claim": {
-    "message": "of runs pass the required checks with MCP — {none}% without it"
-  },
-  "homepage.mcp.quality.context": {
-    "message": "A journey of {steps} requests without a single failure: {dsl} of {runs} with MCP, {none} of {runs} without it"
-  },
-  "homepage.mcp.quality.caveat": {
-    "message": "Requests to a ready form — edits, a question, the move to a wizard, a removal: {none} of {runs} without MCP against {dsl} of {runs} with it"
-  },
-  "homepage.mcp.speed.kicker": {
-    "message": "Speed"
-  },
-  "homepage.mcp.speed.claim": {
-    "message": "faster: all runs took {dsl} {min} against {none}"
-  },
-  "homepage.mcp.speed.context": {
-    "message": "Median run: {dsl} against {none} {sec}"
-  },
-  "homepage.mcp.cost.kicker": {
-    "message": "Cost"
-  },
-  "homepage.mcp.cost.claim": {
-    "message": "cheaper: {dsl} against {none} for all runs"
-  },
-  "homepage.mcp.cost.context": {
-    "message": "Per passed run: {dsl} against {none}"
-  },
-  "homepage.mcp.tokens.kicker": {
-    "message": "Tokens"
-  },
-  "homepage.mcp.tokens.claim": {
-    "message": "fewer output tokens per run, by median"
-  },
-  "homepage.mcp.tokens.context": {
-    "message": "Input including cache: {dsl} against {none}"
-  },
-  "homepage.mcp.opus.lead": {
-    "message": "A stronger model does not replace the server."
-  },
-  "homepage.mcp.opus.text": {
-    "message": "Claude Sonnet with MCP passes {sonnet}% of runs for {sonnetCost}, Claude Opus without MCP passes {opus}% for {opusCost} — {ratio} times more expensive."
-  },
-  "homepage.mcp.footnote": {
-    "message": "Requests in the journey: {steps}, stacks: {targets}, repeats: {repeats}, runs per arm: {runs} · the report also covers the failures"
-  },
-  "homepage.mcp.cta": {
-    "message": "View the report →"
   },
   "benchmark.page.title": {
     "message": "Forms benchmark"
@@ -1494,16 +1410,16 @@
     "message": "171 tests"
   },
   "benchmark.backToHub": {
-    "message": "← All benchmarks"
+    "message": "← All reports"
   },
   "benchmark.hub.page.title": {
-    "message": "Benchmarks"
+    "message": "Reports"
   },
   "benchmark.hub.page.description": {
     "message": "ReFormer benchmark reports: comparison with Formik, React Hook Form and RJSF, an AI assistant with MCP and without, the library in React, Vue and Angular."
   },
   "benchmark.hub.kicker": {
-    "message": "Benchmarks"
+    "message": "Reports"
   },
   "benchmark.hub.title": {
     "message": "ReFormer measured on real runs"
@@ -1547,6 +1463,9 @@
   },
   "benchmark.hub.mcp.speed": {
     "message": "faster with MCP: time of all runs"
+  },
+  "benchmark.hub.mcp.failures": {
+    "message": "fewer failures with MCP: requests that failed the checks"
   },
   "benchmark.hub.mcp.cost": {
     "message": "cheaper with MCP: cost of all runs"

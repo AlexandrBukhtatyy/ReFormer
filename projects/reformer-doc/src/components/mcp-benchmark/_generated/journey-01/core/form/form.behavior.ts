@@ -1,5 +1,7 @@
 /**
- * Поведение формы «Оформление заказа в интернет-магазине» — реактивные связи над моделью.
+ * Поведение формы «Оформление заказа в интернет-магазине» — связи над моделью и правила узлов схемы.
+ * Скрытие узла НЕ убирает поле из модели: чтобы оно перестало валидироваться,
+ * рядом нужен enableWhen.
  */
 import {
   defineFormBehavior,
@@ -10,16 +12,39 @@ import {
   disableWhen,
   enableWhen,
   exclusiveFlag,
+  hideWhen,
   onChange,
   resetWhen,
   syncFields,
   transformValue,
 } from '@reformer/core/behaviors';
-import type { FormShape } from './model';
+import type { Order } from './model';
 
-export const formBehavior = defineFormBehavior<FormShape>(({ model }) => {
-  enableWhen(model.$.birthDate, () => model.customerType === 'person');
-  enableWhen(model.$.company.name, () => model.customerType === 'company');
+export const formBehavior = defineFormBehavior<Order>(({ model, schema }) => {
+  resetWhen(model.$.deliveryDate, () => model.deliveryMethod !== 'courier');
+  applyEach(
+    model.$.items,
+    defineFormBehavior(({ model: item }) => {
+      compute(item.$.lineTotal, () => Number(item.quantity || 0) * Number(item.price || 0));
+    })
+  );
+  compute(model.$.subtotal, () =>
+    model.items
+      .map((row) => row)
+      .reduce((s, r) => s + Number(r.quantity || 0) * Number(r.price || 0), 0)
+  );
+  transformValue(model.$.promoCode, (value) => String(value || '').toUpperCase());
+  enableWhen(model.$.discount, () => model.customerType === 'company', { resetOnDisable: true });
+  compute(
+    model.$.total,
+    () =>
+      Math.round(Number(model.subtotal || 0) * (1 - Number(model.discount || 0) / 100) * 100) / 100
+  );
+  onChange(model.$.customerType, () => {
+    if (model.customerType === 'person' && model.paymentMethod === 'invoice')
+      model.paymentMethod = 'card';
+  });
+  syncFields(model.$.receiptEmail, model.$.email);
   disableWhen(model.$.deliveryAddress.city, () => model.deliveryMethod === 'pickup', {
     resetOnDisable: true,
   });
@@ -29,8 +54,6 @@ export const formBehavior = defineFormBehavior<FormShape>(({ model }) => {
   disableWhen(model.$.deliveryAddress.house, () => model.deliveryMethod === 'pickup', {
     resetOnDisable: true,
   });
-  enableWhen(model.$.deliveryDate, () => model.deliveryMethod === 'courier');
-  resetWhen(model.$.deliveryDate, () => model.deliveryMethod !== 'courier');
   copyFrom(model.$.deliveryAddress.city, model.$.billingAddress.city, {
     when: () => model.billingSame,
   });
@@ -43,33 +66,14 @@ export const formBehavior = defineFormBehavior<FormShape>(({ model }) => {
     when: () => model.billingSame,
   });
   disableWhen(model.$.billingAddress.house, () => model.billingSame);
-  applyEach(
-    model.$.items,
-    defineFormBehavior(({ model: item }) => {
-      compute(item.$.lineTotal, () => Number(item.quantity || 0) * Number(item.price || 0));
-    })
-  );
-  compute(model.$.subtotal, () =>
-    model.items
-      .map((row) => row)
-      .reduce((s, r) => s + Number(r.quantity || 0) * Number(r.price || 0), 0)
-  );
-  transformValue(model.$.promoCode, (value) => String(value).toUpperCase());
-  disableWhen(model.$.discount, () => model.customerType !== 'company', { resetOnDisable: true });
-  compute(
-    model.$.total,
-    () => Math.round((model.subtotal ?? 0) * (1 - (model.discount ?? 0) / 100) * 100) / 100
-  );
-  onChange(model.$.customerType, () => {
-    if (model.customerType === 'person' && model.paymentMethod === 'invoice')
-      model.paymentMethod = 'card';
-  });
-  syncFields(model.$.receiptEmail, model.$.email);
   exclusiveFlag(model.$.recipients, (row) => row.$.primary);
   aggregateInto(model.$.recipients, (rows) =>
     rows.length === 0 || rows.some((row) => row.primary)
       ? []
       : [{ index: 0, patch: { primary: true } }]
   );
-  enableWhen(model.$.company.inn, () => model.customerType === 'company');
+
+  // Видимость узлов схемы — по `selector`.
+  hideWhen(schema.node('deliveryDate'), () => model.deliveryMethod !== 'courier');
+  hideWhen(schema.node('company'), () => model.customerType !== 'company');
 });

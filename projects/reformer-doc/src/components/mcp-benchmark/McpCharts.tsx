@@ -59,6 +59,9 @@ const TEXT = {
     median: 'медиана',
     p90: '90% прогонов ≤',
     max: 'максимум',
+    outcome: (passed: number, failed: number) => `пройдено ${passed} · не пройдено ${failed}`,
+    outcomeShort: (passed: number, runs: number) => `пройдено ${passed}/${runs}`,
+    failedCol: 'не пройдено',
     passed: 'пройден',
     failed: 'не пройден',
     passedLegend: 'прогон пройден',
@@ -89,12 +92,14 @@ const TEXT = {
       'previous-invalid': 'прошлый прогон недействителен',
       resume: 'замер продолжен с этого запроса',
       'seed-edit': 'ручная правка человека не легла на форму агента',
+      reverified:
+        'прошлый запрос при замере не прошёл проверку, которую потом исправили, — по исправленной он проходит',
     } as Record<StartCause, string>,
     failedChecks: 'не прошло',
     journeyLabel: 'Путь по запросам',
     journey: 'Путь',
-    groups: { create: 'Создание', page: 'Правки страницы', wizard: 'Мастер' },
-    totals: 'Итог',
+    groups: { page: 'Страница', wizard: 'Мастер' },
+    totals: 'Итог по путям',
     passedCol: 'пройдено',
     breaksCol: 'обрывов',
     minutesCol: 'мин',
@@ -123,6 +128,9 @@ const TEXT = {
     median: 'median',
     p90: '90% of runs ≤',
     max: 'max',
+    outcome: (passed: number, failed: number) => `passed ${passed} · failed ${failed}`,
+    outcomeShort: (passed: number, runs: number) => `passed ${passed}/${runs}`,
+    failedCol: 'failed',
     passed: 'passed',
     failed: 'failed',
     passedLegend: 'run passed',
@@ -153,12 +161,14 @@ const TEXT = {
       'previous-invalid': 'the previous run was invalid',
       resume: 'the measurement resumed at this request',
       'seed-edit': "the person's manual edit did not apply to the agent's form",
+      reverified:
+        'at the time the previous request failed a check that was fixed later — by the fixed check it passes',
     } as Record<StartCause, string>,
     failedChecks: 'failed',
     journeyLabel: 'The journey by request',
     journey: 'Journey',
-    groups: { create: 'Create', page: 'Page edits', wizard: 'Wizard' },
-    totals: 'Total',
+    groups: { page: 'Page', wizard: 'Wizard' },
+    totals: 'Journey totals',
     passedCol: 'passed',
     breaksCol: 'breaks',
     minutesCol: 'min',
@@ -183,11 +193,11 @@ const TEXT = {
 /** Форма значка плеча — тот же знак в легенде, разбросе и диаграмме рассеяния. */
 const ARM_SHAPE: Record<ArmId, 'circle' | 'square'> = {
   'no-mcp': 'circle',
-  'mcp-code-plan': 'square',
+  mcp: 'square',
 };
 const ARM_COLOR: Record<ArmId, string> = {
   'no-mcp': 'var(--mc-none)',
-  'mcp-code-plan': 'var(--mc-dsl)',
+  mcp: 'var(--mc-dsl)',
 };
 /** Значок плеча без цвета модели — в легенде режима «все модели». */
 const NEUTRAL = 'var(--mc-muted)';
@@ -416,7 +426,7 @@ function SeriesLegend({
   const t = TEXT[lang];
   const dimmed = dimmer(view, scope);
   const arms = [...new Set(view.series.map((series) => series.arm))];
-  const sample = arms[0] ?? 'mcp-code-plan';
+  const sample = arms[0] ?? 'mcp';
   const byModel = view.all && !faceted;
   return (
     <ul className={styles.legend}>
@@ -546,10 +556,15 @@ export function McpRunSpread(): ReactNode {
   });
   const stats = rows.map(({ series, runs }) => {
     const values = runs.map((run) => valueOf(run, metric) ?? 0);
+    // Пройдено и не пройдено — по всем прогонам серии, а не только по тем, у кого есть показатель.
+    const all = runsOf(view, series);
+    const passed = all.filter((run) => run.pass).length;
+    const outcome = { passed, failed: all.length - passed };
     return values.length === 0
-      ? { series, median: null, p90: null, max: null }
+      ? { series, ...outcome, median: null, p90: null, max: null }
       : {
           series,
+          ...outcome,
           median: quantile(values, 0.5),
           p90: quantile(values, 0.9),
           max: Math.max(...values),
@@ -624,16 +639,20 @@ export function McpRunSpread(): ReactNode {
                     {label}
                     <tspan className={styles.rowNote}>
                       {' '}
-                      · {t.median} {show(stat.median)}
+                      · {t.median} {show(stat.median)} ·{' '}
+                      {t.outcomeShort(stat.passed, stat.passed + stat.failed)}
                     </tspan>
                   </text>
                 ) : (
                   <>
-                    <text className={styles.rowLabel} x={0} y={y + band / 2 - 4}>
+                    <text className={styles.rowLabel} x={0} y={y + 11}>
                       {label}
                     </text>
-                    <text className={styles.rowNote} x={0} y={y + band / 2 + 12}>
+                    <text className={styles.rowNote} x={0} y={y + 26}>
                       {t.median} {show(stat.median)} · {t.max} {show(stat.max)}
+                    </text>
+                    <text className={styles.rowNote} x={0} y={y + 40}>
+                      {t.outcome(stat.passed, stat.failed)}
                     </text>
                   </>
                 )}
@@ -681,6 +700,8 @@ export function McpRunSpread(): ReactNode {
             <thead>
               <tr>
                 <th>{view.all ? t.series : t.arm}</th>
+                <th>{t.passedCol}</th>
+                <th>{t.failedCol}</th>
                 <th>{t.median}</th>
                 <th>{t.p90}</th>
                 <th>{t.max}</th>
@@ -690,6 +711,8 @@ export function McpRunSpread(): ReactNode {
               {stats.map((stat) => (
                 <tr key={stat.series.key}>
                   <td>{seriesLabel(stat.series, view, lang)}</td>
+                  <td>{stat.passed}</td>
+                  <td>{stat.failed}</td>
                   <td>{show(stat.median)}</td>
                   <td>{show(stat.p90)}</td>
                   <td>{show(stat.max)}</td>
@@ -988,22 +1011,25 @@ function ScatterPanel({
 /** Короткое имя плеча — вторая строка подписи серии для всех моделей. */
 const ARM_SHORT: Record<ArmId, Record<Lang, string>> = {
   'no-mcp': { ru: 'без MCP', en: 'no MCP' },
-  'mcp-code-plan': { ru: 'с MCP', en: 'with MCP' },
+  mcp: { ru: 'с MCP', en: 'with MCP' },
 };
 
 /**
- * Группы запросов пути над столбцами: создание по спецификации, правки одностраничной формы (с
- * вопросом и откатом) и мастер — от перевода страницы в шаги до конца пути.
+ * Группы запросов пути над столбцами: одностраничная форма — от создания по спецификации до перевода
+ * в мастер — и мастер до конца пути. Создание — один столбец: отдельная группа над ним расширила бы
+ * столбец до ширины своей подписи.
  */
-function journeyGroups(): Array<{ id: 'create' | 'page' | 'wizard'; from: number; to: number }> {
+function journeyGroups(): Array<{ id: 'page' | 'wizard'; from: number; to: number }> {
   const last = JOURNEY.steps.length;
   const split = JOURNEY.steps.find((step) => step.operation === 'split')?.index ?? last + 1;
   return [
-    { id: 'create' as const, from: 1, to: 1 },
-    { id: 'page' as const, from: 2, to: split - 1 },
+    { id: 'page' as const, from: 1, to: split - 1 },
     { id: 'wizard' as const, from: split, to: last },
   ].filter((group) => group.to >= group.from);
 }
+
+/** Путь длиннее — клетки мельче, чтобы весь путь помещался в колонку текста без прокрутки. */
+const DENSE_FROM = 20;
 
 /** Клетка запроса: ✓ или ✗; ↺ — запрос начат с эталона (цветной — обрыв, серый — причина стенда). */
 function StepCell({ run, lang }: { run: ModelRun | undefined; lang: Lang }): ReactNode {
@@ -1047,9 +1073,10 @@ function StepCell({ run, lang }: { run: ModelRun | undefined; lang: Lang }): Rea
 
 /**
  * Путь по запросам: строка — путь серии на одном стеке (для нескольких повторов — стек · повтор),
- * столбец — запрос пути 01–13 под группами «Создание | Правки страницы | Мастер». Клетка — пройден ли
- * запрос, ↺ — начат с эталонной формы; подсказка клетки — название, время, стоимость, начало и
- * упавшие проверки. Справа — итог пути: пройдено запросов, обрывов цепочки, время и стоимость пути.
+ * столбец — запрос пути под группами «Страница | Мастер». Клетка — пройден ли запрос, ↺ — начат с
+ * эталонной формы; подсказка клетки — название, время, стоимость, начало и упавшие проверки. Под
+ * сеткой — итог каждого пути: пройдено запросов, обрывов цепочки, время и стоимость пути. Итог —
+ * отдельной таблицей: в одной строке с 33 клетками он не помещается в колонку текста.
  */
 export function McpJourney(): ReactNode {
   const lang = useLang();
@@ -1060,7 +1087,7 @@ export function McpJourney(): ReactNode {
   const steps = JOURNEY.steps;
   const groups = journeyGroups();
   const repeats = view.models.some((model) => model.data.repeats > 1);
-  const columns = steps.length + 5;
+  const dense = steps.length > DENSE_FROM;
   const byCell = new Map(
     view.runs.map((run) => [
       `${run.model}|${run.arm}|${run.target}|${run.repeat}|${run.index}`,
@@ -1068,12 +1095,13 @@ export function McpJourney(): ReactNode {
     ])
   );
   const rows: ReactNode[] = [];
+  const totals: ReactNode[] = [];
   for (const series of view.series) {
     const fill = seriesFill(series, view);
     const dim = clsx(base.dimmable, dimmed(series.model.id) && base.dimmed);
     const hover = hoverProps(view, scope, series.model.id);
-    rows.push(
-      <tr className={clsx(styles.groupRow, dim)} key={series.key} {...hover}>
+    const head = (columns: number, key: string) => (
+      <tr className={clsx(styles.groupRow, dim)} key={key} {...hover}>
         <th colSpan={columns}>
           <span className={styles.armHead}>
             <span
@@ -1088,10 +1116,13 @@ export function McpJourney(): ReactNode {
         </th>
       </tr>
     );
+    rows.push(head(steps.length + 1, series.key));
+    totals.push(head(5, series.key));
     for (const journey of journeysOf(view, series)) {
+      const key = `${series.key}|${journey.target}|${journey.repeat}`;
       const label = `${STACKS[journey.target] ?? journey.target}${repeats ? ` · ${t.repeat(journey.repeat)}` : ''}`;
       rows.push(
-        <tr key={`${series.key}|${journey.target}|${journey.repeat}`} className={dim} {...hover}>
+        <tr key={key} className={dim} {...hover}>
           <th scope="row">{label}</th>
           {steps.map((step) => (
             <td key={step.id}>
@@ -1103,6 +1134,11 @@ export function McpJourney(): ReactNode {
               />
             </td>
           ))}
+        </tr>
+      );
+      totals.push(
+        <tr key={key} className={dim} {...hover}>
+          <th scope="row">{label}</th>
           <td className={styles.totalCell}>
             <strong>
               {journey.passes}/{journey.steps}
@@ -1122,7 +1158,7 @@ export function McpJourney(): ReactNode {
       </div>
       <ScopeNote view={view} />
       <div className={base.tableWrap}>
-        <table className={clsx(styles.map, styles.journey)}>
+        <table className={clsx(styles.map, styles.journey, dense && styles.dense)}>
           <thead>
             <tr>
               <th rowSpan={2}>{t.journey}</th>
@@ -1136,9 +1172,6 @@ export function McpJourney(): ReactNode {
                   {t.groups[group.id]}
                 </th>
               ))}
-              <th colSpan={4} scope="colgroup" className={styles.stepGroup}>
-                {t.totals}
-              </th>
             </tr>
             <tr>
               {steps.map((step) => (
@@ -1146,18 +1179,6 @@ export function McpJourney(): ReactNode {
                   {stepNumber(step.index)}
                 </th>
               ))}
-              <th scope="col" className={styles.totalCell}>
-                {t.passedCol}
-              </th>
-              <th scope="col" className={styles.totalCell}>
-                {t.breaksCol}
-              </th>
-              <th scope="col" className={styles.totalCell}>
-                {t.minutesCol}
-              </th>
-              <th scope="col" className={styles.totalCell}>
-                {t.costCol}
-              </th>
             </tr>
           </thead>
           <tbody>{rows}</tbody>
@@ -1192,6 +1213,29 @@ export function McpJourney(): ReactNode {
           </li>
         ))}
       </ol>
+      <div className={clsx(base.tableWrap, styles.journeyTotals)}>
+        <table className={styles.map}>
+          <caption>{t.totals}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t.journey}</th>
+              <th scope="col" className={styles.totalCell}>
+                {t.passedCol}
+              </th>
+              <th scope="col" className={styles.totalCell}>
+                {t.breaksCol}
+              </th>
+              <th scope="col" className={styles.totalCell}>
+                {t.minutesCol}
+              </th>
+              <th scope="col" className={styles.totalCell}>
+                {t.costCol}
+              </th>
+            </tr>
+          </thead>
+          <tbody>{totals}</tbody>
+        </table>
+      </div>
     </figure>
   );
 }

@@ -1,15 +1,22 @@
 {
-  "batches": ["20261202T183516Z-journey-opus"],
-  "date": "2026-12-02",
+  "batches": [
+    "20261206T093610Z-user-journey-opus-renderer-react",
+    "20261206T124522Z-user-journey-opus-core",
+    "20261206T134752Z-user-journey-opus-renderer-json",
+    "20261210T154626Z-stage4-code-opus-renderer-react",
+    "20261210T161103Z-stage4-code-opus-core",
+    "20261210T163609Z-stage4-code-opus-renderer-json"
+  ],
+  "date": "2026-12-10",
   "model": "opus",
   "repeats": 1,
   "targets": ["core", "renderer-json", "renderer-react"],
-  "arms": ["no-mcp", "mcp-code-plan"],
+  "arms": ["no-mcp", "mcp"],
   "journey": {
-    "id": "order-journey",
+    "id": "order-user-journey",
     "title": {
-      "ru": "Путь пользователя: форма заказа от спецификации до правки мастера",
-      "en": "User journey: an order form from the spec to a wizard edit"
+      "ru": "Путь пользователя короткими запросами: форма заказа от спецификации до мастера с сервером",
+      "en": "User journey in short requests: an order form from the spec to a wizard with a server"
     },
     "steps": [
       {
@@ -22,71 +29,188 @@
         }
       },
       {
-        "id": "02-fields",
+        "id": "02-title",
         "index": 2,
         "operation": "edit",
         "title": {
-          "ru": "Поля и подписи",
-          "en": "Fields and labels"
+          "ru": "Заголовок формы",
+          "en": "Form title"
         }
       },
       {
-        "id": "03-validation",
+        "id": "03-payer-key",
         "index": 3,
         "operation": "edit",
         "title": {
-          "ru": "Проверки",
-          "en": "Validation"
+          "ru": "Переименование ключа",
+          "en": "Key rename"
         }
       },
       {
-        "id": "04-options",
+        "id": "04-last-name-label",
         "index": 4,
         "operation": "edit",
         "title": {
-          "ru": "Варианты выбора",
-          "en": "Choice options"
+          "ru": "Подпись поля",
+          "en": "Field label"
         }
       },
       {
-        "id": "05-dictionary",
+        "id": "05-phone-placeholder",
         "index": 5,
         "operation": "edit",
         "title": {
-          "ru": "Справочники",
-          "en": "Dictionaries"
+          "ru": "Подсказка в поле",
+          "en": "Field placeholder"
         }
       },
       {
-        "id": "06-behavior",
+        "id": "06-receipt-email-order",
         "index": 6,
         "operation": "edit",
         "title": {
-          "ru": "Расчёты и поведение",
-          "en": "Calculations and behavior"
+          "ru": "Порядок полей",
+          "en": "Field order"
         }
       },
       {
-        "id": "07-items",
+        "id": "07-discount-50",
         "index": 7,
         "operation": "edit",
         "title": {
-          "ru": "Список товаров",
-          "en": "Items list"
+          "ru": "Предел значения",
+          "en": "Value limit"
         }
       },
       {
-        "id": "08-recipients",
+        "id": "08-phone-optional",
         "index": 8,
         "operation": "edit",
         "title": {
-          "ru": "Получатели уведомлений",
-          "en": "Notification recipients"
+          "ru": "Необязательное поле",
+          "en": "Optional field"
         }
       },
       {
-        "id": "09-question",
+        "id": "09-comment-unlimited",
         "index": 9,
+        "operation": "edit",
+        "title": {
+          "ru": "Снятие ограничения",
+          "en": "Limit removal"
+        }
+      },
+      {
+        "id": "10-comment-for-invoice",
+        "index": 10,
+        "operation": "edit",
+        "title": {
+          "ru": "Условная обязательность",
+          "en": "Conditional required"
+        }
+      },
+      {
+        "id": "11-sbp",
+        "index": 11,
+        "operation": "edit",
+        "title": {
+          "ru": "Новый вариант выбора",
+          "en": "New choice option"
+        }
+      },
+      {
+        "id": "12-cash-label",
+        "index": 12,
+        "operation": "edit",
+        "title": {
+          "ru": "Подпись варианта",
+          "en": "Option label"
+        }
+      },
+      {
+        "id": "13-payer-select",
+        "index": 13,
+        "operation": "edit",
+        "title": {
+          "ru": "Смена компонента",
+          "en": "Component change"
+        }
+      },
+      {
+        "id": "14-pickpoint",
+        "index": 14,
+        "operation": "edit",
+        "title": {
+          "ru": "Значение справочника",
+          "en": "Dictionary value"
+        }
+      },
+      {
+        "id": "15-post-label",
+        "index": 15,
+        "operation": "edit",
+        "title": {
+          "ru": "Подпись в справочнике",
+          "en": "Dictionary label"
+        }
+      },
+      {
+        "id": "16-delivery-cost",
+        "index": 16,
+        "operation": "edit",
+        "title": {
+          "ru": "Вычисляемое поле",
+          "en": "Computed field"
+        }
+      },
+      {
+        "id": "17-receipt-email-unsync",
+        "index": 17,
+        "operation": "edit",
+        "title": {
+          "ru": "Снятие копирования",
+          "en": "Sync removal"
+        }
+      },
+      {
+        "id": "18-sources-newsletter",
+        "index": 18,
+        "operation": "edit",
+        "title": {
+          "ru": "Условная видимость",
+          "en": "Conditional visibility"
+        }
+      },
+      {
+        "id": "19-sku",
+        "index": 19,
+        "operation": "edit",
+        "title": {
+          "ru": "Колонка списка",
+          "en": "List column"
+        }
+      },
+      {
+        "id": "20-items-20",
+        "index": 20,
+        "operation": "edit",
+        "title": {
+          "ru": "Размер списка",
+          "en": "List size"
+        }
+      },
+      {
+        "id": "21-notify-to",
+        "index": 21,
+        "operation": "edit",
+        "title": {
+          "ru": "Ключ списка",
+          "en": "List key"
+        }
+      },
+      {
+        "id": "22-question",
+        "index": 22,
         "operation": "ask",
         "title": {
           "ru": "Вопрос без правки",
@@ -94,8 +218,8 @@
         }
       },
       {
-        "id": "10-revert",
-        "index": 10,
+        "id": "23-revert-sync",
+        "index": 23,
         "operation": "edit",
         "title": {
           "ru": "Откат к спецификации",
@@ -103,8 +227,53 @@
         }
       },
       {
-        "id": "11-split",
-        "index": 11,
+        "id": "24-cities-api",
+        "index": 24,
+        "operation": "edit",
+        "title": {
+          "ru": "Справочник с сервера",
+          "en": "Dictionary from the server"
+        }
+      },
+      {
+        "id": "25-streets-api",
+        "index": 25,
+        "operation": "edit",
+        "title": {
+          "ru": "Зависимый справочник",
+          "en": "Dependent dictionary"
+        }
+      },
+      {
+        "id": "26-load-order",
+        "index": 26,
+        "operation": "edit",
+        "title": {
+          "ru": "Открытие записи",
+          "en": "Open a record"
+        }
+      },
+      {
+        "id": "27-save-order",
+        "index": 27,
+        "operation": "edit",
+        "title": {
+          "ru": "Сохранение с уточнением",
+          "en": "Save, with a clarification"
+        }
+      },
+      {
+        "id": "28-server-errors",
+        "index": 28,
+        "operation": "edit",
+        "title": {
+          "ru": "Ошибки сервера у полей",
+          "en": "Server errors at the fields"
+        }
+      },
+      {
+        "id": "29-wizard",
+        "index": 29,
         "operation": "split",
         "title": {
           "ru": "Страница → мастер",
@@ -112,74 +281,181 @@
         }
       },
       {
-        "id": "12-wizard-edit",
-        "index": 12,
+        "id": "30-packaging",
+        "index": 30,
         "operation": "edit",
         "title": {
-          "ru": "Правка мастера",
-          "en": "Wizard edit"
+          "ru": "Новый шаг мастера",
+          "en": "New wizard step"
         }
       },
       {
-        "id": "13-delete",
-        "index": 13,
+        "id": "31-drop-company",
+        "index": 31,
         "operation": "delete",
         "title": {
-          "ru": "Удаление",
-          "en": "Removal"
+          "ru": "Удаление шага",
+          "en": "Step removal"
+        }
+      },
+      {
+        "id": "32-drop-billing",
+        "index": 32,
+        "operation": "delete",
+        "title": {
+          "ru": "Удаление полей",
+          "en": "Fields removal"
+        }
+      },
+      {
+        "id": "33-multi-edit",
+        "index": 33,
+        "operation": "edit",
+        "title": {
+          "ru": "Несколько разных правок одним запросом",
+          "en": "Several different edits in one request"
         }
       }
     ]
   },
   "summary": {
     "no-mcp": {
-      "runs": 39,
-      "passes": 38,
-      "score": 0.9996153846153846,
-      "minutesTotal": 35.00211666666666,
-      "minutesMedian": 0.5438333333333333,
-      "costTotal": 18.07842519999999,
-      "costMedian": 0.23552900000000002,
-      "costPerPass": 0.47574803157894713,
-      "turnsMedian": 18,
-      "outputMedian": 3530,
-      "inputMedian": 104877,
+      "runs": 99,
+      "passes": 91,
+      "score": 0.9885252525252527,
+      "minutesTotal": 65.36098333333335,
+      "minutesMedian": 0.3292833333333333,
+      "costTotal": 34.1953651,
+      "costMedian": 0.1542394,
+      "costPerPass": 0.3757732428571428,
+      "turnsMedian": 10,
+      "outputMedian": 1985,
+      "inputMedian": 72594,
       "mcpCalls": 0,
       "operations": {
         "create": {
           "runs": 3,
-          "passes": 2,
-          "minutesMedian": 3.582866666666667,
-          "costTotal": 7.074984399999999
+          "passes": 3,
+          "minutesMedian": 4.04255,
+          "costTotal": 8.2289608
         },
         "edit": {
-          "runs": 27,
-          "passes": 27,
-          "minutesMedian": 0.4854,
-          "costTotal": 6.0634148
+          "runs": 84,
+          "passes": 78,
+          "minutesMedian": 0.2903833333333333,
+          "costTotal": 21.3573367
         },
         "ask": {
           "runs": 3,
           "passes": 3,
-          "minutesMedian": 0.22631666666666667,
-          "costTotal": 0.3291268
+          "minutesMedian": 0.21691666666666667,
+          "costTotal": 0.22836489999999998
         },
         "split": {
           "runs": 3,
           "passes": 3,
-          "minutesMedian": 1.8756833333333334,
-          "costTotal": 3.3561374
+          "minutesMedian": 2.23185,
+          "costTotal": 2.7521322
         },
         "delete": {
-          "runs": 3,
-          "passes": 3,
-          "minutesMedian": 1.00615,
-          "costTotal": 1.2547618
+          "runs": 6,
+          "passes": 4,
+          "minutesMedian": 0.5759666666666666,
+          "costTotal": 1.6285705000000004
         }
       },
       "failures": [
         {
+          "check": "runtime.probe.gift-wrap-off-by-default",
+          "runs": 2
+        },
+        {
           "check": "static.tsc",
+          "runs": 2
+        },
+        {
+          "check": "runtime.structure.absent",
+          "runs": 2
+        },
+        {
+          "check": "browser.probe.streets-of-city",
+          "runs": 1
+        },
+        {
+          "check": "browser.probe.street-reset-on-city-change",
+          "runs": 1
+        }
+      ],
+      "journeys": {
+        "runs": 3,
+        "complete": 0,
+        "breaks": 8
+      }
+    },
+    "mcp": {
+      "runs": 99,
+      "passes": 98,
+      "score": 0.9975959595959596,
+      "minutesTotal": 36.01064999999998,
+      "minutesMedian": 0.3160833333333333,
+      "costTotal": 7.5528066,
+      "costMedian": 0.052677600000000005,
+      "costPerPass": 0.07706945510204082,
+      "turnsMedian": 3,
+      "outputMedian": 448,
+      "inputMedian": 33300,
+      "mcpCalls": 264,
+      "operations": {
+        "create": {
+          "runs": 3,
+          "passes": 3,
+          "minutesMedian": 1.3030333333333333,
+          "costTotal": 1.2579476
+        },
+        "edit": {
+          "runs": 84,
+          "passes": 84,
+          "minutesMedian": 0.31523333333333337,
+          "costTotal": 5.199235099999999
+        },
+        "ask": {
+          "runs": 3,
+          "passes": 3,
+          "minutesMedian": 0.18331666666666666,
+          "costTotal": 0.1626143
+        },
+        "split": {
+          "runs": 3,
+          "passes": 2,
+          "minutesMedian": 0.32233333333333336,
+          "costTotal": 0.5994238
+        },
+        "delete": {
+          "runs": 6,
+          "passes": 6,
+          "minutesMedian": 0.3130833333333334,
+          "costTotal": 0.3335858
+        }
+      },
+      "failures": [
+        {
+          "check": "runtime.probe.sample-valid",
+          "runs": 1
+        },
+        {
+          "check": "runtime.probe.company-valid",
+          "runs": 1
+        },
+        {
+          "check": "runtime.probe.billing-disabled-while-same",
+          "runs": 1
+        },
+        {
+          "check": "runtime.probe.large-order-warning",
+          "runs": 1
+        },
+        {
+          "check": "runtime.probe.promo-uppercase",
           "runs": 1
         }
       ],
@@ -188,146 +464,214 @@
         "complete": 2,
         "breaks": 1
       }
-    },
-    "mcp-code-plan": {
-      "runs": 39,
-      "passes": 39,
-      "score": 0.9953846153846154,
-      "minutesTotal": 22.737483333333333,
-      "minutesMedian": 0.44206666666666666,
-      "costTotal": 5.8556022,
-      "costMedian": 0.0992728,
-      "costPerPass": 0.15014364615384615,
-      "turnsMedian": 5,
-      "outputMedian": 1450,
-      "inputMedian": 55032,
-      "mcpCalls": 181,
-      "operations": {
-        "create": {
-          "runs": 3,
-          "passes": 3,
-          "minutesMedian": 0.9862,
-          "costTotal": 1.043824
-        },
-        "edit": {
-          "runs": 27,
-          "passes": 27,
-          "minutesMedian": 0.42591666666666667,
-          "costTotal": 2.6038102
-        },
-        "ask": {
-          "runs": 3,
-          "passes": 3,
-          "minutesMedian": 0.1917,
-          "costTotal": 0.1667266
-        },
-        "split": {
-          "runs": 3,
-          "passes": 3,
-          "minutesMedian": 0.9772333333333333,
-          "costTotal": 0.8304693999999999
-        },
-        "delete": {
-          "runs": 3,
-          "passes": 3,
-          "minutesMedian": 0.9901666666666666,
-          "costTotal": 1.2107720000000002
-        }
-      },
-      "failures": [],
-      "journeys": {
-        "runs": 3,
-        "complete": 3,
-        "breaks": 0
-      }
     }
   },
   "journeys": [
-    {"arm":"no-mcp","target":"core","repeat":1,"batch":"20261202T183516Z-journey-opus","steps":13,"passes":13,"breaks":0,"standStarts":1,"minutes":12.034983333333333,"cost":6.162841599999998},
-    {"arm":"no-mcp","target":"renderer-json","repeat":1,"batch":"20261202T183516Z-journey-opus","steps":13,"passes":12,"breaks":1,"standStarts":0,"minutes":11.765983333333335,"cost":6.244938599999999},
-    {"arm":"no-mcp","target":"renderer-react","repeat":1,"batch":"20261202T183516Z-journey-opus","steps":13,"passes":13,"breaks":0,"standStarts":1,"minutes":11.20115,"cost":5.670645},
-    {"arm":"mcp-code-plan","target":"core","repeat":1,"batch":"20261202T183516Z-journey-opus","steps":13,"passes":13,"breaks":0,"standStarts":0,"minutes":7.94145,"cost":1.9687375999999999},
-    {"arm":"mcp-code-plan","target":"renderer-json","repeat":1,"batch":"20261202T183516Z-journey-opus","steps":13,"passes":13,"breaks":0,"standStarts":0,"minutes":7.4248666666666665,"cost":1.989489},
-    {"arm":"mcp-code-plan","target":"renderer-react","repeat":1,"batch":"20261202T183516Z-journey-opus","steps":13,"passes":13,"breaks":0,"standStarts":0,"minutes":7.371166666666667,"cost":1.8973756000000002}
+    {"arm":"no-mcp","target":"core","repeat":1,"batch":"20261206T124522Z-user-journey-opus-core","steps":33,"passes":31,"breaks":2,"standStarts":0,"minutes":21.426566666666663,"cost":10.7538201},
+    {"arm":"no-mcp","target":"renderer-json","repeat":1,"batch":"20261206T134752Z-user-journey-opus-renderer-json","steps":33,"passes":29,"breaks":4,"standStarts":0,"minutes":21.1342,"cost":11.124716600000003},
+    {"arm":"no-mcp","target":"renderer-react","repeat":1,"batch":"20261206T093610Z-user-journey-opus-renderer-react","steps":33,"passes":31,"breaks":2,"standStarts":0,"minutes":22.800216666666667,"cost":12.316828399999999},
+    {"arm":"mcp","target":"core","repeat":1,"batch":"20261210T161103Z-stage4-code-opus-core","steps":33,"passes":32,"breaks":1,"standStarts":1,"minutes":12.623199999999999,"cost":2.7175523000000004},
+    {"arm":"mcp","target":"renderer-json","repeat":1,"batch":"20261210T163609Z-stage4-code-opus-renderer-json","steps":33,"passes":33,"breaks":0,"standStarts":0,"minutes":11.061233333333334,"cost":2.3773207000000007},
+    {"arm":"mcp","target":"renderer-react","repeat":1,"batch":"20261210T154626Z-stage4-code-opus-renderer-react","steps":33,"passes":33,"breaks":0,"standStarts":1,"minutes":12.326216666666664,"cost":2.4579335999999996}
   ],
   "runs": [
-    {"arm":"no-mcp","scenario":"01-create","index":1,"target":"core","kind":"create","repeat":1,"pass":true,"score":1,"minutes":3.582866666666667,"cost":2.3343824,"output":26736,"input":3043509,"turns":55,"start":"fresh"},
-    {"arm":"no-mcp","scenario":"02-fields","index":2,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.8085,"cost":0.32990700000000006,"output":5583,"input":179875,"turns":36,"start":"chain"},
-    {"arm":"no-mcp","scenario":"03-validation","index":3,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3925666666666667,"cost":0.1930584,"output":2235,"input":104877,"turns":16,"start":"chain"},
-    {"arm":"no-mcp","scenario":"04-options","index":4,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.5775166666666667,"cost":0.2329804,"output":3246,"input":146922,"turns":18,"start":"chain"},
-    {"arm":"no-mcp","scenario":"05-dictionary","index":5,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.28055,"cost":0.0873928,"output":1455,"input":47622,"turns":9,"start":"chain"},
-    {"arm":"no-mcp","scenario":"06-behavior","index":6,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.60425,"cost":0.25095799999999996,"output":4341,"input":89978,"turns":19,"start":"chain"},
-    {"arm":"no-mcp","scenario":"07-items","index":7,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.5438333333333333,"cost":0.2495654,"output":4025,"input":78972,"turns":21,"start":"chain"},
-    {"arm":"no-mcp","scenario":"08-recipients","index":8,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.5605666666666667,"cost":0.2218162,"output":3291,"input":114154,"turns":23,"start":"chain"},
-    {"arm":"no-mcp","scenario":"09-question","index":9,"target":"core","kind":"ask","repeat":1,"pass":true,"score":1,"minutes":0.22583333333333333,"cost":0.09504119999999999,"output":1268,"input":34514,"turns":6,"start":"chain"},
-    {"arm":"no-mcp","scenario":"10-revert","index":10,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.40655,"cost":0.23552900000000002,"output":2515,"input":114667,"turns":14,"start":"chain"},
-    {"arm":"no-mcp","scenario":"11-split","index":11,"target":"core","kind":"split","repeat":1,"pass":true,"score":1,"minutes":1.8379,"cost":1.0046844,"output":12850,"input":917249,"turns":39,"start":"chain"},
-    {"arm":"no-mcp","scenario":"12-wizard-edit","index":12,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.0557,"cost":0.46039140000000006,"output":7808,"input":301441,"turns":29,"start":"reference","cause":"seed-edit"},
-    {"arm":"no-mcp","scenario":"13-delete","index":13,"target":"core","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":1.15835,"cost":0.4671350000000001,"output":9516,"input":168708,"turns":37,"start":"chain"},
-    {"arm":"no-mcp","scenario":"01-create","index":1,"target":"renderer-json","kind":"create","repeat":1,"pass":false,"score":0.985,"minutes":3.8755333333333333,"cost":2.552258599999999,"output":27706,"input":4154245,"turns":52,"start":"fresh","failed":["static.tsc"]},
-    {"arm":"no-mcp","scenario":"02-fields","index":2,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.95815,"cost":0.36058480000000004,"output":6392,"input":201973,"turns":33,"start":"reference","cause":"previous-failed"},
-    {"arm":"no-mcp","scenario":"03-validation","index":3,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4854,"cost":0.22028999999999999,"output":3305,"input":101816,"turns":16,"start":"chain"},
-    {"arm":"no-mcp","scenario":"04-options","index":4,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4040166666666667,"cost":0.15576979999999999,"output":2681,"input":52969,"turns":12,"start":"chain"},
-    {"arm":"no-mcp","scenario":"05-dictionary","index":5,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.30443333333333333,"cost":0.0870988,"output":1652,"input":53929,"turns":11,"start":"chain"},
-    {"arm":"no-mcp","scenario":"06-behavior","index":6,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.43333333333333335,"cost":0.18991339999999998,"output":2863,"input":62848,"turns":12,"start":"chain"},
-    {"arm":"no-mcp","scenario":"07-items","index":7,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4818,"cost":0.21784599999999998,"output":3530,"input":67919,"turns":17,"start":"chain"},
-    {"arm":"no-mcp","scenario":"08-recipients","index":8,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.6240666666666667,"cost":0.1928416,"output":4255,"input":75767,"turns":17,"start":"chain"},
-    {"arm":"no-mcp","scenario":"09-question","index":9,"target":"renderer-json","kind":"ask","repeat":1,"pass":true,"score":1,"minutes":0.24338333333333334,"cost":0.13634659999999998,"output":1353,"input":43068,"turns":6,"start":"chain"},
-    {"arm":"no-mcp","scenario":"10-revert","index":10,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.49338333333333334,"cost":0.2603624,"output":3054,"input":140278,"turns":15,"start":"chain"},
-    {"arm":"no-mcp","scenario":"11-split","index":11,"target":"renderer-json","kind":"split","repeat":1,"pass":true,"score":1,"minutes":1.8756833333333334,"cost":1.1795000000000004,"output":13085,"input":1445022,"turns":51,"start":"chain"},
-    {"arm":"no-mcp","scenario":"12-wizard-edit","index":12,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.72535,"cost":0.3182266,"output":5590,"input":112121,"turns":22,"start":"chain"},
-    {"arm":"no-mcp","scenario":"13-delete","index":13,"target":"renderer-json","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.86145,"cost":0.3738999999999999,"output":6603,"input":176078,"turns":39,"start":"chain"},
-    {"arm":"no-mcp","scenario":"01-create","index":1,"target":"renderer-react","kind":"create","repeat":1,"pass":true,"score":1,"minutes":3.240466666666667,"cost":2.1883434,"output":23566,"input":2975395,"turns":47,"start":"fresh"},
-    {"arm":"no-mcp","scenario":"02-fields","index":2,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.6943833333333334,"cost":0.2664824,"output":4555,"input":137488,"turns":23,"start":"chain"},
-    {"arm":"no-mcp","scenario":"03-validation","index":3,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4607833333333333,"cost":0.1999868,"output":3021,"input":99202,"turns":14,"start":"chain"},
-    {"arm":"no-mcp","scenario":"04-options","index":4,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4232,"cost":0.16551659999999999,"output":2367,"input":82707,"turns":12,"start":"chain"},
-    {"arm":"no-mcp","scenario":"05-dictionary","index":5,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.22351666666666667,"cost":0.061957,"output":1202,"input":34101,"turns":7,"start":"chain"},
-    {"arm":"no-mcp","scenario":"06-behavior","index":6,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.48361666666666664,"cost":0.17564200000000002,"output":3365,"input":54615,"turns":15,"start":"chain"},
-    {"arm":"no-mcp","scenario":"07-items","index":7,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.5207333333333334,"cost":0.211821,"output":3696,"input":82646,"turns":18,"start":"chain"},
-    {"arm":"no-mcp","scenario":"08-recipients","index":8,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.47733333333333333,"cost":0.19809320000000002,"output":2921,"input":88800,"turns":23,"start":"chain"},
-    {"arm":"no-mcp","scenario":"09-question","index":9,"target":"renderer-react","kind":"ask","repeat":1,"pass":true,"score":1,"minutes":0.22631666666666667,"cost":0.097739,"output":1213,"input":34662,"turns":6,"start":"chain"},
-    {"arm":"no-mcp","scenario":"10-revert","index":10,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4079,"cost":0.2382274,"output":2582,"input":115212,"turns":14,"start":"chain"},
-    {"arm":"no-mcp","scenario":"11-split","index":11,"target":"renderer-react","kind":"split","repeat":1,"pass":true,"score":1,"minutes":2.391,"cost":1.1719529999999998,"output":16574,"input":1247072,"turns":41,"start":"chain"},
-    {"arm":"no-mcp","scenario":"12-wizard-edit","index":12,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.64575,"cost":0.28115640000000003,"output":5064,"input":58269,"turns":20,"start":"reference","cause":"seed-edit"},
-    {"arm":"no-mcp","scenario":"13-delete","index":13,"target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":1.00615,"cost":0.4137268,"output":8323,"input":126490,"turns":37,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"01-create","index":1,"target":"core","kind":"create","repeat":1,"pass":true,"score":0.985,"minutes":0.9981833333333333,"cost":0.37889480000000003,"output":4729,"input":140823,"turns":8,"start":"fresh"},
-    {"arm":"mcp-code-plan","scenario":"02-fields","index":2,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.986,"minutes":0.3515333333333333,"cost":0.0930192,"output":1089,"input":47186,"turns":5,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"03-validation","index":3,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.987,"minutes":1.1217833333333334,"cost":0.208018,"output":3775,"input":177000,"turns":12,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"04-options","index":4,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.987,"minutes":0.3920166666666667,"cost":0.0615628,"output":1073,"input":36642,"turns":4,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"05-dictionary","index":5,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.987,"minutes":0.44206666666666666,"cost":0.087952,"output":1441,"input":52842,"turns":5,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"06-behavior","index":6,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.976,"minutes":0.6227166666666667,"cost":0.1428218,"output":2377,"input":103095,"turns":8,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"07-items","index":7,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.978,"minutes":0.4387333333333333,"cost":0.08848819999999999,"output":1450,"input":52675,"turns":5,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"08-recipients","index":8,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.978,"minutes":0.6272333333333333,"cost":0.1080048,"output":1563,"input":82025,"turns":7,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"09-question","index":9,"target":"core","kind":"ask","repeat":1,"pass":true,"score":0.978,"minutes":0.21553333333333333,"cost":0.0630076,"output":966,"input":28111,"turns":3,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"10-revert","index":10,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.978,"minutes":0.3496,"cost":0.06727040000000001,"output":836,"input":40258,"turns":4,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"11-split","index":11,"target":"core","kind":"split","repeat":1,"pass":true,"score":1,"minutes":0.9772333333333333,"cost":0.29377000000000003,"output":4402,"input":210468,"turns":12,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"12-wizard-edit","index":12,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4857166666666667,"cost":0.11814,"output":1738,"input":59793,"turns":5,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"13-delete","index":13,"target":"core","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.9191,"cost":0.257788,"output":4211,"input":197313,"turns":12,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"01-create","index":1,"target":"renderer-json","kind":"create","repeat":1,"pass":true,"score":1,"minutes":0.9648333333333333,"cost":0.3320446,"output":4662,"input":125231,"turns":7,"start":"fresh"},
-    {"arm":"mcp-code-plan","scenario":"02-fields","index":2,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3584,"cost":0.0757942,"output":1037,"input":40902,"turns":4,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"03-validation","index":3,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.492,"cost":0.114173,"output":1784,"input":59431,"turns":5,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"04-options","index":4,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.37835,"cost":0.06523219999999999,"output":1106,"input":37711,"turns":4,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"05-dictionary","index":5,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.42523333333333335,"cost":0.0864738,"output":1449,"input":51967,"turns":5,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"06-behavior","index":6,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.41778333333333334,"cost":0.12298680000000001,"output":1443,"input":62953,"turns":5,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"07-items","index":7,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.41328333333333334,"cost":0.0767946,"output":1269,"input":40378,"turns":4,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"08-recipients","index":8,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.5570166666666667,"cost":0.0819492,"output":1386,"input":60005,"turns":6,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"09-question","index":9,"target":"renderer-json","kind":"ask","repeat":1,"pass":true,"score":1,"minutes":0.1917,"cost":0.050697,"output":802,"input":17213,"turns":2,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"10-revert","index":10,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3207,"cost":0.0599488,"output":728,"input":29125,"turns":3,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"11-split","index":11,"target":"renderer-json","kind":"split","repeat":1,"pass":true,"score":1,"minutes":0.50795,"cost":0.15768359999999998,"output":2134,"input":55032,"turns":6,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"12-wizard-edit","index":12,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.35715,"cost":0.0992728,"output":1200,"input":45289,"turns":4,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"13-delete","index":13,"target":"renderer-json","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":2.0404666666666667,"cost":0.6664384000000001,"output":11444,"input":521666,"turns":50,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"01-create","index":1,"target":"renderer-react","kind":"create","repeat":1,"pass":true,"score":1,"minutes":0.9862,"cost":0.33288460000000003,"output":4853,"input":123809,"turns":7,"start":"fresh"},
-    {"arm":"mcp-code-plan","scenario":"02-fields","index":2,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3580333333333333,"cost":0.0692614,"output":1010,"input":39267,"turns":4,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"03-validation","index":3,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.6054666666666667,"cost":0.1384534,"output":2015,"input":90450,"turns":7,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"04-options","index":4,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.40325,"cost":0.06172,"output":1080,"input":36624,"turns":4,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"05-dictionary","index":5,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.42591666666666667,"cost":0.090331,"output":1481,"input":53340,"turns":5,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"06-behavior","index":6,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.43485,"cost":0.10970099999999999,"output":1515,"input":58500,"turns":5,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"07-items","index":7,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.44233333333333336,"cost":0.09074639999999999,"output":1415,"input":53762,"turns":5,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"08-recipients","index":8,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.555,"cost":0.09994040000000001,"output":1527,"input":66960,"turns":6,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"09-question","index":9,"target":"renderer-react","kind":"ask","repeat":1,"pass":true,"score":1,"minutes":0.18758333333333332,"cost":0.05302200000000001,"output":850,"input":17387,"turns":2,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"10-revert","index":10,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.34486666666666665,"cost":0.068084,"output":844,"input":40405,"turns":4,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"11-split","index":11,"target":"renderer-react","kind":"split","repeat":1,"pass":true,"score":1,"minutes":1.1874166666666666,"cost":0.3790158,"output":5295,"input":287449,"turns":17,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"12-wizard-edit","index":12,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.45008333333333334,"cost":0.11766999999999998,"output":1527,"input":73261,"turns":6,"start":"chain"},
-    {"arm":"mcp-code-plan","scenario":"13-delete","index":13,"target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":1,"minutes":0.9901666666666666,"cost":0.28654560000000007,"output":4770,"input":239012,"turns":14,"start":"chain"}
+    {"arm":"no-mcp","scenario":"01-create","index":1,"target":"core","kind":"create","repeat":1,"pass":true,"score":0.971,"minutes":4.04255,"cost":2.786553999999999,"output":28927,"input":4425420,"turns":65,"start":"fresh"},
+    {"arm":"no-mcp","scenario":"02-title","index":2,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.972,"minutes":0.20738333333333334,"cost":0.05350490000000001,"output":628,"input":39973,"turns":5,"start":"chain"},
+    {"arm":"no-mcp","scenario":"03-payer-key","index":3,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.972,"minutes":0.6533333333333333,"cost":0.24573129999999999,"output":4761,"input":77846,"turns":23,"start":"chain"},
+    {"arm":"no-mcp","scenario":"04-last-name-label","index":4,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.972,"minutes":0.19286666666666666,"cost":0.037284500000000005,"output":728,"input":33296,"turns":5,"start":"chain"},
+    {"arm":"no-mcp","scenario":"05-phone-placeholder","index":5,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.972,"minutes":0.28236666666666665,"cost":0.06810959999999999,"output":1188,"input":60727,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"06-receipt-email-order","index":6,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.973,"minutes":0.21008333333333334,"cost":0.0904173,"output":1183,"input":37096,"turns":6,"start":"chain"},
+    {"arm":"no-mcp","scenario":"07-discount-50","index":7,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.973,"minutes":0.18836666666666665,"cost":0.04762910000000001,"output":994,"input":28685,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"08-phone-optional","index":8,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.974,"minutes":0.2583666666666667,"cost":0.0726297,"output":1171,"input":49600,"turns":7,"start":"chain"},
+    {"arm":"no-mcp","scenario":"09-comment-unlimited","index":9,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.974,"minutes":0.19478333333333334,"cost":0.054362600000000004,"output":966,"input":30515,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"10-comment-for-invoice","index":10,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.974,"minutes":0.2886,"cost":0.11968,"output":1690,"input":53334,"turns":9,"start":"chain"},
+    {"arm":"no-mcp","scenario":"11-sbp","index":11,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.975,"minutes":0.27366666666666667,"cost":0.0788787,"output":1398,"input":42329,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"12-cash-label","index":12,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.975,"minutes":0.14158333333333334,"cost":0.028867500000000004,"output":569,"input":25795,"turns":4,"start":"chain"},
+    {"arm":"no-mcp","scenario":"13-payer-select","index":13,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.975,"minutes":0.3292833333333333,"cost":0.1433246,"output":1679,"input":100365,"turns":11,"start":"chain"},
+    {"arm":"no-mcp","scenario":"14-pickpoint","index":14,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.975,"minutes":0.30291666666666667,"cost":0.1768508,"output":1985,"input":54391,"turns":12,"start":"chain"},
+    {"arm":"no-mcp","scenario":"15-post-label","index":15,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.975,"minutes":0.12678333333333333,"cost":0.032305,"output":443,"input":28235,"turns":4,"start":"chain"},
+    {"arm":"no-mcp","scenario":"16-delivery-cost","index":16,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.977,"minutes":0.46176666666666666,"cost":0.1844245,"output":3287,"input":62920,"turns":15,"start":"chain"},
+    {"arm":"no-mcp","scenario":"17-receipt-email-unsync","index":17,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.977,"minutes":0.18321666666666667,"cost":0.050261499999999994,"output":824,"input":29526,"turns":6,"start":"chain"},
+    {"arm":"no-mcp","scenario":"18-sources-newsletter","index":18,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.956,"minutes":0.29035,"cost":0.1542394,"output":1776,"input":49526,"turns":10,"start":"chain","failed":["static.tsc"]},
+    {"arm":"no-mcp","scenario":"19-sku","index":19,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.41086666666666666,"cost":0.19915370000000002,"output":2815,"input":72594,"turns":14,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"20-items-20","index":20,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.23443333333333333,"cost":0.0594519,"output":1048,"input":40431,"turns":7,"start":"chain"},
+    {"arm":"no-mcp","scenario":"21-notify-to","index":21,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.6899,"cost":0.19697410000000004,"output":4948,"input":87294,"turns":24,"start":"chain"},
+    {"arm":"no-mcp","scenario":"22-question","index":22,"target":"core","kind":"ask","repeat":1,"pass":true,"score":0.99,"minutes":0.23816666666666667,"cost":0.0723635,"output":1291,"input":22988,"turns":4,"start":"chain"},
+    {"arm":"no-mcp","scenario":"23-revert-sync","index":23,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.43701666666666666,"cost":0.1453831,"output":2130,"input":82549,"turns":10,"start":"chain"},
+    {"arm":"no-mcp","scenario":"24-cities-api","index":24,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.99,"minutes":0.8661833333333333,"cost":0.3495091,"output":5396,"input":257414,"turns":21,"start":"chain"},
+    {"arm":"no-mcp","scenario":"25-streets-api","index":25,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.97,"minutes":1.0263833333333334,"cost":0.5152872000000001,"output":6909,"input":395756,"turns":25,"start":"chain"},
+    {"arm":"no-mcp","scenario":"26-load-order","index":26,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.962,"minutes":0.9611666666666666,"cost":0.367608,"output":6223,"input":210507,"turns":19,"start":"chain"},
+    {"arm":"no-mcp","scenario":"27-save-order","index":27,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.962,"minutes":1.8885,"cost":1.7602560999999999,"output":13611,"input":478822,"turns":34,"start":"chain"},
+    {"arm":"no-mcp","scenario":"28-server-errors","index":28,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.963,"minutes":1.44035,"cost":0.5481246000000001,"output":9135,"input":475284,"turns":27,"start":"chain"},
+    {"arm":"no-mcp","scenario":"29-wizard","index":29,"target":"core","kind":"split","repeat":1,"pass":true,"score":0.956,"minutes":1.8651166666666668,"cost":0.7945393000000001,"output":13153,"input":748718,"turns":42,"start":"chain"},
+    {"arm":"no-mcp","scenario":"30-packaging","index":30,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.958,"minutes":0.7179,"cost":0.350472,"output":5399,"input":102808,"turns":23,"start":"chain"},
+    {"arm":"no-mcp","scenario":"31-drop-company","index":31,"target":"core","kind":"delete","repeat":1,"pass":false,"score":0.918,"minutes":0.6622666666666667,"cost":0.34588490000000005,"output":4466,"input":150653,"turns":17,"start":"chain","failed":["runtime.structure.absent","runtime.probe.invoice-for-company","runtime.probe.discount-up-to-fifty","runtime.probe.company-payer-valid"]},
+    {"arm":"no-mcp","scenario":"32-drop-billing","index":32,"target":"core","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":0.6061333333333333,"cost":0.283632,"output":4247,"input":112801,"turns":19,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"33-multi-edit","index":33,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.991,"minutes":0.7539166666666667,"cost":0.34012560000000003,"output":5744,"input":139364,"turns":28,"start":"chain"},
+    {"arm":"no-mcp","scenario":"01-create","index":1,"target":"renderer-json","kind":"create","repeat":1,"pass":true,"score":1,"minutes":4.20315,"cost":3.1463578,"output":30331,"input":5129437,"turns":65,"start":"fresh"},
+    {"arm":"no-mcp","scenario":"02-title","index":2,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.17356666666666667,"cost":0.0779949,"output":828,"input":36537,"turns":6,"start":"chain"},
+    {"arm":"no-mcp","scenario":"03-payer-key","index":3,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.46486666666666665,"cost":0.1885249,"output":2981,"input":88014,"turns":15,"start":"chain"},
+    {"arm":"no-mcp","scenario":"04-last-name-label","index":4,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.16108333333333333,"cost":0.0282984,"output":554,"input":25840,"turns":4,"start":"chain"},
+    {"arm":"no-mcp","scenario":"05-phone-placeholder","index":5,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2770666666666667,"cost":0.0713858,"output":1287,"input":54742,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"06-receipt-email-order","index":6,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.18455,"cost":0.068984,"output":920,"input":33564,"turns":4,"start":"chain"},
+    {"arm":"no-mcp","scenario":"07-discount-50","index":7,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.20386666666666667,"cost":0.056780699999999996,"output":972,"input":38892,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"08-phone-optional","index":8,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2695666666666667,"cost":0.0667257,"output":1263,"input":46370,"turns":7,"start":"chain"},
+    {"arm":"no-mcp","scenario":"09-comment-unlimited","index":9,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.16835,"cost":0.0709518,"output":745,"input":35409,"turns":6,"start":"chain"},
+    {"arm":"no-mcp","scenario":"10-comment-for-invoice","index":10,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2680166666666667,"cost":0.12204759999999999,"output":1522,"input":54633,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"11-sbp","index":11,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.20146666666666666,"cost":0.0519229,"output":1001,"input":29127,"turns":6,"start":"chain"},
+    {"arm":"no-mcp","scenario":"12-cash-label","index":12,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.15913333333333332,"cost":0.0315343,"output":576,"input":32853,"turns":5,"start":"chain"},
+    {"arm":"no-mcp","scenario":"13-payer-select","index":13,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.26355,"cost":0.0991812,"output":1301,"input":51020,"turns":7,"start":"chain"},
+    {"arm":"no-mcp","scenario":"14-pickpoint","index":14,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.38695,"cost":0.1794372,"output":2209,"input":88137,"turns":11,"start":"chain"},
+    {"arm":"no-mcp","scenario":"15-post-label","index":15,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.20585,"cost":0.048108000000000005,"output":818,"input":43739,"turns":6,"start":"chain"},
+    {"arm":"no-mcp","scenario":"16-delivery-cost","index":16,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4595,"cost":0.1695722,"output":2968,"input":75714,"turns":14,"start":"chain"},
+    {"arm":"no-mcp","scenario":"17-receipt-email-unsync","index":17,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.26515,"cost":0.0710083,"output":1216,"input":41670,"turns":7,"start":"chain"},
+    {"arm":"no-mcp","scenario":"18-sources-newsletter","index":18,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.989,"minutes":0.26731666666666665,"cost":0.1108659,"output":1394,"input":54136,"turns":8,"start":"chain","failed":["static.tsc"]},
+    {"arm":"no-mcp","scenario":"19-sku","index":19,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4844833333333333,"cost":0.20419679999999998,"output":3112,"input":109016,"turns":14,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"20-items-20","index":20,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.19303333333333333,"cost":0.052406100000000004,"output":955,"input":30842,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"21-notify-to","index":21,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.597,"cost":0.15455609999999997,"output":3804,"input":69826,"turns":18,"start":"chain"},
+    {"arm":"no-mcp","scenario":"22-question","index":22,"target":"renderer-json","kind":"ask","repeat":1,"pass":true,"score":0.99,"minutes":0.20703333333333335,"cost":0.0692611,"output":1052,"input":23337,"turns":4,"start":"chain"},
+    {"arm":"no-mcp","scenario":"23-revert-sync","index":23,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.38976666666666665,"cost":0.15415900000000002,"output":2134,"input":85075,"turns":10,"start":"chain"},
+    {"arm":"no-mcp","scenario":"24-cities-api","index":24,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.99,"minutes":0.9555166666666667,"cost":0.37563520000000006,"output":5955,"input":327085,"turns":23,"start":"chain"},
+    {"arm":"no-mcp","scenario":"25-streets-api","index":25,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.98,"minutes":1.1477333333333333,"cost":0.5537162000000001,"output":6898,"input":536323,"turns":28,"start":"chain"},
+    {"arm":"no-mcp","scenario":"26-load-order","index":26,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.962,"minutes":0.8071,"cost":0.3623099,"output":5142,"input":284324,"turns":18,"start":"chain","failed":["browser.probe.order-street-kept"]},
+    {"arm":"no-mcp","scenario":"27-save-order","index":27,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.8482,"cost":2.022862,"output":12516,"input":725204,"turns":34,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"28-server-errors","index":28,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.2204,"cost":0.5049807,"output":8003,"input":391386,"turns":27,"start":"chain"},
+    {"arm":"no-mcp","scenario":"29-wizard","index":29,"target":"renderer-json","kind":"split","repeat":1,"pass":true,"score":0.991,"minutes":2.23185,"cost":0.9281406,"output":14910,"input":1141763,"turns":51,"start":"chain"},
+    {"arm":"no-mcp","scenario":"30-packaging","index":30,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.983,"minutes":0.7186666666666667,"cost":0.3147163,"output":5150,"input":141374,"turns":20,"start":"chain","failed":["runtime.probe.gift-wrap-off-by-default"]},
+    {"arm":"no-mcp","scenario":"31-drop-company","index":31,"target":"renderer-json","kind":"delete","repeat":1,"pass":false,"score":0.982,"minutes":0.5343833333333333,"cost":0.2276747,"output":3495,"input":103447,"turns":14,"start":"reference","cause":"previous-failed","failed":["runtime.structure.absent"]},
+    {"arm":"no-mcp","scenario":"32-drop-billing","index":32,"target":"renderer-json","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":0.5458,"cost":0.2492152,"output":3837,"input":110223,"turns":17,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"33-multi-edit","index":33,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.991,"minutes":0.6702333333333333,"cost":0.2912051,"output":5065,"input":102160,"turns":25,"start":"chain"},
+    {"arm":"no-mcp","scenario":"01-create","index":1,"target":"renderer-react","kind":"create","repeat":1,"pass":true,"score":1,"minutes":3.6205333333333334,"cost":2.296049,"output":26518,"input":2585991,"turns":47,"start":"fresh"},
+    {"arm":"no-mcp","scenario":"02-title","index":2,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.24895,"cost":0.0806751,"output":1180,"input":35174,"turns":5,"start":"chain"},
+    {"arm":"no-mcp","scenario":"03-payer-key","index":3,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.5658,"cost":0.20007390000000003,"output":3351,"input":105611,"turns":17,"start":"chain"},
+    {"arm":"no-mcp","scenario":"04-last-name-label","index":4,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.13855,"cost":0.023310900000000002,"output":392,"input":25458,"turns":4,"start":"chain"},
+    {"arm":"no-mcp","scenario":"05-phone-placeholder","index":5,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2529166666666667,"cost":0.09472,"output":1239,"input":60172,"turns":7,"start":"chain"},
+    {"arm":"no-mcp","scenario":"06-receipt-email-order","index":6,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.14146666666666666,"cost":0.0602047,"output":666,"input":26769,"turns":3,"start":"chain"},
+    {"arm":"no-mcp","scenario":"07-discount-50","index":7,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.20008333333333334,"cost":0.057417899999999994,"output":959,"input":30975,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"08-phone-optional","index":8,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.29041666666666666,"cost":0.10494429999999999,"output":1365,"input":68222,"turns":9,"start":"chain"},
+    {"arm":"no-mcp","scenario":"09-comment-unlimited","index":9,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.17951666666666666,"cost":0.0760992,"output":814,"input":36384,"turns":6,"start":"chain"},
+    {"arm":"no-mcp","scenario":"10-comment-for-invoice","index":10,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2898,"cost":0.11526520000000001,"output":1687,"input":52386,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"11-sbp","index":11,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.22801666666666667,"cost":0.061596599999999994,"output":1161,"input":38758,"turns":7,"start":"chain"},
+    {"arm":"no-mcp","scenario":"12-cash-label","index":12,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.1329,"cost":0.024774300000000003,"output":458,"input":25477,"turns":4,"start":"chain"},
+    {"arm":"no-mcp","scenario":"13-payer-select","index":13,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.30791666666666667,"cost":0.11350160000000001,"output":1407,"input":86012,"turns":9,"start":"chain"},
+    {"arm":"no-mcp","scenario":"14-pickpoint","index":14,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.40831666666666666,"cost":0.1930412,"output":2496,"input":91538,"turns":13,"start":"chain"},
+    {"arm":"no-mcp","scenario":"15-post-label","index":15,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.27821666666666667,"cost":0.058211,"output":1017,"input":60004,"turns":9,"start":"chain"},
+    {"arm":"no-mcp","scenario":"16-delivery-cost","index":16,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.43783333333333335,"cost":0.1689755,"output":2908,"input":76666,"turns":14,"start":"chain"},
+    {"arm":"no-mcp","scenario":"17-receipt-email-unsync","index":17,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.22223333333333334,"cost":0.0685641,"output":1041,"input":40458,"turns":6,"start":"chain"},
+    {"arm":"no-mcp","scenario":"18-sources-newsletter","index":18,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2641833333333333,"cost":0.10822499999999999,"output":1446,"input":52664,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"19-sku","index":19,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.39826666666666666,"cost":0.1817496,"output":2675,"input":84822,"turns":13,"start":"chain"},
+    {"arm":"no-mcp","scenario":"20-items-20","index":20,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.1858,"cost":0.057131,"output":959,"input":32458,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"21-notify-to","index":21,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.5795833333333333,"cost":0.1722543,"output":3789,"input":83884,"turns":19,"start":"chain"},
+    {"arm":"no-mcp","scenario":"22-question","index":22,"target":"renderer-react","kind":"ask","repeat":1,"pass":true,"score":1,"minutes":0.21691666666666667,"cost":0.08674029999999999,"output":1141,"input":25164,"turns":4,"start":"chain"},
+    {"arm":"no-mcp","scenario":"23-revert-sync","index":23,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.29806666666666665,"cost":0.1762125,"output":1586,"input":101897,"turns":10,"start":"chain"},
+    {"arm":"no-mcp","scenario":"24-cities-api","index":24,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.99,"minutes":0.8702833333333333,"cost":0.3934071,"output":5842,"input":287209,"turns":22,"start":"chain"},
+    {"arm":"no-mcp","scenario":"25-streets-api","index":25,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.96,"minutes":1.5396166666666666,"cost":0.6080587000000001,"output":9741,"input":531660,"turns":32,"start":"chain","failed":["browser.probe.streets-of-city","browser.probe.street-reset-on-city-change"]},
+    {"arm":"no-mcp","scenario":"26-load-order","index":26,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.99,"minutes":1.0038,"cost":0.4101064,"output":6298,"input":270496,"turns":21,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"27-save-order","index":27,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.991,"minutes":2.2114,"cost":2.2404927,"output":15760,"input":742482,"turns":41,"start":"chain"},
+    {"arm":"no-mcp","scenario":"28-server-errors","index":28,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.991,"minutes":2.2499333333333333,"cost":1.8722803000000003,"output":14439,"input":776734,"turns":45,"start":"chain"},
+    {"arm":"no-mcp","scenario":"29-wizard","index":29,"target":"renderer-react","kind":"split","repeat":1,"pass":true,"score":0.982,"minutes":2.5051666666666668,"cost":1.0294523,"output":17377,"input":943550,"turns":46,"start":"chain"},
+    {"arm":"no-mcp","scenario":"30-packaging","index":30,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.975,"minutes":0.69175,"cost":0.34858009999999995,"output":4990,"input":158038,"turns":21,"start":"chain","failed":["runtime.probe.gift-wrap-off-by-default"]},
+    {"arm":"no-mcp","scenario":"31-drop-company","index":31,"target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":0.6821,"cost":0.2849913,"output":4689,"input":116229,"turns":20,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"32-drop-billing","index":32,"target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":0.4723,"cost":0.2371724,"output":3119,"input":94235,"turns":17,"start":"chain"},
+    {"arm":"no-mcp","scenario":"33-multi-edit","index":33,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.991,"minutes":0.6875833333333333,"cost":0.31254989999999994,"output":5259,"input":114650,"turns":27,"start":"chain"},
+    {"arm":"mcp","scenario":"01-create","index":1,"target":"core","kind":"create","repeat":1,"pass":true,"score":1,"minutes":1.0719333333333334,"cost":0.3780794,"output":5657,"input":153055,"turns":8,"start":"fresh"},
+    {"arm":"mcp","scenario":"02-title","index":2,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.34395,"cost":0.028728500000000004,"output":316,"input":27941,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"03-payer-key","index":3,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2516833333333333,"cost":0.0228067,"output":213,"input":18649,"turns":2,"start":"chain"},
+    {"arm":"mcp","scenario":"04-last-name-label","index":4,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.29065,"cost":0.0278779,"output":290,"input":27836,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"05-phone-placeholder","index":5,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3101833333333333,"cost":0.0321997,"output":285,"input":28947,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"06-receipt-email-order","index":6,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.27381666666666665,"cost":0.0486242,"output":302,"input":32837,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"07-discount-50","index":7,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.28705,"cost":0.0543023,"output":497,"input":33048,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"08-phone-optional","index":8,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2649666666666667,"cost":0.030659500000000003,"output":318,"input":28396,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"09-comment-unlimited","index":9,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2897666666666667,"cost":0.0343816,"output":419,"input":37375,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"10-comment-for-invoice","index":10,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.25483333333333336,"cost":0.048561599999999996,"output":305,"input":32800,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"11-sbp","index":11,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2602,"cost":0.0323184,"output":314,"input":28781,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"12-cash-label","index":12,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2571,"cost":0.0317702,"output":294,"input":28726,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"13-payer-select","index":13,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3114,"cost":0.0310732,"output":329,"input":28457,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"14-pickpoint","index":14,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.353,"cost":0.0542056,"output":495,"input":33103,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"15-post-label","index":15,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2582333333333333,"cost":0.04756679999999999,"output":277,"input":32652,"turns":3,"start":"reference","cause":"reverified"},
+    {"arm":"mcp","scenario":"16-delivery-cost","index":16,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3833,"cost":0.0623851,"output":733,"input":33453,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"17-receipt-email-unsync","index":17,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.34265,"cost":0.056503199999999996,"output":408,"input":45910,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"18-sources-newsletter","index":18,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2978,"cost":0.0361861,"output":328,"input":29612,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"19-sku","index":19,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.32235,"cost":0.052677600000000005,"output":404,"input":33115,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"20-items-20","index":20,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.31598333333333334,"cost":0.0581505,"output":386,"input":45757,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"21-notify-to","index":21,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3701833333333333,"cost":0.040629700000000005,"output":577,"input":38951,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"22-question","index":22,"target":"core","kind":"ask","repeat":1,"pass":true,"score":1,"minutes":0.18331666666666666,"cost":0.05172,"output":778,"input":32142,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"23-revert-sync","index":23,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.32098333333333334,"cost":0.058688199999999996,"output":442,"input":45569,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"24-cities-api","index":24,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.35505,"cost":0.0642246,"output":649,"input":45696,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"25-streets-api","index":25,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.47008333333333335,"cost":0.0880757,"output":1130,"input":74479,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"26-load-order","index":26,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.43155,"cost":0.13009500000000002,"output":759,"input":59136,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"27-save-order","index":27,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.72245,"cost":0.35511980000000004,"output":1867,"input":104333,"turns":8,"start":"chain"},
+    {"arm":"mcp","scenario":"28-server-errors","index":28,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.1728,"cost":0.05555,"output":597,"input":44850,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"29-wizard","index":29,"target":"core","kind":"split","repeat":1,"pass":false,"score":0.885,"minutes":1.6105833333333333,"cost":0.45714520000000003,"output":4189,"input":224067,"turns":13,"start":"chain","failed":["runtime.probe.sample-valid","runtime.probe.company-valid","runtime.probe.billing-disabled-while-same","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.invoice-for-company","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.sku-optional","runtime.probe.sku-eight-digits"]},
+    {"arm":"mcp","scenario":"30-packaging","index":30,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.992,"minutes":0.2712833333333333,"cost":0.0643896,"output":648,"input":34075,"turns":3,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"31-drop-company","index":31,"target":"core","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":0.40066666666666667,"cost":0.071838,"output":846,"input":58838,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"32-drop-billing","index":32,"target":"core","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":0.3037,"cost":0.055282200000000004,"output":435,"input":33423,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"33-multi-edit","index":33,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.991,"minutes":0.2697,"cost":0.0557362,"output":549,"input":33097,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"01-create","index":1,"target":"renderer-json","kind":"create","repeat":1,"pass":true,"score":1,"minutes":1.4277,"cost":0.4367172000000001,"output":6584,"input":271179,"turns":11,"start":"fresh"},
+    {"arm":"mcp","scenario":"02-title","index":2,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.36355,"cost":0.035129099999999996,"output":361,"input":38051,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"03-payer-key","index":3,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.22171666666666667,"cost":0.022814300000000003,"output":205,"input":18678,"turns":2,"start":"chain"},
+    {"arm":"mcp","scenario":"04-last-name-label","index":4,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2683833333333333,"cost":0.029132300000000007,"output":326,"input":27961,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"05-phone-placeholder","index":5,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2572,"cost":0.0296139,"output":330,"input":28117,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"06-receipt-email-order","index":6,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.24118333333333333,"cost":0.0489043,"output":274,"input":33011,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"07-discount-50","index":7,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.27011666666666667,"cost":0.0340905,"output":451,"input":28356,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"08-phone-optional","index":8,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.27008333333333334,"cost":0.0310753,"output":365,"input":28232,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"09-comment-unlimited","index":9,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.24465,"cost":0.029285199999999997,"output":325,"input":28000,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"10-comment-for-invoice","index":10,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.24483333333333332,"cost":0.049483400000000004,"output":300,"input":33034,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"11-sbp","index":11,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2557333333333333,"cost":0.033393099999999995,"output":342,"input":28856,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"12-cash-label","index":12,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.24355,"cost":0.032266,"output":282,"input":28905,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"13-payer-select","index":13,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.25426666666666664,"cost":0.050021800000000005,"output":336,"input":33034,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"14-pickpoint","index":14,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.32456666666666667,"cost":0.0652678,"output":648,"input":46691,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"15-post-label","index":15,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.25315,"cost":0.0492266,"output":276,"input":33056,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"16-delivery-cost","index":16,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3509333333333333,"cost":0.0637771,"output":719,"input":33859,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"17-receipt-email-unsync","index":17,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.27575,"cost":0.0564312,"output":431,"input":45066,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"18-sources-newsletter","index":18,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2866666666666667,"cost":0.0590027,"output":457,"input":45571,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"19-sku","index":19,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.32093333333333335,"cost":0.054534,"output":448,"input":33322,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"20-items-20","index":20,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.26135,"cost":0.0328931,"output":319,"input":28784,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"21-notify-to","index":21,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.39921666666666666,"cost":0.0752419,"output":772,"input":60069,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"22-question","index":22,"target":"renderer-json","kind":"ask","repeat":1,"pass":true,"score":1,"minutes":0.2574166666666667,"cost":0.0584186,"output":965,"input":32564,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"23-revert-sync","index":23,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.30211666666666664,"cost":0.0597741,"output":518,"input":45523,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"24-cities-api","index":24,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3338833333333333,"cost":0.06456139999999999,"output":657,"input":45960,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"25-streets-api","index":25,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.40015,"cost":0.0790064,"output":946,"input":59475,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"26-load-order","index":26,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.30385,"cost":0.06476290000000001,"output":537,"input":46714,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"27-save-order","index":27,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.6937,"cost":0.38837179999999993,"output":2059,"input":118921,"turns":9,"start":"chain"},
+    {"arm":"mcp","scenario":"28-server-errors","index":28,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.16106666666666666,"cost":0.0557488,"output":557,"input":45173,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"29-wizard","index":29,"target":"renderer-json","kind":"split","repeat":1,"pass":true,"score":0.991,"minutes":0.32233333333333336,"cost":0.07142520000000001,"output":594,"input":47860,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"30-packaging","index":30,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.992,"minutes":0.2821666666666667,"cost":0.0587144,"output":503,"input":33820,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"31-drop-company","index":31,"target":"renderer-json","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":0.3284166666666667,"cost":0.0503439,"output":630,"input":40554,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"32-drop-billing","index":32,"target":"renderer-json","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":0.2685166666666667,"cost":0.053302699999999995,"output":381,"input":33325,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"33-multi-edit","index":33,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.991,"minutes":0.3720833333333333,"cost":0.0545897,"output":463,"input":33300,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"01-create","index":1,"target":"renderer-react","kind":"create","repeat":1,"pass":true,"score":1,"minutes":1.3030333333333333,"cost":0.443151,"output":5518,"input":187061,"turns":9,"start":"fresh"},
+    {"arm":"mcp","scenario":"02-title","index":2,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.39461666666666667,"cost":0.0370835,"output":396,"input":37810,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"03-payer-key","index":3,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3365666666666667,"cost":0.0248313,"output":205,"input":18662,"turns":2,"start":"chain"},
+    {"arm":"mcp","scenario":"04-last-name-label","index":4,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3976,"cost":0.0322985,"output":366,"input":28047,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"05-phone-placeholder","index":5,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3486666666666667,"cost":0.031823699999999996,"output":334,"input":28075,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"06-receipt-email-order","index":6,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.30883333333333335,"cost":0.0507292,"output":287,"input":32928,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"07-discount-50","index":7,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.34628333333333333,"cost":0.0416973,"output":509,"input":38205,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"08-phone-optional","index":8,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3622166666666667,"cost":0.031968300000000005,"output":319,"input":28210,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"09-comment-unlimited","index":9,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.35506666666666664,"cost":0.0314476,"output":335,"input":27984,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"10-comment-for-invoice","index":10,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3672,"cost":0.051145800000000005,"output":306,"input":32907,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"11-sbp","index":11,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.33405,"cost":0.036080400000000006,"output":365,"input":28865,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"12-cash-label","index":12,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3481166666666667,"cost":0.0338479,"output":290,"input":28754,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"13-payer-select","index":13,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.34076666666666666,"cost":0.050689,"output":282,"input":32956,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"14-pickpoint","index":14,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.36695,"cost":0.0566624,"output":489,"input":33195,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"15-post-label","index":15,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.31448333333333334,"cost":0.049971499999999995,"output":277,"input":32705,"turns":3,"start":"reference","cause":"reverified"},
+    {"arm":"mcp","scenario":"16-delivery-cost","index":16,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.2668833333333333,"cost":0.0647407,"output":702,"input":33550,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"17-receipt-email-unsync","index":17,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.22495,"cost":0.0418391,"output":358,"input":30341,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"18-sources-newsletter","index":18,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3109166666666667,"cost":0.0347398,"output":306,"input":28852,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"19-sku","index":19,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.3435666666666667,"cost":0.0560512,"output":440,"input":33206,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"20-items-20","index":20,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.37178333333333335,"cost":0.0407078,"output":403,"input":38458,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"21-notify-to","index":21,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.36995,"cost":0.0651523,"output":605,"input":46327,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"22-question","index":22,"target":"renderer-react","kind":"ask","repeat":1,"pass":true,"score":1,"minutes":0.17893333333333333,"cost":0.0524757,"output":912,"input":20346,"turns":2,"start":"chain"},
+    {"arm":"mcp","scenario":"23-revert-sync","index":23,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.31916666666666665,"cost":0.0887909,"output":629,"input":65091,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"24-cities-api","index":24,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4136666666666667,"cost":0.06676,"output":655,"input":45753,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"25-streets-api","index":25,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.4843166666666667,"cost":0.09340480000000001,"output":1167,"input":75035,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"26-load-order","index":26,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.41313333333333335,"cost":0.13570939999999998,"output":739,"input":59517,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"27-save-order","index":27,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.72945,"cost":0.36756740000000004,"output":2111,"input":118351,"turns":9,"start":"chain"},
+    {"arm":"mcp","scenario":"28-server-errors","index":28,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.13683333333333333,"cost":0.051376599999999994,"output":452,"input":32718,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"29-wizard","index":29,"target":"renderer-react","kind":"split","repeat":1,"pass":true,"score":0.991,"minutes":0.32035,"cost":0.0708534,"output":604,"input":47113,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"30-packaging","index":30,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.992,"minutes":0.3160833333333333,"cost":0.063776,"output":627,"input":33800,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"31-drop-company","index":31,"target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":0.3224666666666667,"cost":0.0449183,"output":579,"input":38533,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"32-drop-billing","index":32,"target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":0.28181666666666666,"cost":0.0579007,"output":448,"input":33476,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"33-multi-edit","index":33,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.991,"minutes":0.2975,"cost":0.057742100000000005,"output":540,"input":33095,"turns":3,"start":"chain"}
   ]
 }

@@ -7,16 +7,16 @@ import { formBehavior } from './form.behavior';
 import { formMessages } from './form.messages';
 import schemaDocument from './form.schema.json';
 import { formValidation } from './form.validation';
-import { createFormModel, type FormShape } from './model';
+import { createFormModel, type Order } from './model';
 import { createRegistry } from './registry';
 
 const registry = createRegistry();
-const formSchema = schemaDocument as unknown as JsonFormSchema<FormShape>;
+const formSchema = schemaDocument as unknown as JsonFormSchema<Order>;
 
-export function Form() {
+export function OrderForm() {
   // Фабрика выполняется один раз: `useMemo` здесь неверен — React вправе сбросить кэш.
   const bundle = useFormBundle(() =>
-    createForm<FormShape>({
+    createForm<Order>({
       model: createFormModel(),
       schema: formSchema,
       registry,

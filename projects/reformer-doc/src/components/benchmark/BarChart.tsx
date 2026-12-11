@@ -31,8 +31,6 @@ interface Props {
   unitLabel: string;
   rows: BarRow[];
   best?: string;
-  /** Компактный вид для лендинга: без усов и отношения, бары тоньше. */
-  compact?: boolean;
   /** Подписи значений без отношения к лучшему (например, КБ бандла). */
   showRatio?: boolean;
   /** Своё форматирование значения; по умолчанию — как в отчёте (`fmt`). */
@@ -60,7 +58,6 @@ export default function BarChart({
   unitLabel,
   rows,
   best,
-  compact = false,
   showRatio = true,
   format,
 }: Props): ReactNode {
@@ -68,16 +65,13 @@ export default function BarChart({
   const { label, role: roleOf } = useParticipants();
   const show = format ?? ((v: number | null) => fmt(v, unit));
   const present = rows.filter((r) => r.cell[0] !== null);
-  const max = Math.max(
-    ...present.map((r) => Math.max(r.cell[0] ?? 0, compact ? 0 : (r.cell[2] ?? 0))),
-    0
-  );
+  const max = Math.max(...present.map((r) => Math.max(r.cell[0] ?? 0, r.cell[2] ?? 0)), 0);
   const pos = (v: number | null) =>
     v === null || !max ? 0 : Math.max(0, Math.min(100, (v / max) * 100));
   const suffix = unitLabel ? ` ${unitLabel}` : '';
 
   return (
-    <figure className={clsx(styles.chart, compact && styles.chartCompact)}>
+    <figure className={styles.chart}>
       {(kicker || title) && (
         <figcaption className={styles.chartCaption}>
           {kicker && <span className={styles.chartKicker}>{kicker}</span>}
@@ -124,7 +118,7 @@ export default function BarChart({
               <span className={styles.barName}>{label(lib)}</span>
               <span className={styles.barTrack} aria-hidden="true">
                 <span className={styles.barFill} style={{ width: `${pos(med)}%` }} />
-                {!compact && q25 !== null && q75 !== null && (
+                {q25 !== null && q75 !== null && (
                   <span
                     className={styles.whisker}
                     style={{ left: `${pos(q25)}%`, width: `${Math.max(0, pos(q75) - pos(q25))}%` }}
@@ -132,14 +126,11 @@ export default function BarChart({
                 )}
               </span>
               <span className={styles.barValue}>
-                <span className={styles.barNumber}>
-                  {show(med)}
-                  {compact && suffix}
-                </span>
-                {showRatio && !compact && role !== 'baseline' && ratio !== null && (
+                <span className={styles.barNumber}>{show(med)}</span>
+                {showRatio && role !== 'baseline' && ratio !== null && (
                   <span className={styles.barRatio}>{fmtRatio(ratio)}</span>
                 )}
-                {!compact && sig !== 0 && (
+                {sig !== 0 && (
                   <span className={styles.barSig} title={sigTitle(sig)}>
                     {sigMark(sig)}
                   </span>

@@ -365,6 +365,41 @@
   text-align: right;
 }
 
+/* Длинный путь (больше 20 запросов): клетки мельче, чтобы весь путь помещался в колонку текста. */
+.dense {
+  border-spacing: 0.1rem 0.2rem;
+}
+
+.dense thead th {
+  font-size: 0.62rem;
+}
+
+.dense .stepCell {
+  width: 1.3rem;
+  height: 1.5rem;
+  border-radius: 4px;
+  font-size: 0.7rem;
+}
+
+.dense .restart {
+  top: -0.4rem;
+  right: -0.3rem;
+  font-size: 0.62rem;
+}
+
+/* Итог по путям — под сеткой, отдельной таблицей. */
+.journeyTotals {
+  margin-top: 1rem;
+}
+
+.journeyTotals caption {
+  padding: 0 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ifm-color-emphasis-800);
+}
+
 .stepList {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
@@ -386,5 +421,9 @@
     width: 1.5rem;
     height: 1.5rem;
     font-size: 0.72rem;
+  }
+
+  .dense .stepCell {
+    width: 1.3rem;
   }
 }

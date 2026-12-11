@@ -1,5 +1,5 @@
 /**
- * Модель формы «Оформление заказа» — источник истины для всех остальных файлов.
+ * Модель формы «Оформление заказа в интернет-магазине» — источник истины для всех остальных файлов.
  * Валидация, поведение и схема ссылаются на ЭТИ пути; менять их надо здесь.
  */
 import { arrayOf, createModel } from '@reformer/core';
@@ -12,7 +12,7 @@ export type ItemsItem = {
   /** Цена */
   price: number | null;
   /** Сумма */
-  lineTotal: number | null;
+  lineTotal: number;
 };
 
 export type RecipientsItem = {
@@ -31,7 +31,7 @@ export type Address = {
   house: string | null;
 };
 
-export type FormShape = {
+export type Order = {
   items: ItemsItem[];
   recipients: RecipientsItem[];
   /** Тип покупателя */
@@ -89,7 +89,7 @@ const blankItemsItem = (): ItemsItem => ({
   title: '',
   quantity: 1,
   price: null,
-  lineTotal: null,
+  lineTotal: 0,
 });
 
 /** Шаблон нового элемента массива `recipients`. */
@@ -100,7 +100,7 @@ const blankRecipientsItem = (): RecipientsItem => ({
 
 /** Модель формы — по одной на сборку: `createForm({ model: createFormModel(), … })`. */
 export const createFormModel = () =>
-  createModel<FormShape>({
+  createModel<Order>({
     items: arrayOf(blankItemsItem, [blankItemsItem()]),
     recipients: arrayOf(blankRecipientsItem, [{ ...blankRecipientsItem(), primary: true }]),
     customerType: 'person',

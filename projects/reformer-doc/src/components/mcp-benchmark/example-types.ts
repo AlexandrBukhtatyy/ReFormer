@@ -1,7 +1,7 @@
 /**
  * Формат живых форм страницы «Замеры: с MCP и без» — каталог `_generated/`, который пишет
  * стенд замеров MCP (`mcp-examples-docs.mjs`) из своих прогонов: снимки формы на пути пользователя
- * после запросов 01, 10 и 13.
+ * после запросов 01, 28 и 29.
  */
 import type { ComponentType } from 'react';
 
@@ -34,6 +34,11 @@ export interface McpExampleModule {
   journey?: string | null;
   files: McpExampleFile[];
   steps: McpExampleStep[];
+  /**
+   * Ответы `/api/…` для формы, которая ходит в сеть, — маршруты контракта запроса (`api-stub.ts`);
+   * нет — форма в сеть не ходит.
+   */
+  routes?: Readonly<Record<string, unknown>>;
 }
 
 /** Прогон снимка — для строки над формой. */

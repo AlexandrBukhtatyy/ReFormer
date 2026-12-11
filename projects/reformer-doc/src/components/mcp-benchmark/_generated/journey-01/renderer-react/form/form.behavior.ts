@@ -10,6 +10,7 @@ import {
   compute,
   copyFrom,
   disableWhen,
+  enableWhen,
   exclusiveFlag,
   hideWhen,
   onChange,
@@ -21,22 +22,10 @@ import {
 import { validateModel } from '@reformer/core/validation';
 import { formValidation } from './form.validation';
 import { submitOrder } from './api';
-import type { FormShape } from './model';
+import type { Order } from './model';
 
-export const formBehavior = defineFormBehavior<FormShape>(({ model, schema }) => {
-  disableWhen(model.$.deliveryAddress.city, () => model.deliveryMethod === 'pickup', {
-    resetOnDisable: true,
-  });
-  disableWhen(model.$.deliveryAddress.street, () => model.deliveryMethod === 'pickup', {
-    resetOnDisable: true,
-  });
-  disableWhen(model.$.deliveryAddress.house, () => model.deliveryMethod === 'pickup', {
-    resetOnDisable: true,
-  });
+export const formBehavior = defineFormBehavior<Order>(({ model, schema }) => {
   resetWhen(model.$.deliveryDate, () => model.deliveryMethod !== 'courier');
-  disableWhen(model.$.billingAddress.city, () => model.billingSame);
-  disableWhen(model.$.billingAddress.street, () => model.billingSame);
-  disableWhen(model.$.billingAddress.house, () => model.billingSame);
   applyEach(
     model.$.items,
     defineFormBehavior(({ model: item }) => {
@@ -44,13 +33,14 @@ export const formBehavior = defineFormBehavior<FormShape>(({ model, schema }) =>
     })
   );
   compute(model.$.subtotal, () =>
-    model.items.map((row) => row).reduce((s, r) => s + (Number(r.lineTotal) || 0), 0)
+    model.items.map((row) => row).reduce((s, i) => s + (Number(i.lineTotal) || 0), 0)
   );
-  transformValue(model.$.promoCode, (value) => (value ?? '').toUpperCase());
-  disableWhen(model.$.discount, () => model.customerType !== 'company', { resetOnDisable: true });
+  transformValue(model.$.promoCode, (value) => String(value ?? '').toUpperCase());
+  enableWhen(model.$.discount, () => model.customerType === 'company', { resetOnDisable: true });
   compute(
     model.$.total,
-    () => Math.round((model.subtotal ?? 0) * (1 - (model.discount ?? 0) / 100) * 100) / 100
+    () =>
+      Math.round(Number(model.subtotal || 0) * (1 - Number(model.discount || 0) / 100) * 100) / 100
   );
   onChange(model.$.customerType, () => {
     if (model.customerType === 'person' && model.paymentMethod === 'invoice')
@@ -63,20 +53,31 @@ export const formBehavior = defineFormBehavior<FormShape>(({ model, schema }) =>
       ? []
       : [{ index: 0, patch: { primary: true } }]
   );
+  disableWhen(model.$.deliveryAddress.city, () => model.deliveryMethod === 'pickup', {
+    resetOnDisable: true,
+  });
+  disableWhen(model.$.deliveryAddress.street, () => model.deliveryMethod === 'pickup', {
+    resetOnDisable: true,
+  });
+  disableWhen(model.$.deliveryAddress.house, () => model.deliveryMethod === 'pickup', {
+    resetOnDisable: true,
+  });
   copyFrom(model.$.deliveryAddress.city, model.$.billingAddress.city, {
     when: () => model.billingSame,
   });
+  disableWhen(model.$.billingAddress.city, () => model.billingSame);
   copyFrom(model.$.deliveryAddress.street, model.$.billingAddress.street, {
     when: () => model.billingSame,
   });
+  disableWhen(model.$.billingAddress.street, () => model.billingSame);
   copyFrom(model.$.deliveryAddress.house, model.$.billingAddress.house, {
     when: () => model.billingSame,
   });
+  disableWhen(model.$.billingAddress.house, () => model.billingSame);
 
   // Видимость узлов схемы — по `selector`.
-  hideWhen(schema.node('company.name'), () => model.customerType !== 'company');
-  hideWhen(schema.node('company.inn'), () => model.customerType !== 'company');
   hideWhen(schema.node('deliveryDate'), () => model.deliveryMethod !== 'courier');
+  hideWhen(schema.node('company'), () => model.customerType !== 'company');
 
   // События компонентов, эффекты рендера и хуки узлов схемы — по `selector`.
   onComponentEvent(schema.node('submit'), 'onClick', async () => {
