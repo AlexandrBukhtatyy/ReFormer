@@ -256,6 +256,28 @@ describe('transformValue (signals)', () => {
     }
   });
 
+  it('две сходящиеся нормализации, приложение пишет поле по микротаскам — без ложного обрыва', async () => {
+    const m = createModel<{ code: string }>({ code: '' });
+    transformValue(m.$.code, (v) => v.trim());
+    transformValue(m.$.code, (v) => v.toUpperCase());
+    await tick();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      // Отложенная запись читает поле при выполнении: цепочка прошлой записи нормализует уже новое
+      // значение и продолжается, пока приложение пишет, — дольше 1000 раундов.
+      for (let index = 0; index < 5000; index++) {
+        m.code = ` v${index} `;
+        await Promise.resolve();
+      }
+      await deferredWritesSettled();
+
+      expect(errors).not.toHaveBeenCalled();
+      expect(m.code).toBe('V4999');
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it('сбой нормализации получает обработчик onDeferredWriteError', async () => {
     const m = createModel<{ code: string }>({ code: '' });
     const failure = new Error('нормализация упала');

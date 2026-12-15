@@ -458,6 +458,54 @@ describe('предел цепочки отложенных записей', () =
     expect(loggedMessage(errSpy)).toContain('продолжает записи');
   });
 
+  it('цепочку, которую продолжают записи приложения, предел раундов не обрывает', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let value = 0;
+    let seen = 0;
+    // Звено читает значение при выполнении и продолжает цепочку, пока видит новое, — как
+    // нормализация, которой приложение пишет поле в цикле по микротаскам.
+    const follow = (): void => {
+      if (seen === value) return;
+      seen = value;
+      runOutsideEffect(follow);
+    };
+    for (let index = 1; index <= 5000; index++) {
+      value = index;
+      runOutsideEffect(() => undefined);
+      if (index === 1) runOutsideEffect(follow);
+      await Promise.resolve();
+    }
+    await deferredWritesSettled();
+
+    expect(seen).toBe(5000);
+    expect(errSpy).not.toHaveBeenCalled();
+  });
+
+  it('цикл, идущий вместе с записями приложения, предел раундов обрывает после последней из них', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let runs = 0;
+    const loop = (): void => {
+      runs++;
+      runOutsideEffect(loop);
+    };
+    runOutsideEffect(loop);
+    let runsAtLastWrite = 0;
+    for (let index = 0; index < 1500; index++) {
+      await Promise.resolve();
+      runsAtLastWrite = runs;
+      runOutsideEffect(() => undefined);
+    }
+
+    await deferredWritesSettled();
+
+    // Без записей приложения цепочка оборвалась бы на 1000-м раунде, а с ними — после последней:
+    // звено, ожидавшее своего микротаска, и ещё 1000 раундов.
+    expect(runsAtLastWrite).toBeGreaterThan(1000);
+    expect(runs - runsAtLastWrite).toBe(1001);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    expect(loggedMessage(errSpy)).toContain('цепочка не затихла за 1000 раундов подряд');
+  });
+
   it('записи оборванной цепочки, поставленные до обрыва, не выполняются', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     let runs = 0;

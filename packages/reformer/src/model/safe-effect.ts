@@ -210,6 +210,11 @@ export function runOutsideEffect(fn: () => void | Promise<void>): () => void {
  *
  * Предел стоит на самой цепочке, а не на ожидании: оборванная цепочка перестаёт ставить записи, и
  * ожидание завершается само.
+ *
+ * Раунды считаются с последней записи кода приложения. Отложенная запись читает поле при
+ * выполнении, поэтому цепочка двух сходящихся нормализаций продолжает уже новое значение, если
+ * приложение пишет поле в цикле по микротаскам: раунд за раундом, сколько длится цикл приложения.
+ * Цикл правил крутится без кода приложения, и для него счёт не сбрасывается.
  */
 const DEFERRED_CHAIN_LIMIT = 1000;
 
@@ -268,6 +273,10 @@ interface WriteChain {
   peak: number;
   /** Сколько раз законченный раунд оказывался шире всех прежних; см. `DEFERRED_CHAIN_WIDENING`. */
   widening: number;
+  /** Раунд, от которого считается предел раундов: последний перед записью кода приложения. */
+  base: number;
+  /** Номер записи кода приложения, после которой цепочка начала свой последний раунд. */
+  seen: number;
   /**
    * Цепочка оборвана пределом: о ней уже сообщено, новые её записи не ставятся, а поставленные
    * раньше не выполняются.
@@ -292,6 +301,9 @@ let running: DeferredWrite | undefined;
 
 /** Сколько отложенных записей поставлено и ещё не дошло до своего микротаска. */
 let scheduled = 0;
+
+/** Сколько записей кода приложения поставлено — номер последней; см. `DEFERRED_CHAIN_LIMIT`. */
+let appWrites = 0;
 
 /**
  * Сколько продолжений цепочек поставлено с последней записи кода приложения; см.
@@ -326,7 +338,16 @@ function scheduleWrite(fn: () => void | Promise<void>, target: object | undefine
   let round = 1;
   let chain: WriteChain;
   if (cause === undefined) {
-    chain = { writes: 0, round, width: 0, peak: 0, widening: 0, broken: false };
+    chain = {
+      writes: 0,
+      round,
+      width: 0,
+      peak: 0,
+      widening: 0,
+      broken: false,
+      base: 0,
+      seen: ++appWrites,
+    };
     continued = 0;
   } else {
     chain = cause.chain;
@@ -340,10 +361,16 @@ function scheduleWrite(fn: () => void | Promise<void>, target: object | undefine
       }
       chain.round = round;
       chain.width = 0;
+      // Код приложения писал с прошлого раунда: цепочка, возможно, продолжает уже его значение —
+      // раунды считаются заново.
+      if (chain.seen !== appWrites) {
+        chain.seen = appWrites;
+        chain.base = cause.round;
+      }
     }
     if (
       chain.broken ||
-      round > DEFERRED_CHAIN_LIMIT ||
+      round - chain.base > DEFERRED_CHAIN_LIMIT ||
       continued >= DEFERRED_WRITES_CAP ||
       (chain.writes >= DEFERRED_CHAIN_BUDGET && chain.widening >= DEFERRED_CHAIN_WIDENING)
     ) {
@@ -433,7 +460,7 @@ function describeLoop(cause: DeferredWrite, fields: readonly string[]): string {
       ? `Поля-участники: ${fields.map((path) => `«${path}»`).join(', ')}.`
       : 'Поля-участники неизвестны: записи цепочки поставлены без поля (runOutsideEffect, defer).';
   const reason =
-    cause.round >= DEFERRED_CHAIN_LIMIT
+    cause.round - cause.chain.base >= DEFERRED_CHAIN_LIMIT
       ? `не затихла за ${DEFERRED_CHAIN_LIMIT} раундов подряд`
       : continued >= DEFERRED_WRITES_CAP
         ? `продолжает записи, когда после последней записи приложения их поставлено уже ${DEFERRED_WRITES_CAP}`
