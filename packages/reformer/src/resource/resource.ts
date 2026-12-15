@@ -225,9 +225,8 @@ function setupResource<T, K, E>(
     if (names.has(prefix)) {
       throw new TypeError(
         `[@reformer/core] уровень «${ctx.key}»: вторая загрузка ` +
-          (options.name === undefined ? 'без имени' : `с именем «${options.name}»`) +
-          ' — её состояние в снимке заменило бы состояние первой. Дайте каждой загрузке уровня ' +
-          "своё имя: resourceLevel.setup(ctx, { name: 'orders', … })."
+          (options.name === undefined ? 'без имени' : `«${options.name}»`) +
+          ' делит снимок с первой — дайте загрузкам уровня разные name.'
       );
     }
     claimed.set(ctx, names.add(prefix));

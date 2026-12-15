@@ -604,7 +604,7 @@ describe('resourceLevel.setup — загрузка внутри другого �
       expect(() => buildLevel(clash(), { key: 'clash', env: resolveEnv() })).toThrow(
         name === undefined
           ? /уровень «clash»: вторая загрузка без имени/
-          : /уровень «clash»: вторая загрузка с именем «rows»/
+          : /уровень «clash»: вторая загрузка «rows» делит снимок с первой/
       );
     }
   });
@@ -620,7 +620,7 @@ describe('resourceLevel.setup — загрузка внутри другого �
         },
       });
       const level = buildLevel(both(), { env: resolveEnv() });
-      // Без проверки вторая загрузка молча делит снимок с первой — поэтому проверка нужна в разработке.
+      // Без проверки вторая загрузка молча делит снимок с первой: проверка нужна в разработке.
       expect([...level.states.keys()]).toEqual(['state', 'request']);
       level.dispose();
     } finally {
