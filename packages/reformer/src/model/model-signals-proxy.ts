@@ -27,6 +27,7 @@ import {
   isIndexKey,
   leafNodeOf,
 } from './model-nodes';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -55,7 +56,9 @@ function containerSignal(node: ModelGroupNode | ModelArrayNode): ReadonlySignal<
   // Снимок общий для всех читателей `.value` до следующего изменения: правка на месте разошлась
   // бы с моделью. В dev он заморожен — такая правка бросает.
   const agg = computed(() =>
-    process.env.NODE_ENV === 'production' ? node.read() : freezeSnapshot(node.read(), node)
+    /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
+      ? freezeSnapshot(node.read(), node)
+      : node.read()
   );
   return {
     get value() {

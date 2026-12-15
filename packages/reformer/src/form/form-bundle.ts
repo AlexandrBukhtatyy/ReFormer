@@ -40,6 +40,7 @@ import {
   type FormValidation,
 } from './form-level';
 import type { ValidationDefinition } from './validation';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 /**
  * Дерево, собранное реестром из документа схемы (JSON), и то, что реестр хочет донести до
@@ -338,7 +339,7 @@ export function createForm<T extends object>(config: CreateFormConfig<T>): FormB
   // согласованной. Точкой отсчёта переданной модели управляет её владелец.
   if (config.model === undefined) model.captureInitial();
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
     checkSelectors(compiled, root.__overrideMaps, config.flow);
   }
 

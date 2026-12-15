@@ -27,6 +27,7 @@ import {
   type MessagePattern,
   type MessageValues,
 } from './message-format';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 /** Язык встроенных таблиц пакетов и текстов `defaultMessage`. */
 const BUILTIN_CODE = 'en';
@@ -46,7 +47,7 @@ const defaultPatternCache = new BoundedCache<string, MessagePattern | null>(TEMP
 const warnedMissing = new WeakMap<Messages, Set<string>>();
 
 function isDev(): boolean {
-  return process.env.NODE_ENV !== 'production';
+  return /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production';
 }
 
 function parseOrNull(source: unknown, where: string): MessagePattern | null {

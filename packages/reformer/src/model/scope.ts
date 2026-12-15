@@ -15,6 +15,7 @@
 
 import { effect as preactEffect } from '@preact/signals-core';
 import { isModelFacade } from './model-value-proxy';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 /**
  * Область жизни реакций: собирает отписки и снимает их разом.
@@ -83,7 +84,11 @@ class ScopeImpl implements Scope {
 
   run<R>(fn: () => R): R {
     const result = withActive(this, undefined, fn);
-    if (process.env.NODE_ENV !== 'production' && isThenable(result)) {
+    if (
+      /* @__PURE__ */ canReadNodeEnvironment() &&
+      process.env.NODE_ENV !== 'production' &&
+      isThenable(result)
+    ) {
       throw new TypeError(
         '[@reformer/core] scope.run(fn): fn вернула промис (async-функция?). Область захватывает ' +
           'только созданное синхронно: реакции после await ей не принадлежат, и dispose() их не ' +
@@ -195,7 +200,7 @@ export function onScopeDispose(cleanup: () => void): void {
     active.add(cleanup);
     return;
   }
-  if (process.env.NODE_ENV !== 'production') {
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
     console.warn(
       '[@reformer/core] onScopeDispose вызван вне области: очистку некому вызвать. ' +
         'Вызывайте его внутри scope.run(...) или setup у createStore.'
@@ -306,7 +311,11 @@ export function createStore<T extends object>(setup: (scope: Scope) => T): Store
     scope.dispose();
     throw error;
   }
-  if (process.env.NODE_ENV !== 'production' && isThenable(api)) {
+  if (
+    /* @__PURE__ */ canReadNodeEnvironment() &&
+    process.env.NODE_ENV !== 'production' &&
+    isThenable(api)
+  ) {
     scope.dispose();
     throw new TypeError(
       '[@reformer/core] createStore: setup вернул промис (async-функция?). setup должен быть ' +

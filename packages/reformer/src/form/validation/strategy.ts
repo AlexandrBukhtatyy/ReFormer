@@ -25,6 +25,7 @@ import {
   type ValidationTouch,
 } from './run';
 import type { ValidationResult, ValidationDefinition } from './types';
+import { canReadNodeEnvironment } from '../../runtime-environment';
 
 /**
  * Когда запускается schema-валидация:
@@ -167,7 +168,7 @@ export function createFormValidation<T>(
     // поэтому исключение схемы ловится здесь: иначе оно осталось бы необработанным отклонением.
     // Живой прогон не спрашивает async-правила о значениях, на которые ответ уже есть.
     run(false, true).catch((error: unknown) => {
-      if (process.env.NODE_ENV !== 'production') {
+      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
         console.error(
           '[@reformer/core/validation] живой прогон схемы завершился исключением',
           error

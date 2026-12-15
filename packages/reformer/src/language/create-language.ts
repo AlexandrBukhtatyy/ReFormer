@@ -23,6 +23,7 @@ import {
   type LanguageTarget,
   type TextDirection,
 } from './adapters';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 /**
  * Настройки {@link createLanguage}.
@@ -249,7 +250,7 @@ export function createLanguage(options: LanguageOptions): Language {
 
 /** Запись языка вне `supported` в привязанное поле пропущена — в режиме разработки сказать об этом. */
 function warnUnsupported(code: unknown): void {
-  if (process.env.NODE_ENV !== 'production') {
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
     console.warn(
       `[@reformer/core/language] язык «${String(code)}» не входит в supported — запрос ` +
         'пропущен, на экране прежний язык.'

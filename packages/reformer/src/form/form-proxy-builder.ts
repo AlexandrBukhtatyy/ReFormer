@@ -12,6 +12,7 @@
 import type { FormGroup, FormNode } from './types/nodes';
 import { RAW_NODE, kindOf, type InternalFormNode } from './nodes/node-kind';
 import { isLazyLeaf, type LazyLeaf } from './nodes/lazy-leaf';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 /** Члены контракта {@link FormNode}: их имя у группы — член ноды, а не поле. */
 const NODE_MEMBERS = [
@@ -58,12 +59,13 @@ function faceOf(child: InternalFormNode | LazyLeaf): unknown {
  * `form.items.push(…)` падал бы на `undefined` без объяснения причины.
  */
 function warnUnbound(key: string): void {
-  if (process.env.NODE_ENV === 'production') return;
-  console.warn(
-    `[ReFormer] form.${key}: массив модели не привязан в схеме, и ноды у него нет — ` +
-      `значение undefined. Привяжите его: { model: model.$.${key}, item: (row) => … } — ` +
-      `массив под-форм, или { model: model.$.${key}, component } — поле над массивом целиком.`
-  );
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+    console.warn(
+      `[ReFormer] form.${key}: массив модели не привязан в схеме, и ноды у него нет — ` +
+        `значение undefined. Привяжите его: { model: model.$.${key}, item: (row) => … } — ` +
+        `массив под-форм, или { model: model.$.${key}, component } — поле над массивом целиком.`
+    );
+  }
 }
 
 /**

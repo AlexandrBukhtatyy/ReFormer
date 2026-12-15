@@ -12,6 +12,7 @@
 import type { Signal } from '@preact/signals-core';
 import { watchField } from '../model/behaviors-value';
 import { onScopeDispose } from '../model/scope';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 /**
  * Хранилище выбора уровня: `localStorage`, настройки приложения, cookie.
@@ -126,7 +127,7 @@ export function writeStorage(storage: StorageAdapter, key: string, value: unknow
 }
 
 function reportStorageError(error: unknown): void {
-  if (process.env.NODE_ENV !== 'production') {
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
     console.warn('[@reformer/core] хранилище уровня не сохранило выбор:', error);
   }
 }

@@ -35,6 +35,7 @@ import {
   makeCycleGuard,
 } from './internals';
 import type { ChangeContext } from './types';
+import { canReadNodeEnvironment } from '../../runtime-environment';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -124,7 +125,12 @@ export function copyFrom<T>(
       const value = transform ? transform(snapshot) : snapshot;
       const missing: string[] = [];
       writeGroup(dst, value as unknown as Record<string, unknown>, missing);
-      if (missing.length > 0 && !warned && process.env.NODE_ENV !== 'production') {
+      if (
+        missing.length > 0 &&
+        !warned &&
+        /* @__PURE__ */ canReadNodeEnvironment() &&
+        process.env.NODE_ENV !== 'production'
+      ) {
         warned = true;
         console.warn(
           `[@reformer/core/behaviors] copyFrom(…, "${dst.__path ?? '?'}"): в значении нет полей ` +
@@ -217,12 +223,17 @@ export function disableWhen(
  * формы, или ручка чужой модели; в dev об этом предупреждение.
  */
 function warnWithoutNode(op: string, target: object, nodes: NodeScope): void {
-  if (process.env.NODE_ENV === 'production' || nodes.get(target)) return;
-  const path = (target as { __path?: string }).__path ?? '?';
-  console.warn(
-    `[@reformer/core/behaviors] ${op}("${path}"): у поля нет ноды формы — правило ничего не ` +
-      'сделает. Поле не описано в схеме формы, либо ручка взята из другой модели.'
-  );
+  if (
+    /* @__PURE__ */ canReadNodeEnvironment() &&
+    process.env.NODE_ENV !== 'production' &&
+    !nodes.get(target)
+  ) {
+    const path = (target as { __path?: string }).__path ?? '?';
+    console.warn(
+      `[@reformer/core/behaviors] ${op}("${path}"): у поля нет ноды формы — правило ничего не ` +
+        'сделает. Поле не описано в схеме формы, либо ручка взята из другой модели.'
+    );
+  }
 }
 
 function applyAvailability(

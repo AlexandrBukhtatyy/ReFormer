@@ -43,6 +43,7 @@
  */
 
 import { BoundedCache, LOCALE_CACHE_LIMIT } from './bounded-cache';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 /** Узел разобранного сообщения. */
 export type MessageNode =
@@ -109,7 +110,7 @@ export function intlLocale(code: string): string {
       safe = code;
     } catch {
       safe = 'en';
-      if (process.env.NODE_ENV !== 'production') {
+      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
         console.warn(
           `[@reformer/core/i18n] код языка «${code}» не BCP 47 — числа, даты и формы слов ` +
             'форматируются по en.'

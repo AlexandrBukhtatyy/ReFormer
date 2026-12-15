@@ -20,6 +20,7 @@
  */
 
 import { CORE_RUNTIME_TOKEN } from './runtime-token';
+import { canReadNodeEnvironment } from './runtime-environment';
 
 /** Ключ слота в `globalThis`; тот же у guard'а `@reformer/form-registry/guard`. */
 const RUNTIME_REALM_KEY = Symbol.for('reformer.runtime.v1');
@@ -97,19 +98,6 @@ export function checkRuntime(): RuntimeCheck {
 }
 
 /**
- * Режим разработки. Штамп выполняется при загрузке модуля, поэтому `process` в голом ESM (CDN,
- * Deno) не должен ронять импорт: без `process` режим считается production. Сборщик заменяет
- * `process.env.NODE_ENV` строкой, и в production-сборке ветка вырезается.
- */
-function isDevelopment(): boolean {
-  try {
-    return process.env.NODE_ENV !== 'production';
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Штамп ядра: вызывается при загрузке модуля, который входит в общий чанк рантайма, — так любой
  * сабпат штампует копию один раз. Вторая копия ядра на странице даёт предупреждение в разработке.
  *
@@ -118,5 +106,13 @@ function isDevelopment(): boolean {
 export function stampCoreRuntime(): void {
   stampRuntime(CORE_PACKAGE, CORE_RUNTIME_TOKEN);
   const copies = realm().runtimes.get(CORE_PACKAGE)!.size;
-  if (copies > 1 && isDevelopment()) console.warn(describeDuplicate(CORE_PACKAGE, copies));
+  // Штамп ставится при загрузке модуля: в голом ESM без `process` проверка режима не должна
+  // ронять импорт — без `process` режим считается production (см. runtime-environment).
+  if (
+    copies > 1 &&
+    /* @__PURE__ */ canReadNodeEnvironment() &&
+    process.env.NODE_ENV !== 'production'
+  ) {
+    console.warn(describeDuplicate(CORE_PACKAGE, copies));
+  }
 }

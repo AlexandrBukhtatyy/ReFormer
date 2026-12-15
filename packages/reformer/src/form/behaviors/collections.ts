@@ -32,6 +32,7 @@ import {
 import { asArray } from './internals';
 import { onChange } from './operators';
 import type { FormBehavior } from './types';
+import { canReadNodeEnvironment } from '../../runtime-environment';
 
 /** Минимальный интерфейс value-фасада массива модели, нужный операторам коллекций. */
 interface RowArray<TItem> {
@@ -90,7 +91,13 @@ function kindOf(target: unknown): string {
  * не работает. В production цель пропускается, как раньше.
  */
 function wrongTarget(op: string, target: unknown, expected: 'массив' | 'группа'): void {
-  if (process.env.NODE_ENV === 'production') return;
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+    throw new Error(describeWrongTarget(op, target, expected));
+  }
+}
+
+/** Текст ошибки {@link wrongTarget}: что передано и что нужно оператору. */
+function describeWrongTarget(op: string, target: unknown, expected: 'массив' | 'группа'): string {
   // Фасад (`model.lines`) пути не несёт — путь у его ручки.
   const handle =
     target !== null && typeof target === 'object'
@@ -105,7 +112,7 @@ function wrongTarget(op: string, target: unknown, expected: 'массив' | 'г
       : 'нужна группа. Передайте ручку `model.$.<группа>` или фасад `model.<группа>`; массив ' +
         'подключают через `applyEach`. Группа с начальным значением `null` под-модели не имеет — ' +
         'задайте ей объект.';
-  throw new Error(`[@reformer/core/behaviors] ${op}${at}: цель — ${kindOf(target)}, а ${hint}`);
+  return `[@reformer/core/behaviors] ${op}${at}: цель — ${kindOf(target)}, а ${hint}`;
 }
 
 /**

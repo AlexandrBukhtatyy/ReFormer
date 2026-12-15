@@ -25,6 +25,8 @@
  * @module model/safe-effect
  */
 
+import { canReadNodeEnvironment } from '../runtime-environment';
+
 const DEFER_CONTEXT = 'runOutsideEffect';
 
 /** Обработчик сбоя отложенной записи. */
@@ -45,7 +47,8 @@ const errorHandlers = new Set<DeferredWriteErrorHandler>();
 function reportDeferError(error: unknown, context: string): void {
   if (isAbortError(error)) return;
   if (errorHandlers.size === 0) {
-    if (process.env.NODE_ENV !== 'production') console.error(`[${context}]`, error);
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production')
+      console.error(`[${context}]`, error);
     return;
   }
   for (const handler of [...errorHandlers]) {

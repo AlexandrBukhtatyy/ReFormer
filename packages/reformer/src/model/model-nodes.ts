@@ -14,6 +14,7 @@ import { batch, signal, type ReadonlySignal, type Signal } from '@preact/signals
 import type { PathAwareSignal } from './types';
 import { isDerived } from './derived-registry';
 import { stampCoreRuntime } from '../runtime-realm';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 // Штамп копии ядра в общий слот страницы. Модуль входит в общий чанк рантайма — его грузит любой
 // сабпат с состоянием модели, поэтому копия штампуется один раз; вторая копия ядра на странице
@@ -539,7 +540,11 @@ export class ModelGroupNode {
     shape?: Shape
   ) {
     for (const key of Object.keys(initial)) {
-      if (process.env.NODE_ENV !== 'production' && RESERVED_FIELD_NAMES.has(key)) {
+      if (
+        /* @__PURE__ */ canReadNodeEnvironment() &&
+        process.env.NODE_ENV !== 'production' &&
+        RESERVED_FIELD_NAMES.has(key)
+      ) {
         warnReservedField(key, path);
       }
       const childShape = shape && (() => fieldOf(shape(), key));
@@ -579,7 +584,7 @@ export class ModelGroupNode {
    * бы. В production группа, как и прежде, остаётся прежней, а остальные поля записываются.
    */
   set(value: unknown): void {
-    if (process.env.NODE_ENV !== 'production') {
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
       const rejected = this.nonObjectGroups(value, false);
       if (rejected.length > 0) {
         throw new TypeError(
@@ -590,7 +595,11 @@ export class ModelGroupNode {
     }
     const missing: string[] = [];
     this.write(value, missing);
-    if (missing.length > 0 && process.env.NODE_ENV !== 'production') {
+    if (
+      missing.length > 0 &&
+      /* @__PURE__ */ canReadNodeEnvironment() &&
+      process.env.NODE_ENV !== 'production'
+    ) {
       console.warn(
         `[@reformer/core] ${modelPath(this.path)}.set(...): в значении нет ключей ` +
           `${missing.map((key) => `«${key}»`).join(', ')} — эти поля остались прежними. ` +
@@ -605,7 +614,7 @@ export class ModelGroupNode {
    * сообщает предупреждение.
    */
   patch(value: unknown): void {
-    if (process.env.NODE_ENV !== 'production') {
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
       const rejected = this.nonObjectGroups(value, true);
       if (rejected.length > 0) {
         console.warn(
@@ -915,7 +924,11 @@ function buildNode(value: unknown, path: string, shape?: Shape): ModelNode {
 function makeNode(value: unknown, path: string, shape?: Shape): ModelNode {
   if (Array.isArray(value)) return new ModelArrayNode(value, path, shape);
   if (isPlainObject(value)) {
-    if (process.env.NODE_ENV !== 'production' && isClassInstance(value)) {
+    if (
+      /* @__PURE__ */ canReadNodeEnvironment() &&
+      process.env.NODE_ENV !== 'production' &&
+      isClassInstance(value)
+    ) {
       warnClassInstance(value, path);
     }
     return new ModelGroupNode(value, path, shape);

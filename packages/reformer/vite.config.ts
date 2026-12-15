@@ -95,7 +95,8 @@ export default defineConfig({
         // префикс `model-core-`. Иначе Rollup называет их по случайному модулю (`safe-effect-*`),
         // и size-limit не может их найти: лимит входа `model` мерил только реэкспорт-шим.
         // Штамп копии ядра (src/runtime-token.ts, src/runtime-realm.ts) модель ставит при
-        // загрузке, и он едет в её общий чанк — это тоже чанк модели.
+        // загрузке, и он едет в её общий чанк — это тоже чанк модели. Проверку среды для веток
+        // разработки (src/runtime-environment.ts) модель зовёт так же, как и остальные слои.
         //
         // Раскладку чанков это не меняет — только имена. `manualChunks` здесь не годится: он
         // затягивает в ручной чанк и незакреплённые зависимости, и вход `signals` стал бы
@@ -104,7 +105,7 @@ export default defineConfig({
           const modelOnly =
             chunk.moduleIds.length > 0 &&
             chunk.moduleIds.every((id) =>
-              /[\\/]src[\\/](model[\\/]|runtime-(token|realm)\.ts$)/.test(id)
+              /[\\/]src[\\/](model[\\/]|runtime-(token|realm|environment)\.ts$)/.test(id)
             );
           return modelOnly ? 'model-core-[hash].js' : '[name]-[hash].js';
         },

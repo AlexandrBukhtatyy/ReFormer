@@ -26,6 +26,7 @@ import type { NodeScope } from './signal-node-registry';
 import { runAndApply } from './validation/run';
 import { createFormValidation, type FormValidationController } from './validation/strategy';
 import type { ValidationDefinition } from './validation/types';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 /** Контроллер формы с живой фазой шагов: `armStep` — попытка «Далее» на шаге. */
 export interface StepLiveController<T> extends FormValidationController {
@@ -104,7 +105,7 @@ export function createStepLiveController<T>(
     refreshing.value++;
     runAndApply(model, step.rules, { touch: false, skipDisabled: true, nodes, live: true })
       .catch((error: unknown) => {
-        if (process.env.NODE_ENV !== 'production') {
+        if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
           console.error('[@reformer/core] живой прогон шага завершился исключением', error);
         }
       })
