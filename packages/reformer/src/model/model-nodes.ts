@@ -599,20 +599,19 @@ export class ModelGroupNode {
             nonObjectMessage(rejected, 'ничего не записано')
         );
       }
+      // Пути недостающих ключей собираются только для предупреждения — в production их нет.
+      const missing: string[] = [];
+      this.write(value, missing);
+      if (missing.length > 0) {
+        console.warn(
+          `[@reformer/core] ${modelPath(this.path)}.set(...): в значении нет ключей ` +
+            `${missing.map((key) => `«${key}»`).join(', ')} — эти поля остались прежними. ` +
+            '`set` ожидает объект целиком; для частичного обновления есть `patch`.'
+        );
+      }
+      return;
     }
-    const missing: string[] = [];
-    this.write(value, missing);
-    if (
-      missing.length > 0 &&
-      /* @__PURE__ */ canReadNodeEnvironment() &&
-      process.env.NODE_ENV !== 'production'
-    ) {
-      console.warn(
-        `[@reformer/core] ${modelPath(this.path)}.set(...): в значении нет ключей ` +
-          `${missing.map((key) => `«${key}»`).join(', ')} — эти поля остались прежними. ` +
-          '`set` ожидает объект целиком; для частичного обновления есть `patch`.'
-      );
-    }
+    this.write(value, undefined);
   }
 
   /**
@@ -748,11 +747,16 @@ export class ModelArrayNode {
     const blank = this.template();
     if (value !== undefined) return blank ? fillFromBlank(blank(), value) : value;
     if (!blank) {
-      throw new Error(
+      let message =
         `[@reformer/core] ${this.path || 'массив'}: добавление элемента без значения, а шаблона ` +
-          'у массива нет. Объявите его в модели — `arrayOf(() => ({ … }))` — либо передайте ' +
-          'значение: `push(значение)`.'
-      );
+        'у массива нет.';
+      // Подсказка — сообщение разработчику: в production ошибка без неё.
+      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+        message +=
+          ' Объявите его в модели — `arrayOf(() => ({ … }))` — либо передайте значение: ' +
+          '`push(значение)`.';
+      }
+      throw new Error(message);
     }
     return blank();
   }
@@ -786,15 +790,22 @@ export class ModelArrayNode {
 
   /**
    * Индекс за концом массива — ошибка, а не «в конец»: `splice` молча сдвигал бы элемент на
-   * другой индекс, и вызывающий код получал бы путь, которого не просил.
+   * другой индекс, и вызывающий код получал бы путь, которого не просил. Подсказка, как добавить
+   * в конец, — только в разработке.
    */
   private beyondEnd(op: string, index: number, last: number): RangeError {
     const length = this.items.peek().length;
-    return new RangeError(
+    let message =
       `[@reformer/core] ${modelPath(this.path)}.${op}: индекс ${index} за концом массива (длина ${length}, ` +
-        `наибольший допустимый — ${last}).` +
-        (op.startsWith('insertAt') ? ' Добавить в конец — push(…) или insertAt(length, …).' : '')
-    );
+      `наибольший допустимый — ${last}).`;
+    if (
+      /* @__PURE__ */ canReadNodeEnvironment() &&
+      process.env.NODE_ENV !== 'production' &&
+      op.startsWith('insertAt')
+    ) {
+      message += ' Добавить в конец — push(…) или insertAt(length, …).';
+    }
+    return new RangeError(message);
   }
 
   push(value?: unknown): void {

@@ -12,6 +12,7 @@
 
 import type { ReadonlySignal } from '@preact/signals-core';
 import { isSignal } from '../signals';
+import { canReadNodeEnvironment } from '../runtime-environment';
 import {
   type ModelNode,
   ModelGroupNode,
@@ -272,14 +273,20 @@ export function modelOf<V extends object | null | undefined>(handle: { peek(): V
   if (!node) {
     const path = (handle as { __path?: unknown } | null)?.__path;
     const at = typeof path === 'string' && path !== '' ? ` «${path}»` : '';
-    throw new TypeError(
-      isSignal(handle) && !isModelContainerSignal(handle)
-        ? `[@reformer/core] modelOf: ручка${at} — лист, у него нет под-модели. Группа или массив, ` +
-            'созданные из начального null, в модели тоже лист: задайте начальное значение ' +
-            'объектом или массивом.'
-        : '[@reformer/core] modelOf: ожидалась ручка группы или массива из дерева model.$ ' +
-            '(например, model.$.address или model.$.items).'
-    );
+    if (!isSignal(handle) || isModelContainerSignal(handle)) {
+      throw new TypeError(
+        '[@reformer/core] modelOf: ожидалась ручка группы или массива из дерева model.$ ' +
+          '(например, model.$.address или model.$.items).'
+      );
+    }
+    let message = `[@reformer/core] modelOf: ручка${at} — лист, у него нет под-модели.`;
+    // Подсказка — сообщение разработчику: в production ошибка без неё.
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      message +=
+        ' Группа или массив, созданные из начального null, в модели тоже лист: задайте ' +
+        'начальное значение объектом или массивом.';
+    }
+    throw new TypeError(message);
   }
   return (node.kind === 'group' ? makeFormModel(node) : arrayValueProxy(node)) as ModelOf<V>;
 }

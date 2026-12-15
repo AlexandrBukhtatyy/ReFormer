@@ -336,10 +336,14 @@ export function createStore<T extends object>(setup: (scope: Scope) => T): Store
   }
   if (!isExtensibleObject(api)) {
     scope.dispose();
-    throw new TypeError(
-      '[@reformer/core] createStore: setup должен вернуть обычный объект — API стора ' +
-        '(например { model, total, add }). Модель или замороженный объект оберните: return { model }.'
-    );
+    let message = '[@reformer/core] createStore: setup должен вернуть обычный объект — API стора.';
+    // Подсказка — сообщение разработчику: в production ошибка без неё.
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      message +=
+        ' Например { model, total, add }; модель или замороженный объект оберните: ' +
+        'return { model }.';
+    }
+    throw new TypeError(message);
   }
   const own = (api as { dispose?: unknown }).dispose;
   Object.defineProperty(api, 'dispose', {

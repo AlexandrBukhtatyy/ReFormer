@@ -11,6 +11,9 @@
  * - `i18n/translator.ts` — `isDev()`: битое сообщение словаря (`console.error`) и ключ без
  *   перевода, показанный как есть (`console.warn`);
  * - `model/model-nodes.ts` — `set` группы с неполным объектом (`console.warn`);
+ * - `model/model-nodes.ts`, `model/model-value-proxy.ts`, `model/scope.ts` — подсказки в
+ *   ошибках модели (`push` без шаблона, индекс за концом, `modelOf` листа, `createStore`): в
+ *   production ошибка та же, но без подсказки;
  * - `model/safe-effect.ts` — сбой отложенной записи без обработчика `onDeferredWriteError`
  *   (`console.error`); обработчик получает сбой в обоих режимах — это проверено отдельно.
  *
@@ -255,5 +258,41 @@ describe('production — обработчик сбоев отложенных з
     expect(production.outcome).toEqual(['сбой записи', '[@reformer/core] Цикл отложенных записей']);
     expect(production.outcome).toEqual(development.outcome);
     expect([development.error, production.error, production.unhandled]).toEqual([0, 0, 0]);
+  });
+});
+
+describe('production — ошибки модели без подсказок разработчику', { timeout: 30_000 }, () => {
+  it('ошибка та же и начинается так же, подсказка — только в development', async () => {
+    const scene = ({ model: core }: Core): string[] => {
+      const messageOf = (run: () => unknown): string => {
+        try {
+          run();
+        } catch (error) {
+          return (error as Error).message;
+        }
+        return 'не бросила';
+      };
+      const model = core.createModel({ tags: [] as string[], title: '' });
+      return [
+        messageOf(() => model.tags.push()),
+        messageOf(() => model.tags.insertAt(5, 'a')),
+        messageOf(() => core.modelOf(model.$.title as never)),
+        messageOf(() => core.createStore(() => Object.freeze({}))),
+      ];
+    };
+    const development = await observe('development', scene);
+    const production = await observe('production', scene);
+
+    expect(production.outcome).toEqual([
+      '[@reformer/core] tags: добавление элемента без значения, а шаблона у массива нет.',
+      '[@reformer/core] model.tags.insertAt(5): индекс 5 за концом массива (длина 0, наибольший допустимый — 0).',
+      '[@reformer/core] modelOf: ручка «title» — лист, у него нет под-модели.',
+      '[@reformer/core] createStore: setup должен вернуть обычный объект — API стора.',
+    ]);
+    development.outcome.forEach((message, index) => {
+      const short = production.outcome[index]!;
+      expect(message.startsWith(short)).toBe(true);
+      expect(message.length).toBeGreaterThan(short.length);
+    });
   });
 });
