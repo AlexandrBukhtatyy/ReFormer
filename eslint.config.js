@@ -28,13 +28,42 @@ const NO_REACT_PATHS = [
   'use-sync-external-store/shim',
 ].map((name) => ({ name, allowTypeImports: false, message: REACT_MESSAGE }));
 
-/** Каталоги уровней UI над моделью — модель о них не знает. */
+/**
+ * Уровни над моделью, которые не импортируют друг друга: тема, язык, таблица и уровни, каталоги
+ * которых появятся (вход, права, уведомления, маршрутизация, сохранение, отмена). Загрузка
+ * (resource) сюда не входит: она примитив, на котором стоит таблица.
+ */
+const LEVEL_PEER_DIRS = [
+  'theme',
+  'language',
+  'table',
+  'auth',
+  'permissions',
+  'notifications',
+  'router',
+  'persist',
+  'undo',
+];
+const LEVEL_PEERS = LEVEL_PEER_DIRS.flatMap((dir) => [`**/${dir}/**`, `**/${dir}`]);
+
+/**
+ * Импорт чужого уровня, кроме его токена (`../auth/token`). Регулярное выражение, а не `group` с
+ * отрицанием: в синтаксисе gitignore файл внутри исключённого каталога (`auth`) отрицанием не
+ * вернуть, и токен остался бы под запретом.
+ */
+const LEVEL_PEER_IMPORT = `^(?:\\.{1,2}/)+(?:${LEVEL_PEER_DIRS.join('|')})(?:/(?!token$).*)?$`;
+
+/**
+ * Всё над моделью — модель о них не знает: набор уровня (levels), уровни, загрузка, контейнер
+ * приложения (app) и инструменты (devtools).
+ */
 const LEVEL_DIRS = [
   '**/levels/**',
-  '**/theme/**',
-  '**/language/**',
-  '**/table/**',
+  ...LEVEL_PEERS,
   '**/resource/**',
+  '**/app/**',
+  '**/app',
+  '**/devtools/**',
 ];
 
 const NO_PLATFORMS = {
@@ -268,8 +297,9 @@ export default defineConfig([
             {
               group: LEVEL_DIRS,
               message:
-                'Граница model⇏уровни: модель не знает об уровнях над ней (тема, язык, таблица, ' +
-                'загрузка). Уровни строятся на модели, обратного направления нет.',
+                'Граница model⇏уровни: модель не знает о том, что над ней: набор уровня, уровни ' +
+                '(тема, язык, таблица, загрузка, …), контейнер приложения и инструменты. Они ' +
+                'строятся на модели, обратного направления нет.',
             },
             NO_PLATFORMS,
           ],
@@ -279,10 +309,13 @@ export default defineConfig([
     },
   },
 
-  // Уровни UI над моделью (src/{levels,theme,language,table,resource}): строятся на модели и
-  // сигналах, без формы, React и платформ, и не импортируют друг друга — их связывает модель
-  // приложения и defineBehavior. Таблица опирается на загрузку (resource) — это разрешено: resource
-  // не уровень UI, а примитив загрузки.
+  // Уровни над моделью (src/{levels,theme,language,table,resource,auth,permissions,notifications,
+  // router,persist,undo}): строятся на модели, сигналах и наборе уровня (src/levels), без формы,
+  // React и платформ, и не импортируют друг друга — их связывает модель приложения, правила и
+  // зависимости по токенам. Чужой уровень виден только через свой `token.ts` (`../auth/token`):
+  // токен — ключ и тип лица, без реализации. Таблица опирается на загрузку (resource) — это
+  // разрешено: resource не уровень UI, а примитив загрузки. Контейнер приложения (src/app) и
+  // инструменты (src/devtools) стоят над уровнями — уровни о них не знают.
   {
     files: [
       'packages/reformer/src/levels/**/*.ts',
@@ -290,6 +323,12 @@ export default defineConfig([
       'packages/reformer/src/language/**/*.ts',
       'packages/reformer/src/table/**/*.ts',
       'packages/reformer/src/resource/**/*.ts',
+      'packages/reformer/src/auth/**/*.ts',
+      'packages/reformer/src/permissions/**/*.ts',
+      'packages/reformer/src/notifications/**/*.ts',
+      'packages/reformer/src/router/**/*.ts',
+      'packages/reformer/src/persist/**/*.ts',
+      'packages/reformer/src/undo/**/*.ts',
     ],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
@@ -303,10 +342,46 @@ export default defineConfig([
                 'Связь с формой — через общую модель приложения (форма и уровень пишут одни сигналы).',
             },
             {
-              group: ['**/theme/**', '**/language/**', '**/table/**'],
+              regex: LEVEL_PEER_IMPORT,
               message:
-                'Уровни не импортируют друг друга: их связывает модель приложения (привязка к полю) ' +
-                'и defineBehavior из @reformer/core/model.',
+                'Уровни не импортируют друг друга: их связывает модель приложения (привязка к полю), ' +
+                'правила и зависимости по токенам. Чужой уровень виден только через его token.ts.',
+            },
+            {
+              group: ['**/app/**', '**/app', '**/devtools/**', '**/devtools'],
+              message:
+                'Уровни не знают о контейнере приложения и инструментах: контейнер собирает уровни, ' +
+                'а не наоборот. Нужное уровню приходит через ctx (deps, env).',
+            },
+            NO_PLATFORMS,
+          ],
+          paths: NO_REACT_PATHS,
+        },
+      ],
+    },
+  },
+
+  // Контейнер приложения (src/app): строится на модели и наборе уровня (src/levels). Уровни,
+  // форму и платформы он не импортирует — уровни ему передаёт приложение, а привязки фреймворков
+  // стоят над ним.
+  {
+    files: ['packages/reformer/src/app/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/form/**', '**/form'],
+              message:
+                'Контейнер приложения не импортирует form-слой: форма — уровень, который ему ' +
+                'передаёт приложение.',
+            },
+            {
+              group: [...LEVEL_PEERS, '**/resource/**', '**/resource', '**/devtools/**'],
+              message:
+                'Контейнер приложения не импортирует уровни: их собирает приложение ' +
+                '(createApp({ levels })), а контейнер знает только набор уровня (src/levels).',
             },
             NO_PLATFORMS,
           ],
