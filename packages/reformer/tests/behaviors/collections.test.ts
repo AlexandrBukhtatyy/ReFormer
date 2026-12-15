@@ -292,6 +292,55 @@ describe('collections — applyEach', () => {
     expect(contacts[2999]).toEqual({ name: '2999', phone: '2999', email: '2999', city: '2999' });
     expect(errors).not.toHaveBeenCalled();
   });
+
+  it('onChange пишет строки, а правила строк — обратно: ширящийся цикл обрывается', async () => {
+    interface Cell {
+      offset: number;
+      amount: number;
+    }
+    interface Sheet {
+      source: number;
+      cells: Cell[];
+    }
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const model = createModel<Sheet>({
+      source: 0,
+      cells: Array.from({ length: 10 }, (_, offset) => ({ offset, amount: 0 })),
+    });
+    let calls = 0;
+    const form = createFormFromModel<Sheet>({
+      model,
+      behavior: defineFormBehavior<Sheet>(({ model: sheet }) => {
+        onChange(sheet.$.source, (source) => {
+          calls++;
+          // Страховка прогона: без потолка записей цикл кончится здесь, а не повесит воркер.
+          if (calls > 1_000_000) return;
+          for (const cell of sheet.cells) cell.amount = source;
+        });
+        // Каждая строка пишет источнику своё значение: одна запись источника будит десять.
+        applyEach(
+          sheet.$.cells,
+          defineFormBehavior<Cell>(({ model: cell }) => {
+            onChange(cell.$.amount, (amount) => {
+              calls++;
+              sheet.source = amount + cell.offset + 1;
+            });
+          })
+        );
+      }),
+    });
+
+    model.source = 1;
+    await deferredWritesSettled();
+
+    // Бюджет ширящейся цепочки до такого цикла не доходит: раунды ширятся через один. Цикл
+    // обрывает общий потолок записей, и сообщение одно.
+    expect(calls).toBeLessThan(250_000);
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(String(errors.mock.calls[0]![1])).toContain('продолжает записи');
+    expect(deferredWritesSettled()).toBeUndefined();
+    disposeForm(form);
+  });
 });
 
 describe('collections — apply', () => {
