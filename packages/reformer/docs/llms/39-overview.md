@@ -55,7 +55,7 @@ npm install @reformer/core
 | `@reformer/core/theme`                             | `createTheme` — уровень темы: `light`, `dark`, `system`, привязка к полю модели                                      |
 | `@reformer/core/language`                          | `createLanguage` — уровень языка: загрузка словаря, `<html lang>`, направление текста                               |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим           |
-| `@reformer/core/app`                               | `defineLevel`, `createLevel`, `defineToken`, `optional`, `webStorage` — набор для своих уровней: чистый `setup`, клиентская часть в `onStart` |
+| `@reformer/core/app`                               | `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart` |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
 | `@reformer/core/locale`                            | `loadCoreLocale` — загрузчик встроенных локалей (`en`, `ru`) по чанку на язык                                       |
 | `@reformer/core/locale/en`, `/locale/ru`           | синхронные модули локали — для SSR и тестов                                                                         |

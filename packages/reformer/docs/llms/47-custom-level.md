@@ -6,12 +6,17 @@
 уведомления. `defineLevel` из `@reformer/core/app` описывает уровень так, что его можно собрать на
 сервере, гидратировать и подключить к другим уровням по зависимостям.
 
-Уровень живёт в два этапа:
+Уровень живёт в три этапа:
 
 1. **`setup(ctx, options)`** — синхронный и чистый. Объявляет сигналы, `computed`, команды,
-   состояние для снимка и то, что сделать на клиенте. Безопасен на сервере и при двойном вызове.
-2. **`ctx.onStart(fn)`** — клиентская часть: хранилище, DOM, `matchMedia`, `navigator`, таймеры,
-   первые загрузки. Вызывается после монтирования (вне приложения — сразу), на сервере никогда.
+   состояние для снимка, первую загрузку и то, что сделать на клиенте. Безопасен на сервере и при
+   двойном вызове.
+2. **`ctx.onStart(fn)`** — клиентская часть: хранилище, DOM, `matchMedia`, `navigator`, таймеры.
+   Вызывается после монтирования (вне приложения — сразу), на сервере никогда.
+3. **`ctx.onLoad(fn)`** — первая загрузка, один раз за жизнь уровня, и на сервере, и на клиенте.
+   На сервере — сразу после сборки: загруженное уходит в снимок SSR. На клиенте — при первом
+   старте, после `onStart`: выбор, восстановленный из хранилища (язык), успевает повлиять на
+   загрузку. После гидратации уровень сам решает, грузить ли ещё раз.
 
 `createLevel(spec)` собирает уровень вне приложения и сразу стартует его. Фабрика уровня — одна
 строка: `createXxx = (options) => createLevel(xxxLevel(options))`.
@@ -25,11 +30,19 @@
   Уровень реализует его через `provides`. `optional(token)` — зависимость, которой может не быть
   (`undefined`).
 - **Спецификация** — `xxxLevel(options)` или `xxxLevel.with(deps, (faces) => options)`: опции,
-  которые зависят от лиц других уровней.
-- **Лицо** — то, что вернул `setup`: сигналы только для чтения (`view`, `owned().view`) и команды.
+  которые зависят от лиц других уровней. Имя из `with`, занятое в `deps` определения другим
+  токеном, перекрывает его — в режиме разработки с предупреждением.
+- **Лицо** — то, что вернул `setup`: сигналы только для чтения (`view`, `owned().view`),
+  `computed` и команды. Лицо — обычный объект: не замораживайте его, хозяин добавляет ему
+  `dispose` (замороженное лицо — `TypeError` в режиме разработки).
 - **Правила `setup`:** не пишет в привязанные поля модели, не трогает DOM, хранилище, `matchMedia`,
-  `navigator`, не запускает загрузку. Промис из `setup` — ошибка `ASYNC_SETUP` в режиме
-  разработки, запись в привязанное поле во время `setup` — предупреждение.
+  `navigator`, не запускает загрузку — она в `ctx.onLoad`. Промис из `setup` — ошибка `ASYNC_SETUP`
+  в режиме разработки, запись в привязанное поле во время `setup` — предупреждение.
+- **Правила `onLoad`:** только загрузки — через загрузчики из опций уровня или `ctx.env.fetch`, с
+  сигналом отмены `load.signal`. DOM, хранилище, `matchMedia` и `navigator` — работа `onStart`: на
+  сервере их нет.
+- **Хранилище** — `persistSignal(ctx, …)`, отдельная функция, а не метод контекста: её код грузят
+  только уровни, которые что-то помнят.
 
 ## API Reference
 
@@ -44,26 +57,45 @@ defineLevel<F, O, D>({
 createLevel(spec, { deps?: Record<string, face>, env?: Partial<AppEnv> }): F & { dispose(): void };
 defineToken<F>(id: string): Token<F>;
 optional(token): Optional<typeof token>;
+persistSignal(ctx, signal, key, parse, { storage?, source? }): void;
 webStorage(storage?): StorageAdapter;
 ```
 
 Контекст `setup`:
 
-| Хелпер                                                 | Что делает                                                                                          |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `ctx.key`, `ctx.deps`, `ctx.env`, `ctx.scope`          | ключ уровня, лица зависимостей, окружение (`ssr`, `storage`, `clock`, `fetch`, `document`), область |
-| `ctx.replaying`                                        | идёт гидратация: правила уровня пропускают реакцию                                                  |
-| `ctx.bind(field, initial, { parse })`                  | поле модели или свой сигнал → `{ write, view, bound }`; наружу — `view`                             |
-| `ctx.owned(initial)`                                   | `{ view, set }`: снаружи только чтение (статус, ошибка, системная тема)                             |
-| `ctx.adapter(option, fallback)`                        | адаптер платформы: заданный, `null` — выключен, не задан — `fallback()`; вызывать в `onStart`       |
-| `ctx.state(name, signal, { ssr, serialize, parse })`   | состояние для снимка SSR и devtools; значение из снимка пишется до эффектов                         |
-| `ctx.persist(signal, key, parse, { storage, source })` | хранилище: восстановление в `onStart`, запись изменений, правка из другой вкладки                   |
-| `ctx.command(name, fn, { batch })`                     | команда, трассируемая для плагинов; `batch` — только по `{ batch: true }`                           |
-| `ctx.target(target, read, fallback)`                   | применять `read()` к цели (документ) в `onStart` и на каждое изменение                              |
-| `ctx.onStart(fn)`                                      | клиентская часть; возвращённая функция — очистка при остановке                                      |
-| `ctx.track(promise)`                                   | первая загрузка — вклад в готовность приложения                                                     |
-| `ctx.settle(() => promise \| undefined)`               | идущая работа — вклад в ожидание `settled()`                                                        |
-| `ctx.onDispose(fn)`                                    | очистка при снятии уровня                                                                           |
+| Хелпер                                                 | Что делает                                                                                                |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `ctx.key`, `ctx.deps`, `ctx.env`, `ctx.scope`          | ключ уровня, лица зависимостей, окружение (`ssr`, `storage`, `clock`, `fetch`, `document`), область       |
+| `ctx.replaying`                                        | идёт гидратация: правила уровня пропускают реакцию                                                        |
+| `ctx.bind(field, initial, { parse })`                  | поле модели или свой сигнал → `{ write, view, bound }`; наружу — `view`                                   |
+| `ctx.owned(initial)`                                   | `{ view, set }`: снаружи только чтение (статус, ошибка, системная тема)                                   |
+| `ctx.adapter(option, fallback)`                        | адаптер платформы: заданный, `null` — выключен, не задан — `fallback()`; вызывать в `onStart`             |
+| `ctx.state(name, signal, { ssr, serialize, parse })`   | состояние для снимка SSR и devtools; значение из снимка пишется до эффектов. Источник — записываемый      |
+| `ctx.command(name, fn, { batch })`                     | команда, трассируемая для плагинов; `batch` — только по `{ batch: true }`                                 |
+| `ctx.target(target, read, fallback)`                   | применять `read()` к цели (документ) в `onStart` и на каждое изменение                                    |
+| `ctx.onStart(fn)`                                      | клиентская часть; возвращённая функция — очистка при остановке                                            |
+| `ctx.onLoad(({ signal, hydrated }) => promise)`        | первая загрузка на сервере и на клиенте; промис — вклад в готовность, `signal` отменяется при снятии      |
+| `ctx.track(promise)`                                   | загрузка, начатая вне `onLoad` — вклад в готовность приложения                                            |
+| `ctx.settle(() => promise \| undefined)`               | идущая работа — вклад в ожидание `settled()`                                                              |
+| `ctx.onDispose(fn)`                                    | очистка при снятии уровня                                                                                 |
+| `persistSignal(ctx, signal, key, parse, { storage, source })` | хранилище: восстановление в `onStart` командой `restore`, запись изменений, правка из другой вкладки |
+
+Подробности хелперов:
+
+- **`ctx.state`** принимает сигнал, в который можно записать значение из снимка: свой `signal`,
+  `write` из `ctx.bind` или `view` из `ctx.owned`. `computed` и `view` из `ctx.bind` — `TypeError`
+  при объявлении в режиме разработки (типы его не отсекут: `computed` по форме совпадает с
+  сигналом). Сигнал, привязанный к полю модели, в снимок уровня не попадает — его источник модель.
+- **`ctx.command`** в приложении идёт через трассировку: события `start`, `end`, `error` с номером
+  вызова и родителем. У асинхронной команды `end` и `error` приходят по итогу её промиса. Родитель —
+  внешняя команда, в синхронной части которой вызвана эта: команда после `await` родителя не
+  получает (без `AsyncContext` контекст вызова через `await` не переносится).
+- **`ctx.onLoad`** получает `{ signal, hydrated }`. `hydrated` — уровень собран со снимком: его
+  состояние уже из снимка, и загружать ли ещё раз, решает уровень (ресурс с данными из снимка тот
+  же ключ не грузит). С `createLevel(spec, { env: { ssr: true } })` выполняется только `onLoad`.
+- **`persistSignal`** берёт хранилище из опции `storage` (`null` — не помнить), иначе
+  `ctx.env.storage`; вне приложения `env.storage` — `null`, поэтому уровень помнит выбор, только
+  если хранилище передано. На сервере ничего не делает.
 
 ## Examples
 
@@ -71,10 +103,11 @@ webStorage(storage?): StorageAdapter;
 
 ```typescript
 import { computed, type Signal } from '@reformer/core/signals';
-import { createLevel, defineLevel, type StorageAdapter } from '@reformer/core/app';
+import { createLevel, defineLevel, persistSignal, type StorageAdapter } from '@reformer/core/app';
 
 export type Density = 'compact' | 'comfortable';
-const isDensity = (raw: unknown): raw is Density => raw === 'compact' || raw === 'comfortable';
+const parseDensity = (raw: unknown): Density | undefined =>
+  raw === 'compact' || raw === 'comfortable' ? raw : undefined;
 
 export interface DensityOptions {
   /** Поле модели настроек: форма настроек меняет плотность без клея. */
@@ -88,13 +121,9 @@ export const densityLevel = defineLevel({
   id: 'acme/density@1',
   setup(ctx, options: DensityOptions) {
     // Свой сигнал или поле модели; непонятное значение в поле читается как 'comfortable'.
-    const density = ctx.bind(options.density, 'comfortable', {
-      parse: (raw) => (isDensity(raw) ? raw : undefined),
-    });
+    const density = ctx.bind<Density>(options.density, 'comfortable', { parse: parseDensity });
     // Восстановление из хранилища — в onStart: setup в привязанное поле не пишет.
-    ctx.persist(density.write, 'acme.density', (raw) => (isDensity(raw) ? raw : undefined), {
-      storage: options.storage,
-    });
+    persistSignal(ctx, density.write, 'acme.density', parseDensity, { storage: options.storage });
     // DOM — только в onStart; адаптер по умолчанию тоже создаётся там.
     ctx.target(
       options.root,
@@ -164,7 +193,7 @@ const spec = clockLevel.with({ locale: LocaleToken }, ({ locale }) => ({
 const clock = createLevel(spec, { deps: { locale: language } });
 ```
 
-### Загрузка: track и состояние для снимка
+### Загрузка: onLoad и состояние для снимка
 
 ```typescript
 import { defineLevel } from '@reformer/core/app';
@@ -179,20 +208,19 @@ export const profileLevel = defineLevel({
   setup(ctx, options: { userId: string }) {
     const status = ctx.owned<'idle' | 'loading' | 'ready' | 'error'>('idle');
     const user = ctx.owned<User | null>(null);
+    // Объявлены до загрузки: после SSR значения из снимка уже записаны.
     ctx.state('status', status.view);
-    ctx.state('user', user.view); // на клиенте после SSR — из снимка, без повторной загрузки
-    ctx.onStart(() => {
-      if (status.view.peek() === 'ready') return;
-      const controller = new AbortController();
+    ctx.state('user', user.view);
+    // Сервер: загрузка сразу после сборки, приложение ждёт её до снимка.
+    // Клиент после SSR: данные из снимка — без повторного запроса.
+    ctx.onLoad(({ signal, hydrated }) => {
+      if (hydrated && status.view.peek() === 'ready') return;
       status.set('loading');
-      ctx.track(
-        ctx.env
-          .fetch(`/api/users/${options.userId}`, { signal: controller.signal })
-          .then((response) => response.json())
-          .then((data: User) => (user.set(data), status.set('ready')))
-          .catch(() => status.set('error'))
-      );
-      return () => controller.abort();
+      return ctx.env
+        .fetch(`/api/users/${options.userId}`, { signal })
+        .then((response) => response.json())
+        .then((data: User) => (user.set(data), status.set('ready')))
+        .catch(() => status.set('error'));
     });
     return { status: status.view, user: user.view };
   },
@@ -218,6 +246,12 @@ density.dispose();
 // Сервер: setup без onStart — хранилище и DOM не тронуты.
 const onServer = createLevel(densityLevel({}), { env: { ssr: true, storage: webStorage() } });
 expect(onServer.density.value).toBe('comfortable');
+
+// Сервер: onLoad идёт и с ssr: true — загрузка через env.fetch, без сети.
+const fetch = async () => new Response(JSON.stringify({ id: '7', name: 'Анна' }));
+const profile = createLevel(profileLevel({ userId: '7' }), { env: { ssr: true, fetch } });
+await vi.waitFor(() => expect(profile.status.value).toBe('ready'));
+profile.dispose(); // отменяет загрузку, если она ещё идёт
 ```
 
 ## Anti-patterns
@@ -227,27 +261,44 @@ expect(onServer.density.value).toBe('comfortable');
 ```typescript
 // ❌ setup: options.density.value = storage.get('density') — запись в привязанное поле до гидратации
 // ❌ setup: const system = matchMedia('(prefers-color-scheme: dark)') — на сервере его нет
-// ✅ ctx.persist(...) и ctx.adapter(option, fallback) внутри ctx.onStart
+// ✅ persistSignal(ctx, ...) в setup — восстанавливает в onStart; ctx.adapter(option, fallback) — в onStart
 ```
 
-### Асинхронный setup
+### Асинхронный setup и загрузка в onStart
 
 ```typescript
 // ❌ async setup(ctx) { const data = await load(); return { data } } — ошибка ASYNC_SETUP
-// ✅ setup возвращает лицо сразу, загрузка — в ctx.onStart и ctx.track(promise)
+// ❌ ctx.onStart(() => ctx.track(load())) — на сервере onStart нет, снимок SSR останется пустым
+// ✅ setup возвращает лицо сразу, загрузка — в ctx.onLoad(({ signal }) => load(signal))
 ```
 
-### Сигнал на запись в лице
+### Платформа в onLoad
+
+```typescript
+// ❌ ctx.onLoad(() => load(localStorage.getItem('lang'))) — на сервере хранилища нет
+// ✅ persistSignal(ctx, lang, ...) восстанавливает выбор в onStart, а onLoad (после onStart) его читает
+```
+
+### Сигнал на запись в лице и замороженное лицо
 
 ```typescript
 // ❌ return { status } — где status = signal('idle'): потребитель запишет его мимо команд
+// ❌ return Object.freeze({ status: status.view }) — хозяин добавляет лицу dispose
 // ✅ return { status: status.view } — ctx.owned(...) или ctx.bind(...).view
 ```
 
-### Порядок onStart
+### computed в снимке
 
-`onStart` выполняются в порядке объявления. `ctx.persist` объявляют до `ctx.target`: тогда к
-документу сразу применяется восстановленное значение, а не начальное.
+```typescript
+// ❌ ctx.state('label', computed(...)) — в computed не записать значение из снимка
+// ✅ ctx.state('status', status.view) — owned; производное считается заново из состояния
+```
+
+### Порядок onStart и onLoad
+
+`onStart` выполняются в порядке объявления, `onLoad` — после всех `onStart` первого старта.
+`persistSignal` объявляют до `ctx.target`: тогда к документу сразу применяется восстановленное
+значение, а не начальное.
 
 ## See also
 
