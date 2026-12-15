@@ -104,19 +104,167 @@ function nonObjectMessage(paths: readonly string[], outcome: string): string {
 
 export const isIndexKey = (key: string): boolean => /^\d+$/.test(key);
 
-const clone = <T>(v: T): T => {
+// ============================================================================
+// Зарезервированные имена полей
+// ============================================================================
+
+/**
+ * Методы фасада модели и под-модели: `model.get()`, `model.address.patch(...)`, ручка `model.$`.
+ * По этому списку их отдаёт фасад (`model-value-proxy`).
+ */
+export const MODEL_METHODS: ReadonlySet<string> = new Set([
+  '$',
+  'get',
+  'set',
+  'patch',
+  'isDirty',
+  'reset',
+  'captureInitial',
+  'signalAt',
+]);
+
+/**
+ * Свойства ручки группы `model.$.<группа>` — делегата сигнала её значения
+ * (`model-signals-proxy`): `value`, `peek()`, `subscribe()`, метка сигнала `brand` и приведение.
+ */
+const HANDLE_PROPERTIES = ['value', 'peek', 'subscribe', 'valueOf', 'toString', 'toJSON', 'brand'];
+
+/**
+ * Имена из API модели. Поле главнее одноимённого члена API и затеняет его: ядро само зовёт
+ * `model.get()` и `captureInitial()` — поле `get` ломает отправку формы; подписки и хуки читают
+ * `value`, `peek()` и `brand` ручки `$`. Служебные `__path` и `__kind` фасад и ручка отдают раньше
+ * полей — поле с таким именем недоступно.
+ *
+ * Затенение — разрешённый, хоть и рискованный, случай: форма отдаёт такое поле через `form.$`, а
+ * поле `value` встречается в обычных данных (`{ label, value }`). Поэтому в dev о нём сообщает
+ * предупреждение, а не ошибка.
+ */
+const RESERVED_FIELD_NAMES: ReadonlySet<string> = new Set([
+  ...MODEL_METHODS,
+  ...HANDLE_PROPERTIES,
+  '__path',
+  '__kind',
+]);
+
+/** Имена, о которых уже предупредили: одно предупреждение на имя, а не на каждую строку массива. */
+const warnedFieldNames = new Set<string>();
+
+/** Предупредить о поле с зарезервированным именем: чей это член API и что из-за поля сломается. */
+function warnReservedField(key: string, groupPath: string): void {
+  if (warnedFieldNames.has(key)) return;
+  warnedFieldNames.add(key);
+  const facade = modelPath(groupPath);
+  const handle = groupPath === '' ? 'model.$' : `model.$.${groupPath}`;
+  const shadowed =
+    key === '$'
+      ? `ручку сигналов ${facade}.$ — ручку поля тогда отдаёт ${facade}.signalAt(path)`
+      : MODEL_METHODS.has(key) || key === 'toString'
+        ? `метод ${facade}.${key}() — вместо метода читается значение поля, а ядро само зовёт ` +
+          'model.get() и model.captureInitial()'
+        : key.startsWith('__')
+          ? `служебное свойство ${facade}.${key} — поле так недоступно`
+          : `свойство ${handle}.${key} — вместо него отдаётся сигнал поля; значение группы ` +
+            `читайте через ${facade}.get()`;
+  console.warn(
+    `[@reformer/core] ${modelPath(joinPath(groupPath, key))}: имя поля «${key}» совпадает с API ` +
+      `модели, и поле затеняет ${shadowed}. Если можете, переименуйте поле.`
+  );
+}
+
+// ============================================================================
+// Циклические структуры
+// ============================================================================
+
+/** Цикл в значении: путь повторной встречи объекта и путь его первой встречи выше по ветке. */
+interface Cycle {
+  readonly at: string;
+  readonly target: string;
+}
+
+/**
+ * Первый цикл в значении. Обходит то, во что спускаются модель, копия и сравнение: массивы,
+ * plain-объекты и значения Map. Общая ссылка в соседних ветках циклом не считается.
+ */
+function findCycle(value: unknown, path: string): Cycle | undefined {
+  const ancestors = new Map<object, string>();
+  const visit = (current: unknown, at: string): Cycle | undefined => {
+    if (typeof current !== 'object' || current === null) return undefined;
+    const target = ancestors.get(current);
+    if (target !== undefined) return { at, target };
+    let entries: Array<[string | number, unknown]>;
+    if (Array.isArray(current)) entries = [...current.entries()];
+    else if (isMap(current)) entries = [...current].map(([key, item]) => [String(key), item]);
+    else if (isPlainObject(current)) entries = Object.entries(current);
+    else return undefined;
+    ancestors.set(current, at);
+    for (const [key, item] of entries) {
+      const found = visit(item, joinPath(at, key));
+      if (found) return found;
+    }
+    ancestors.delete(current);
+    return undefined;
+  };
+  return visit(value, path);
+}
+
+/**
+ * Понятная ошибка вместо переполнения стека на цикле. Переполнение — `RangeError`; если в
+ * значениях нашёлся цикл, возвращается `TypeError` с его путями, иначе — исходная ошибка (в том
+ * числе переполнение на очень глубоком значении без цикла).
+ *
+ * @param path - Путь значения в модели; без него пути в сообщении — от «значение».
+ */
+function cycleErrorOr(error: unknown, values: readonly unknown[], path?: string): unknown {
+  if (!(error instanceof RangeError)) return error;
+  const label = (at: string): string =>
+    path !== undefined ? modelPath(at) : at === '' ? 'значение' : `значение.${at}`;
+  for (const value of values) {
+    let cycle: Cycle | undefined;
+    try {
+      cycle = findCycle(value, path ?? '');
+    } catch {
+      // Поиск сам переполнил стек: значение глубже предела, а не циклическое.
+      return error;
+    }
+    if (cycle) {
+      return new TypeError(
+        `[@reformer/core] циклическая структура: ${label(cycle.at)} ссылается на ` +
+          `${label(cycle.target)}. Модель хранит данные без циклов — plain-объекты, массивы и ` +
+          'листья; DOM-элемент, ref компонента или объект с обратной ссылкой держите вне модели.'
+      );
+    }
+  }
+  return error;
+}
+
+/** Глубокая копия значения модели; рекурсия {@link clone}. */
+const copy = <T>(v: T): T => {
   // Дата — изменяемый объект: снимок с общей ссылкой портился бы правкой на месте (`setFullYear`).
   if (isDate(v)) return new Date(v.getTime()) as unknown as T;
-  if (Array.isArray(v)) return v.map(clone) as unknown as T;
+  if (Array.isArray(v)) return v.map(copy) as unknown as T;
   // Map и Set — тоже изменяемые: снимок — поверхностная копия (элементы — по ссылке).
   if (typeof v === 'object' && v !== null && isMap(v)) return new Map(v) as unknown as T;
   if (typeof v === 'object' && v !== null && isSet(v)) return new Set(v) as unknown as T;
   if (isPlainObject(v)) {
     const o: Record<string, unknown> = {};
-    for (const k of Object.keys(v)) o[k] = clone((v as Record<string, unknown>)[k]);
+    for (const k of Object.keys(v)) o[k] = copy((v as Record<string, unknown>)[k]);
     return o as T;
   }
   return v;
+};
+
+/**
+ * Глубокая копия значения модели. Цикл в значении — понятная ошибка с путём, а не переполнение
+ * стека.
+ *
+ * @param path - Путь значения в модели — для сообщения о цикле.
+ */
+const clone = <T>(value: T, path?: string): T => {
+  try {
+    return copy(value);
+  } catch (error) {
+    throw cycleErrorOr(error, [value], path);
+  }
 };
 
 /**
@@ -131,22 +279,34 @@ const clone = <T>(v: T): T => {
  * ```typescript
  * deepEqual({ date: new Date(0), tags: ['a'] }, { date: new Date(0), tags: ['a'] }); // true
  * ```
+ *
+ * Значения с циклом (объект, который ссылается сам на себя) сравнение не принимает: оба
+ * циклических значения дают ошибку с путём цикла, а не переполнение стека.
  */
 export const deepEqual = (a: unknown, b: unknown): boolean => {
+  try {
+    return equal(a, b);
+  } catch (error) {
+    throw cycleErrorOr(error, [a, b]);
+  }
+};
+
+/** Рекурсия {@link deepEqual}. */
+const equal = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   // NaN не равен самому себе: без этой ветки число-NaN считалось бы изменённым всегда.
   if (Number.isNaN(a) && Number.isNaN(b)) return true;
   if (isDate(a) && isDate(b)) return Object.is(a.getTime(), b.getTime());
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return false;
-    return a.every((x, i) => deepEqual(x, b[i]));
+    return a.every((x, i) => equal(x, b[i]));
   }
   if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return false;
   // Map — по ключам (ключи — по идентичности, как в самой Map) и значениям; Set — по элементам.
   if (isMap(a) && isMap(b)) {
     if (a.size !== b.size) return false;
     for (const [key, value] of a) {
-      if (!b.has(key) || !deepEqual(value, b.get(key))) return false;
+      if (!b.has(key) || !equal(value, b.get(key))) return false;
     }
     return true;
   }
@@ -159,7 +319,7 @@ export const deepEqual = (a: unknown, b: unknown): boolean => {
     const ka = Object.keys(a);
     const kb = Object.keys(b);
     if (ka.length !== kb.length) return false;
-    return ka.every((k) => deepEqual(a[k], b[k]));
+    return ka.every((k) => equal(a[k], b[k]));
   }
   return false;
 };
@@ -340,7 +500,8 @@ class ModelLeafNode {
     this.signal.value = clone(this.initial);
   }
   captureInitial(): void {
-    this.initial = clone(this.signal.peek());
+    // Путь — для сообщения о цикле: объект в лист пишут целиком, и он бывает циклическим.
+    this.initial = clone(this.signal.peek(), this.path);
   }
   /** Значение точки отсчёта — копия: правка полученного снимок не трогает. */
   reference(): unknown {
@@ -366,6 +527,9 @@ export class ModelGroupNode {
   private readonly pathCell = new PathCell();
 
   /**
+   * О поле с именем из API модели (`get`, `value`, `$`, …) в dev предупреждает: оно затеняет член
+   * API (см. {@link RESERVED_FIELD_NAMES}).
+   *
    * @param shape Образец той же группы из шаблона родительского массива: из него вложенные
    *   массивы берут шаблоны, если значение пришло обычными данными (см. {@link ModelArrayNode}).
    */
@@ -375,6 +539,9 @@ export class ModelGroupNode {
     shape?: Shape
   ) {
     for (const key of Object.keys(initial)) {
+      if (process.env.NODE_ENV !== 'production' && RESERVED_FIELD_NAMES.has(key)) {
+        warnReservedField(key, path);
+      }
       const childShape = shape && (() => fieldOf(shape(), key));
       this.children.set(key, buildNode(initial[key], joinPath(path, key), childShape));
     }
@@ -711,7 +878,41 @@ export class ModelArrayNode {
   }
 }
 
+/** Идёт ли сборка узлов: вложенные узлы собираются без своей проверки на цикл. */
+let building = false;
+
+/**
+ * Собрать узлы; цикл в значении — понятная ошибка с путём вместо переполнения стека. Проверяет
+ * внешний вызов сборки: путь цикла ищется от начала собираемого значения, а у вложенного узла он
+ * начинался бы с середины цикла.
+ */
+function guardBuild<N extends ModelNode>(value: unknown, path: string, build: () => N): N {
+  const outer = building;
+  building = true;
+  try {
+    return build();
+  } catch (error) {
+    throw cycleErrorOr(error, [value], path);
+  } finally {
+    building = outer;
+  }
+}
+
+/**
+ * Корень модели для `createModel`: группа из начального значения. Корень проверяется всегда —
+ * даже модель, созданная посреди сборки другой (в геттере данных), сообщает о цикле своим путём.
+ */
+export function buildRootNode(initial: Record<string, unknown>): ModelGroupNode {
+  return guardBuild(initial, '', () => new ModelGroupNode(initial, ''));
+}
+
 function buildNode(value: unknown, path: string, shape?: Shape): ModelNode {
+  return building
+    ? makeNode(value, path, shape)
+    : guardBuild(value, path, () => makeNode(value, path, shape));
+}
+
+function makeNode(value: unknown, path: string, shape?: Shape): ModelNode {
   if (Array.isArray(value)) return new ModelArrayNode(value, path, shape);
   if (isPlainObject(value)) {
     if (process.env.NODE_ENV !== 'production' && isClassInstance(value)) {

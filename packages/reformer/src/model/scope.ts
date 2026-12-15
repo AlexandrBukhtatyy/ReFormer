@@ -25,6 +25,10 @@ export interface Scope {
   /**
    * Выполнить `fn` с этой областью как текущей: операторы модели, эффекты области и вложенные
    * области, созданные внутри, будут сняты её {@link Scope.dispose}.
+   *
+   * `fn` — синхронная: область захватывает только созданное до возврата из неё. Промис из `fn`
+   * (async-функция) в dev — ошибка: реакции после `await` области не принадлежат, и их очистка
+   * потерялась бы молча.
    */
   run<R>(fn: () => R): R;
   /**
@@ -66,7 +70,16 @@ class ScopeImpl implements Scope {
   }
 
   run<R>(fn: () => R): R {
-    return withActive(this, fn);
+    const result = withActive(this, fn);
+    if (process.env.NODE_ENV !== 'production' && isThenable(result)) {
+      throw new TypeError(
+        '[@reformer/core] scope.run(fn): fn вернула промис (async-функция?). Область захватывает ' +
+          'только созданное синхронно: реакции после await ей не принадлежат, и dispose() их не ' +
+          'снимет. Создавайте реакции в run до первого await, а асинхронную работу запускайте ' +
+          'без await внутри run или вне области.'
+      );
+    }
+    return result;
   }
 
   add(cleanup: () => void): () => void {
@@ -114,6 +127,12 @@ class ScopeImpl implements Scope {
 }
 
 const noop = (): void => {};
+
+/** Промис или другой thenable — результат async-функции. */
+const isThenable = (value: unknown): boolean =>
+  value !== null &&
+  (typeof value === 'object' || typeof value === 'function') &&
+  typeof (value as { then?: unknown }).then === 'function';
 
 /**
  * Создать область жизни реакций. Созданная внутри другой области становится её дочерней и
@@ -222,6 +241,9 @@ export type Store<T> = T & { dispose(): void };
  * `setup` возвращает обычный объект — API стора: модель, вычисляемые значения, команды. Если у него
  * уже есть свой `dispose`, он вызывается первым, затем снимается область.
  *
+ * `setup` — синхронный. Промис из него (`createStore(async () => …)`) в dev — ошибка: созданное
+ * после `await` области не принадлежит, и `dispose()` его бы молча не снял.
+ *
  * @example
  * ```typescript
  * const cart = createStore((scope) => {
@@ -241,13 +263,23 @@ export type Store<T> = T & { dispose(): void };
  * @group Model
  */
 export function createStore<T extends object>(setup: (scope: Scope) => T): Store<T> {
-  const scope = createScope();
+  const scope = new ScopeImpl(active);
   let api: T;
   try {
-    api = scope.run(() => setup(scope));
+    // Не `scope.run`: о промисе из `setup` сообщает своя ошибка — с советом для стора.
+    api = withActive(scope, () => setup(scope));
   } catch (error) {
     scope.dispose();
     throw error;
+  }
+  if (process.env.NODE_ENV !== 'production' && isThenable(api)) {
+    scope.dispose();
+    throw new TypeError(
+      '[@reformer/core] createStore: setup вернул промис (async-функция?). setup должен быть ' +
+        'синхронным: созданное после await области стора не принадлежит, и store.dispose() его ' +
+        'не снимет. Верните API сразу, а загрузку запускайте внутри setup без await — например, ' +
+        'через resource или scope.effect.'
+    );
   }
   if (!isExtensibleObject(api)) {
     scope.dispose();

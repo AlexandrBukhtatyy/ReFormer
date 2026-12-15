@@ -9,7 +9,7 @@
  */
 
 import type { FormModel, PathAwareSignal } from './types';
-import { type ModelNode, ModelGroupNode } from './model-nodes';
+import { type ModelNode, buildRootNode } from './model-nodes';
 import { makeFormModel, rootByFacade } from './model-value-proxy';
 import { signalsProxy } from './model-signals-proxy';
 
@@ -82,9 +82,16 @@ export function eachValueSignal<T>(
 /**
  * Создать реактивную модель данных формы.
  *
+ * Имена полей лучше не брать из API модели: на фасаде это `$`, `get`, `set`, `patch`, `isDirty`,
+ * `reset`, `captureInitial`, `signalAt`, `toString`, на ручке `$` группы — `value`, `peek`,
+ * `subscribe`, `valueOf`, `toJSON`, `brand`, а также служебные `__path` и `__kind`. Поле с таким
+ * именем затеняет член API — в dev об этом предупреждает консоль. Данные с циклом (объект, который
+ * ссылается сам на себя, DOM-элемент) модель не принимает: ошибка называет путь цикла.
+ *
  * @group Model
  * @param initial Начальные значения (объект). Определяют форму данных и initial-снимок.
  * @returns {@link FormModel} с value-доступом, `$`-сигналами и API (get/set/patch/isDirty/reset/signalAt).
+ * @throws TypeError если в начальном значении есть цикл.
  *
  * @example
  * ```typescript
@@ -104,6 +111,6 @@ export function eachValueSignal<T>(
  * ```
  */
 export function createModel<T extends object>(initial: T): FormModel<T> {
-  const root = new ModelGroupNode(initial as Record<string, unknown>, '');
+  const root = buildRootNode(initial as Record<string, unknown>);
   return makeFormModel(root) as FormModel<T>;
 }

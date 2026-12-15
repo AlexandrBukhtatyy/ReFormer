@@ -14,6 +14,7 @@ import {
   createModel,
   createScope,
   createStore,
+  defineBehavior,
   getCurrentScope,
   onScopeDispose,
   shallowEqual,
@@ -271,6 +272,39 @@ describe('createStore', () => {
     expect(() => createStore(() => Object.freeze({ a: 1 }))).toThrow(/обычный объект/);
   });
 
+  it('асинхронный setup в dev — ошибка, и созданное до await снято', async () => {
+    const cleanup = vi.fn();
+    const late = vi.fn();
+    const asyncSetup = async () => {
+      onScopeDispose(cleanup);
+      await Promise.resolve();
+      late();
+      return { ready: true };
+    };
+
+    expect(() => createStore(asyncSetup)).toThrow(TypeError);
+    expect(() => createStore(asyncSetup)).toThrow(/createStore: setup вернул промис/);
+    expect(cleanup).toHaveBeenCalledTimes(2);
+    await settle();
+    expect(late).toHaveBeenCalledTimes(2);
+  });
+
+  it('thenable без async-функции — тоже промис', () => {
+    const thenable = { then: (resolve: (value: unknown) => void) => resolve({}) };
+    expect(() => createStore(() => thenable)).toThrow(/setup вернул промис/);
+    // Функция с `then` — тоже thenable.
+    const callable = Object.assign(() => {}, { then: () => {} });
+    expect(() => createStore(() => callable)).toThrow(/setup вернул промис/);
+  });
+
+  it('в production асинхронный setup принимается, как и прежде', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const store = createStore(async () => ({ ready: true }));
+
+    expect(typeof store.dispose).toBe('function');
+    await expect(store).resolves.toEqual({ ready: true });
+  });
+
   it('форма, собранная в сторе, живёт своим поведением после снятия стора', () => {
     interface Loan {
       type: 'consumer' | 'mortgage';
@@ -291,6 +325,43 @@ describe('createStore', () => {
     store.dispose();
     model.type = 'mortgage';
     expect(model.rate).toBe(9.9);
+  });
+});
+
+describe('scope.run — промис из fn', () => {
+  it('в dev — ошибка: реакции после await области не принадлежат', () => {
+    const scope = createScope();
+
+    expect(() => scope.run(async () => {})).toThrow(TypeError);
+    expect(() => scope.run(async () => {})).toThrow(/scope\.run\(fn\): fn вернула промис/);
+    expect(() => scope.run(() => Promise.resolve(1))).toThrow(/вернула промис/);
+  });
+
+  it('синхронный результат, null и объект без then отдаются как есть', () => {
+    const scope = createScope();
+    const plain = { then: 'не функция' };
+
+    expect(scope.run(() => 1)).toBe(1);
+    expect(scope.run(() => null)).toBeNull();
+    expect(scope.run(() => plain)).toBe(plain);
+  });
+
+  it('правило с асинхронным setup в dev не подключается: ошибка и снятая область', () => {
+    const cleanup = vi.fn();
+    const rule = defineBehavior<void>(async () => {
+      onScopeDispose(cleanup);
+      await Promise.resolve();
+    });
+
+    expect(() => rule.attach()).toThrow(/вернула промис/);
+    expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it('в production промис из fn отдаётся как есть', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const scope = createScope();
+
+    await expect(scope.run(async () => 7)).resolves.toBe(7);
   });
 });
 

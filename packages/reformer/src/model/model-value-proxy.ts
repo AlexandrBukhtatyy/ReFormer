@@ -16,6 +16,7 @@ import {
   type ModelNode,
   ModelGroupNode,
   ModelArrayNode,
+  MODEL_METHODS,
   blankFrom,
   isIndexKey,
   leafOfSignal,
@@ -135,17 +136,6 @@ function arrayValueProxy(arr: ModelArrayNode): any {
 // Фасад FormModel
 // ============================================================================
 
-const RESERVED = new Set([
-  '$',
-  'get',
-  'set',
-  'patch',
-  'isDirty',
-  'reset',
-  'captureInitial',
-  'signalAt',
-]);
-
 const toStringOf = (): string => '[object Object]';
 
 // Кэш фасадов по ModelGroupNode → стабильная идентичность под-модели (для per-item форм/ключей в рендере).
@@ -175,10 +165,11 @@ export function makeFormModel(group: ModelGroupNode): any {
         // Путь группы читаем и на под-модели (не enumerable — см. ownKeys ниже).
         if (key === '__path') return group.path;
         if (typeof key !== 'string') return undefined;
-        // Поле формы затеняет одноимённый метод API (редкий краевой случай).
+        // Поле главнее одноимённого метода API и затеняет его; в dev о таком поле предупреждает
+        // создание группы (см. `RESERVED_FIELD_NAMES` в model-nodes).
         const child = group.children.get(key);
         if (child) return nodeValue(child);
-        if (RESERVED.has(key)) return api[key];
+        if (MODEL_METHODS.has(key)) return api[key];
         // Приведение к строке (`String(model)`, шаблонная строка) — как у обычного объекта.
         if (key === 'toString') return toStringOf;
         return undefined;
@@ -195,10 +186,13 @@ export function makeFormModel(group: ModelGroupNode): any {
         throw new TypeError(
           `[@reformer/core] ${at}: поля «${String(key)}» в модели нет — запись невозможна. ` +
             'Состав полей задаёт начальное значение модели' +
-            (typeof key === 'string' && RESERVED.has(key) ? `; «${key}» — метод API модели.` : '.')
+            (typeof key === 'string' && MODEL_METHODS.has(key)
+              ? `; «${key}» — метод API модели.`
+              : '.')
         );
       },
-      has: (_t, key) => typeof key === 'string' && (group.children.has(key) || RESERVED.has(key)),
+      has: (_t, key) =>
+        typeof key === 'string' && (group.children.has(key) || MODEL_METHODS.has(key)),
       ownKeys: () => [...group.children.keys()],
       getOwnPropertyDescriptor: (_t, key) =>
         typeof key === 'string' && group.children.has(key)
