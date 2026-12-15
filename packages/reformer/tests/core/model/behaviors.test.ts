@@ -246,7 +246,9 @@ describe('transformValue (signals)', () => {
       expect(calls).toBeLessThanOrEqual(30_000);
       expect(errors).toHaveBeenCalledTimes(1);
       const message = String(errors.mock.calls[0]![1]);
-      expect(message).toContain('продолжает записи, когда до затишья их поставлено уже 200000');
+      expect(message).toContain(
+        'продолжает записи, когда после последней записи приложения их поставлено уже 200000'
+      );
       expect(message).toContain('Поля-участники: «code».');
       expect(deferredWritesSettled()).toBeUndefined();
     } finally {
@@ -317,6 +319,34 @@ describe('syncFields (signals)', () => {
     m.sms = '7999';
     await tick();
     expect(m.phone).toBe('7999');
+  });
+
+  it('приложение пишет тысячу моделей в цикле по микротаскам — без ложного обрыва и потерь', async () => {
+    const models = Array.from({ length: 1000 }, () => {
+      const m = createModel<{ a: string; b: string }>({ a: '', b: '' });
+      syncFields(m.$.a, m.$.b);
+      transformValue(m.$.b, (v) => v.toUpperCase());
+      return m;
+    });
+    await deferredWritesSettled();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      // Массовый импорт через async-функцию без ввода-вывода: отложенные записи между итерациями
+      // не затихают, но каждая запись приложения сходится за несколько раундов.
+      for (let index = 0; index < 140_000; index++) {
+        models[index % 1000]!.a = `v${index}`;
+        await Promise.resolve();
+      }
+      await deferredWritesSettled();
+
+      expect(errors).not.toHaveBeenCalled();
+      models.forEach((m, index) => {
+        const last = `V${139_000 + index}`;
+        expect([m.a, m.b]).toEqual([last, last]);
+      });
+    } finally {
+      errors.mockRestore();
+    }
   });
 });
 

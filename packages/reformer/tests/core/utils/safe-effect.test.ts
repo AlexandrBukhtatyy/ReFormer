@@ -387,7 +387,7 @@ describe('предел цепочки отложенных записей', () =
     expect(runs).toBe(28_572);
     expect(errSpy).toHaveBeenCalledTimes(1);
     expect(loggedMessage(errSpy)).toContain(
-      'цепочка продолжает записи, когда до затишья их поставлено уже 200000'
+      'цепочка продолжает записи, когда после последней записи приложения их поставлено уже 200000'
     );
     expect(deferredWritesSettled()).toBeUndefined();
   });
@@ -410,11 +410,52 @@ describe('предел цепочки отложенных записей', () =
     expect(errSpy).toHaveBeenCalledTimes(1);
     expect(loggedMessage(errSpy)).toContain('продолжает записи');
 
-    // Потолок считается до затишья: после него счёт начинается заново.
+    // После затишья первой ставится запись приложения — счёт начинается заново.
     const wide = cascade([1, 150_000]);
     await deferredWritesSettled();
     expect(wide()).toBe(150_001);
     expect(errSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('приложение пишет по микротаскам: продолжения не копятся в потолке — ни ошибок, ни потерь', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let done = 0;
+    // Импорт через async-функцию без ввода-вывода: между итерациями отложенные записи не успевают
+    // затихнуть, но у каждой записи приложения своя короткая цепочка — запись и её продолжение.
+    for (let index = 0; index < 250_000; index++) {
+      runOutsideEffect(() => void runOutsideEffect(() => void done++));
+      await Promise.resolve();
+    }
+    await deferredWritesSettled();
+
+    expect(done).toBe(250_000);
+    expect(errSpy).not.toHaveBeenCalled();
+  });
+
+  it('цикл, идущий вместе с записями приложения, потолок обрывает после последней из них', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let runs = 0;
+    const loop = (): void => {
+      runs++;
+      runOutsideEffect(loop);
+    };
+    for (let chain = 0; chain < 500; chain++) runOutsideEffect(loop);
+    // Приложение пишет ещё десять раз по микротаскам, пока цикл крутится: каждая запись обнуляет
+    // счёт потолка.
+    let runsAtLastWrite = 0;
+    for (let index = 0; index < 10; index++) {
+      await Promise.resolve();
+      runsAtLastWrite = runs;
+      runOutsideEffect(() => undefined);
+    }
+
+    await deferredWritesSettled();
+
+    // После последней записи приложения — 500 ожидавших записей цикла и 200 000 продолжений.
+    expect(runsAtLastWrite).toBeGreaterThan(500);
+    expect(runs).toBe(runsAtLastWrite + 200_500);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    expect(loggedMessage(errSpy)).toContain('продолжает записи');
   });
 
   it('записи оборванной цепочки, поставленные до обрыва, не выполняются', async () => {
