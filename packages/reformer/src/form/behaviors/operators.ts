@@ -132,7 +132,7 @@ export function copyFrom<T>(
             'Для групп разной формы соберите значение цели целиком в `transform`.'
         );
       }
-    });
+    }, dst);
   });
   onDispose(() => writes.cancelAll());
 }
@@ -161,7 +161,8 @@ export function onChange<T>(
     abortRun(controller); // аннулируем предыдущий in-flight вызов
     controller = new AbortController();
     const { signal } = controller;
-    calls.schedule(() => cb(v, { signal }));
+    // Пишет колбэк куда угодно; в ошибке цикла участником названо поле, на которое он реагирует.
+    calls.schedule(() => cb(v, { signal }), source);
   };
 
   if (!options?.debounce) {
@@ -251,7 +252,7 @@ function enableGroup(
   // форма строки массива — отдельный корень. Поиск по пути в схеме строки ничего не находил.
   const node = nodes.get(g) as AvailabilityTarget | undefined;
   if (!node) return;
-  const writes = availabilityWrites(condition, options);
+  const writes = availabilityWrites(condition, options, g);
   effect(() => {
     condition(); // подписка на сигналы условия
     writes.schedule(node);

@@ -83,6 +83,7 @@
 | `defineIssueMessages`, `resolveIssueMessage`, `createI18n`, `extendLocale`, `createLocaleLoader`       | `@reformer/core/i18n`                            |
 | `computeFrom`, `copyFrom`, `watchField`, `transformValue`, `resetWhen`, `syncFields`, `revalidateWhen` | `@reformer/core/model` (примитивы над сигналами) |
 | `deepEqual`, `deferredWritesSettled` (сравнение значений, ожидание отложенных записей поведения)       | `@reformer/core/model`                           |
+| `onDeferredWriteError` (сбои отложенных записей — обработчику, и в production)                        | `@reformer/core/model`                           |
 | `createStore`, `createScope`, `onScopeDispose`, `getCurrentScope`, `shallowEqual`, `Store`, `Scope`    | `@reformer/core/model` (стор приложения)         |
 | `signalFrom` (сигнал над событийным источником), `defineBehavior` (правило между уровнями)             | `@reformer/core/model`                           |
 | `resource`, `Resource`, `ResourceOptions`, `AsyncResourceState`, `AsyncStatus`                         | `@reformer/core/resource`                        |
@@ -815,6 +816,9 @@ deepEqual(first: unknown, second: unknown): boolean
 // дождаться отложенных записей поведения текущего тика (onChange, resetOnDisable);
 // undefined — ждать нечего
 deferredWritesSettled(): Promise<void> | undefined
+// сбои отложенных записей (исключение, отклонённый промис, обрыв цепочки за 1000 раундов) —
+// обработчику в любом режиме (без него — только dev-лог console.error); возвращает отписку
+onDeferredWriteError(handler: (error: unknown) => void): () => void
 ```
 
 ```typescript
@@ -1371,6 +1375,7 @@ import { computeFrom, copyFrom, watchField } from '@reformer/core/model';
 import {
   deepEqual, // сравнение значений модели (на нём isDirty)
   deferredWritesSettled, // дождаться отложенных записей поведения тика; undefined — ждать нечего
+  onDeferredWriteError, // сбои отложенных записей — обработчику, и в production
 } from '@reformer/core/model';
 
 // Стор приложения: область жизни реакций, внешний источник, правило между уровнями — тоже из /model
@@ -3998,6 +4003,34 @@ resetWhen(model.$.cardNumber, () => model.cardNumber !== '');
 resetWhen(model.$.cardNumber, () => model.paymentType !== 'card', { resetValue: '' });
 ```
 
+### 4. Отложенные записи, которые пишут друг другу по кругу
+
+Отложенные записи (`transformValue`, `resetWhen`, `syncFields`, `enableWhen`, `onChange`, `defer`)
+идут на микротасках, поэтому «Cycle detected» не возникает, — но правила с несовместимыми
+значениями могут переписывать поле бесконечно. Ядро считает цепочку: запись, поставленная во время
+отложенной записи, — следующий раунд. Цепочку, которая не затихла за 1000 раундов подряд, ядро
+обрывает: следующая запись не выполняется, `deferredWritesSettled()` (и с ним отправка формы и
+переход шага) завершается, а в разработке в `console.error` уходит ошибка с полями-участниками.
+
+```typescript
+// ❌ нормализации спорят: 'AB' → 'ab' → 'AB' → … — цепочка оборвана, ошибка называет «code»
+transformValue(model.$.code, (v) => v.toUpperCase());
+transformValue(model.$.code, (v) => v.toLowerCase());
+
+// ✅ одна нормализация на поле
+transformValue(model.$.code, (v) => v.trim().toUpperCase());
+```
+
+Сбои отложенных записей (исключение, отклонённый промис, обрыв цепочки) без обработчика уходят в
+`console.error` только в разработке, а в production молчат. Обработчик `onDeferredWriteError` из
+`@reformer/core/model` получает их в любом режиме — например, для мониторинга в production:
+
+```typescript
+import { onDeferredWriteError } from '@reformer/core/model';
+
+const stop = onDeferredWriteError((error) => reportToMonitoring(error));
+```
+
 ## 30. Prefer built-in operators over manual logic
 
 Вместо ручной сборки reset-on-disable через `onChange` — используй `enableWhen({ resetOnDisable })`:
@@ -4022,6 +4055,8 @@ enableWhen([model.$.propertyValue, model.$.initialPayment], () => model.loanType
 2. `transformValue`-трансформер должен быть идемпотентным (`f(f(x)) === f(x)`).
 3. Условие `resetWhen`/`copyFrom`/`enableWhen` НЕ должно читать собственную цель.
 4. Расходящийся взаимный `compute` — разорви однонаправленной зависимостью или `when`.
+5. Ошибка «Отложенные записи пишут друг другу по кругу» называет поля цикла — оставь у каждого
+   поля одно правило, которое приводит его значение к своему виду.
 
 ## 32. Purpose
 
@@ -8320,7 +8355,10 @@ const store = useStore(createFilters);
   (`Map` или объект внутри `signal`).
 - `model.list = [...]` пересоздаёт строки массива: сигналы строк новые.
 - `deferredWritesSettled()` ждёт отложенных записей всех моделей приложения, а не одной: счётчик
-  общий на рантайм.
+  общий на рантайм. Зациклившиеся правила одной модели ожидание не подвешивают: цепочку отложенных
+  записей длиннее 1000 раундов ядро обрывает с ошибкой (`22-cycle-detection.md`).
+- Обработчики `onDeferredWriteError` тоже общие на рантайм: они получают сбои отложенных записей
+  всех моделей страницы.
 
 ## 128. See also
 
@@ -10848,7 +10886,9 @@ _Source: src/form/behaviors/context.ts_
 (цепочка расчётов: каждая запись будит следующий расчёт, а тот снова пишет отложенно).
 
 Ждёт только микротаски: запись после таймера (debounce) или после `await` в async-callback сюда не
-входит — это уже не «тот же тик».
+входит — это уже не «тот же тик». Цепочка, которая не затихает 1000 раундов подряд (правила пишут
+друг другу по кругу), обрывается с ошибкой в обработчик сбоев ({@link onDeferredWriteError}) —
+поэтому ожидание завершается и тогда.
 
 Счётчик общий для рантайма, а не для одной модели: отложенные записи ставит {@link runOutsideEffect},
 а он моделей не различает. Нужен проверкам «по действию» — отправке и переходу шага: правила должны
@@ -15242,6 +15282,45 @@ onComponentEvent(schema.node('wizard'), 'onSubmit', async () => {
 
 _Source: src/form/behaviors/schema-operators.ts_
 
+### onDeferredWriteError
+
+**Kind:** `function`
+
+Подписаться на сбои отложенных записей: исключение или отклонённый промис записи
+({@link runOutsideEffect}, операторы модели и поведения формы, {@link safeDebouncedCallback}) и
+обрыв цепочки записей, которые пишут друг другу по кругу.
+
+Обработчик получает сбои и в разработке, и в production. Пока обработчиков нет, сбой уходит в
+`console.error` только в разработке, а в production молчит. С обработчиком консоль молчит в
+любом режиме: сбой получает обработчик (телеметрия, показ ошибки). Отмена загрузки
+(`AbortError`) — не сбой, о ней не сообщается. Если обработчик сам бросил, в `console.error`
+уходят и исходный сбой, и ошибка обработчика.
+
+Обработчики общие для рантайма: отложенные записи моделей не различают, поэтому обработчик
+получает сбои всех моделей страницы.
+
+**Signature:**
+```typescript
+export function onDeferredWriteError(handler: (error: unknown) => void): () => void
+```
+
+**Parameters:**
+- `handler` — - Обработчик сбоя: получает ошибку записи или ошибку обрыва цепочки.
+
+**Returns:** Отписка обработчика.
+
+**Examples:**
+
+```typescript
+import { onDeferredWriteError } from '@reformer/core/model';
+
+const stop = onDeferredWriteError((error) => reportToMonitoring(error));
+// приложение снимается — обработчик больше не нужен
+stop();
+```
+
+_Source: src/model/safe-effect.ts_
+
 ### onDispose
 
 **Kind:** `function`
@@ -16060,9 +16139,14 @@ _Source: src/form/types/validation-schema.ts_
 
 Выполняет функцию вне контекста effect (отложенная запись на микротаск).
 
-Сбои fn (синхронный throw и async-rejection) маршрутизируются dev-логгером (logDeferError), а не
-всплывают неперехваченными. Возвращает отменитель: вызов до срабатывания микротаска отменяет запись
+Сбои fn (синхронный throw и async-rejection) уходят в обработчик сбоев
+({@link onDeferredWriteError}, без обработчиков — dev-лог `console.error`), а не всплывают
+неперехваченными. Возвращает отменитель: вызов до срабатывания микротаска отменяет запись
 (liveness-охрана — не писать против снесённого узла при dispose в том же тике).
+
+Запись, поставленная во время другой отложенной записи, продолжает её цепочку. Цепочка, которая
+не затихает 1000 раундов подряд, обрывается: следующая запись не ставится, а в обработчик сбоев
+уходит ошибка с полями-участниками.
 
 **Signature:**
 ```typescript
@@ -16135,8 +16219,8 @@ _Source: src/form/validation/run.ts_
 
 Создает callback, который выполняется вне контекста effect
 
-Откладывает вызов через {@link runOutsideEffect} — то есть получает маршрутизацию ошибок и
-обработку async-rejection «бесплатно».
+Откладывает вызов через {@link runOutsideEffect} — то есть получает обработку сбоев и
+async-rejection «бесплатно».
 
 **Signature:**
 ```typescript
@@ -16176,7 +16260,7 @@ _Source: src/model/safe-effect.ts_
 
 `withDebounce` уже откладывает вызов (таймер) — этого достаточно для выхода из effect-контекста,
 поэтому дополнительного `queueMicrotask` нет (устранён двойной defer). Сбои callback (в т.ч.
-async-rejection) маршрутизируются dev-логгером (logDeferError).
+async-rejection) уходят в обработчик сбоев ({@link onDeferredWriteError}).
 
 **Signature:**
 ```typescript

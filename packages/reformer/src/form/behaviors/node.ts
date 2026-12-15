@@ -30,11 +30,13 @@ export interface AvailabilityTarget {
  * тике и стёрло их, хотя поле к этому моменту уже снова доступно. Снятие отменяет ожидающее
  * задание — запись после dispose не случится.
  *
+ * @param target - Ручка поля или группы: называет поле, если отложенные записи зациклятся.
  * @internal
  */
 export function availabilityWrites(
   condition: () => boolean,
-  options?: { resetOnDisable?: boolean }
+  options?: { resetOnDisable?: boolean },
+  target?: object
 ): { schedule(node: AvailabilityTarget): void; cancel(): void } {
   const writes = deferredWrites();
   return {
@@ -49,7 +51,7 @@ export function availabilityWrites(
           // обязано вернуться к значению создания, чем бы оно ни было заполнено.
           if (options?.resetOnDisable) rawNode(node).resetToCreation();
         }
-      });
+      }, target);
     },
     cancel: () => writes.cancelAll(),
   };
@@ -93,7 +95,7 @@ export function enableWhen(
   options?: { resetOnDisable?: boolean },
   nodes: NodeScope = GLOBAL_NODES
 ): BehaviorCleanup {
-  const writes = availabilityWrites(condition, options);
+  const writes = availabilityWrites(condition, options, target);
   const stop = effect(() => {
     condition(); // подписка на сигналы условия
     const node = nodes.get(target as Signal<unknown>);

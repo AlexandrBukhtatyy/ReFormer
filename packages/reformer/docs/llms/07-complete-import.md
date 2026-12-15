@@ -109,6 +109,7 @@ import { computeFrom, copyFrom, watchField } from '@reformer/core/model';
 import {
   deepEqual, // сравнение значений модели (на нём isDirty)
   deferredWritesSettled, // дождаться отложенных записей поведения тика; undefined — ждать нечего
+  onDeferredWriteError, // сбои отложенных записей — обработчику, и в production
 } from '@reformer/core/model';
 
 // Стор приложения: область жизни реакций, внешний источник, правило между уровнями — тоже из /model

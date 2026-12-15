@@ -19,8 +19,9 @@
  * - **value-операции** (реактивные правила) — `computeFrom`/`copyFrom`/`watchField`/`transformValue`/
  *   `resetWhen`/`syncFields`/`revalidateWhen`;
  * - **producer-owned флаг** — `markDerived`/`isDerived`/`unmarkDerived`;
- * - **утилиты субстрата** — `runOutsideEffect`/`safeCallback`/`safeDebouncedCallback` и
- *   `deferredWritesSettled` (дождаться отложенных записей текущего тика);
+ * - **утилиты субстрата** — `runOutsideEffect`/`safeCallback`/`safeDebouncedCallback`,
+ *   `deferredWritesSettled` (дождаться отложенных записей текущего тика) и `onDeferredWriteError`
+ *   (куда уходят сбои отложенных записей);
  * - **сравнение значений** — `deepEqual`, на нём стоят `isDirty` и сверка «модель изменилась»;
  *   `shallowEqual` — для селекторов;
  * - **область жизни и стор** — `createScope`/`getCurrentScope`/`onScopeDispose` и `createStore`:
@@ -79,6 +80,7 @@ export {
   safeCallback,
   safeDebouncedCallback,
   deferredWritesSettled,
+  onDeferredWriteError,
 } from './safe-effect';
 
 // Сравнение значений модели — то же, на котором стоят `isDirty` и сверка «модель изменилась».

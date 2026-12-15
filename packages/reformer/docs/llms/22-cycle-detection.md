@@ -60,6 +60,34 @@ resetWhen(model.$.cardNumber, () => model.cardNumber !== '');
 resetWhen(model.$.cardNumber, () => model.paymentType !== 'card', { resetValue: '' });
 ```
 
+### 4. Отложенные записи, которые пишут друг другу по кругу
+
+Отложенные записи (`transformValue`, `resetWhen`, `syncFields`, `enableWhen`, `onChange`, `defer`)
+идут на микротасках, поэтому «Cycle detected» не возникает, — но правила с несовместимыми
+значениями могут переписывать поле бесконечно. Ядро считает цепочку: запись, поставленная во время
+отложенной записи, — следующий раунд. Цепочку, которая не затихла за 1000 раундов подряд, ядро
+обрывает: следующая запись не выполняется, `deferredWritesSettled()` (и с ним отправка формы и
+переход шага) завершается, а в разработке в `console.error` уходит ошибка с полями-участниками.
+
+```typescript
+// ❌ нормализации спорят: 'AB' → 'ab' → 'AB' → … — цепочка оборвана, ошибка называет «code»
+transformValue(model.$.code, (v) => v.toUpperCase());
+transformValue(model.$.code, (v) => v.toLowerCase());
+
+// ✅ одна нормализация на поле
+transformValue(model.$.code, (v) => v.trim().toUpperCase());
+```
+
+Сбои отложенных записей (исключение, отклонённый промис, обрыв цепочки) без обработчика уходят в
+`console.error` только в разработке, а в production молчат. Обработчик `onDeferredWriteError` из
+`@reformer/core/model` получает их в любом режиме — например, для мониторинга в production:
+
+```typescript
+import { onDeferredWriteError } from '@reformer/core/model';
+
+const stop = onDeferredWriteError((error) => reportToMonitoring(error));
+```
+
 ## Prefer built-in operators over manual logic
 
 Вместо ручной сборки reset-on-disable через `onChange` — используй `enableWhen({ resetOnDisable })`:
@@ -84,3 +112,5 @@ enableWhen([model.$.propertyValue, model.$.initialPayment], () => model.loanType
 2. `transformValue`-трансформер должен быть идемпотентным (`f(f(x)) === f(x)`).
 3. Условие `resetWhen`/`copyFrom`/`enableWhen` НЕ должно читать собственную цель.
 4. Расходящийся взаимный `compute` — разорви однонаправленной зависимостью или `when`.
+5. Ошибка «Отложенные записи пишут друг другу по кругу» называет поля цикла — оставь у каждого
+   поля одно правило, которое приводит его значение к своему виду.

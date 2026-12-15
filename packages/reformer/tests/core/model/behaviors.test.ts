@@ -14,6 +14,8 @@ import {
   resetWhen,
   syncFields,
   revalidateWhen,
+  deferredWritesSettled,
+  onDeferredWriteError,
 } from '../../../src/model/index';
 
 // микротаск-флаш (transformValue/resetWhen/syncFields/revalidateWhen пишут через runOutsideEffect)
@@ -164,6 +166,50 @@ describe('transformValue (signals)', () => {
     m.code = 'abc';
     await tick();
     expect(m.code).toBe('ABC');
+  });
+
+  it('два transformValue с противоположной нормализацией: цикл обрывается ошибкой, а не виснет', async () => {
+    const m = createModel<{ code: string }>({ code: '' });
+    // Страховка прогона: без предела цепочки нормализации сдадутся здесь, а не повесят воркер.
+    let calls = 0;
+    const tired = (): boolean => ++calls > 20_000;
+    transformValue(m.$.code, (v) => (tired() ? v : v.toUpperCase()));
+    transformValue(m.$.code, (v) => (tired() ? v : v.toLowerCase()));
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      m.code = 'Ab';
+      // Ожидание отправки и перехода шага: с циклом оно не завершалось никогда.
+      await deferredWritesSettled();
+
+      // Запись до первого микротаска начинает несколько цепочек — каждая оборвана на 1000 раундах,
+      // а сообщение о цикле одно.
+      expect(calls).toBeLessThan(5000);
+      expect(errors).toHaveBeenCalledTimes(1);
+      expect(String(errors.mock.calls[0]![1])).toContain('Поля-участники: «code».');
+      expect(deferredWritesSettled()).toBeUndefined();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it('сбой нормализации получает обработчик onDeferredWriteError', async () => {
+    const m = createModel<{ code: string }>({ code: '' });
+    const failure = new Error('нормализация упала');
+    transformValue(m.$.code, (v) => {
+      if (v === 'boom') throw failure;
+      return v;
+    });
+    await tick(); // первый прогон оператора отработал
+    const errors: unknown[] = [];
+    const stop = onDeferredWriteError((error) => errors.push(error));
+    try {
+      m.code = 'boom';
+      await deferredWritesSettled();
+    } finally {
+      stop();
+    }
+
+    expect(errors).toEqual([failure]);
   });
 });
 

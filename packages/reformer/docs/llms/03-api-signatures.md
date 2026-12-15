@@ -471,6 +471,9 @@ deepEqual(first: unknown, second: unknown): boolean
 // дождаться отложенных записей поведения текущего тика (onChange, resetOnDisable);
 // undefined — ждать нечего
 deferredWritesSettled(): Promise<void> | undefined
+// сбои отложенных записей (исключение, отклонённый промис, обрыв цепочки за 1000 раундов) —
+// обработчику в любом режиме (без него — только dev-лог console.error); возвращает отписку
+onDeferredWriteError(handler: (error: unknown) => void): () => void
 ```
 
 ```typescript

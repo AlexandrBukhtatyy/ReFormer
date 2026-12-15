@@ -150,7 +150,7 @@ export function transformValue<T>(
       } finally {
         applying = false;
       }
-    });
+    }, target);
   });
   return ownedByScope(() => {
     stop();
@@ -191,7 +191,7 @@ export function resetWhen<T>(
       // Условие — в момент записи: если к нему оно снова ложно (сброс и загрузка данных в одном
       // обработчике), поле не стирается.
       if (condition() && target.peek() !== resetValue) target.value = resetValue;
-    });
+    }, target);
   });
   return ownedByScope(() => {
     stop();
@@ -237,7 +237,7 @@ export function syncFields<T>(
       } finally {
         updating = false;
       }
-    });
+    }, b);
   });
   const d2 = effect(() => {
     void b.value;
@@ -261,7 +261,7 @@ export function syncFields<T>(
       } finally {
         updating = false;
       }
-    });
+    }, a);
   });
   return ownedByScope(() => {
     d1();

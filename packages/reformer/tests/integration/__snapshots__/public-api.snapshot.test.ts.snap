@@ -261,6 +261,7 @@ exports[`public API — входы сабпатов > PA-02 · ./model — им�
   "isValueSignal": "функция",
   "markDerived": "функция",
   "modelOf": "функция",
+  "onDeferredWriteError": "функция",
   "onScopeDispose": "функция",
   "resetWhen": "функция",
   "revalidateWhen": "функция",

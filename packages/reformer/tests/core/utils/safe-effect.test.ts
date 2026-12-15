@@ -2,12 +2,16 @@
  * Unit-тесты планировщика отложенных записей safe-effect.
  *
  * Покрывают:
- * - F7  — маршрутизация ошибок: синхронный throw и async-rejection уходят в dev-лог,
- *          а не всплывают неперехваченными / не тонут как unhandledRejection; изоляция соседних записей.
+ * - F7  — маршрутизация ошибок: синхронный throw и async-rejection уходят в обработчик сбоев
+ *          (без обработчиков — console.error), а не всплывают неперехваченными / не тонут как
+ *          unhandledRejection; изоляция соседних записей.
  * - F7  — liveness: runOutsideEffect возвращает отменитель ещё не выполненной записи.
  * - F10 — safeCallback/safeDebouncedCallback: форвардинг аргументов, отсутствие двойного defer.
  * - deferredWritesSettled — ожидание отложенных записей тика вместе с порождёнными ими.
  * - runAssemblyWrites — записи, отложенные сборкой, выполняются до её возврата.
+ * - предел цепочки — записи, которые пишут друг другу по кругу, обрываются с ошибкой, называющей
+ *   поля-участники, и ожидание завершается.
+ * - onDeferredWriteError — обработчик сбоев вместо консоли.
  *
  * NB: записи НЕ оборачиваются в batch() (см. заметку в safe-effect.ts) — реципрокные guard'ы слоя
  * данных (syncFields) полагаются на синхронный встречный флаш во время записи; поэтому тут проверяется
@@ -15,10 +19,13 @@
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { effect } from '@preact/signals-core';
 import { tick } from '../../test-utils/async';
+import { createModel } from '../../../src/model/create-model';
 import {
   deferredWrites,
   deferredWritesSettled,
+  onDeferredWriteError,
   runAssemblyWrites,
   runOutsideEffect,
   safeCallback,
@@ -222,6 +229,20 @@ describe('runAssemblyWrites', () => {
     expect(dropped).not.toHaveBeenCalled();
   });
 
+  it('сборка упала — запись, отменённая до падения, на микротаск не уходит', async () => {
+    const dropped = vi.fn();
+    expect(() =>
+      runAssemblyWrites(() => {
+        runOutsideEffect(dropped)();
+        throw new Error('сбой сборки');
+      })
+    ).toThrow('сбой сборки');
+
+    expect(deferredWritesSettled()).toBeUndefined();
+    await tick();
+    expect(dropped).not.toHaveBeenCalled();
+  });
+
   it('бесконечная цепочка записей сборку не подвешивает — остаток уходит на микротаски', async () => {
     let runs = 0;
     let stop = false;
@@ -235,6 +256,256 @@ describe('runAssemblyWrites', () => {
     stop = true;
     await deferredWritesSettled();
     expect(runs).toBe(1001);
+  });
+});
+
+/** Сообщение ошибки, которую получил `console.error` вторым аргументом (после контекста). */
+const loggedMessage = (spy: { mock: { calls: unknown[][] } }, call = 0): string =>
+  (spy.mock.calls[call]?.[1] as Error | undefined)?.message ?? '';
+
+describe('предел цепочки отложенных записей', () => {
+  it('бесконечная цепочка обрывается на 1000-м раунде: одна ошибка, ожидание завершается', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let runs = 0;
+    const loop = (): void => {
+      runs++;
+      // Страховка прогона: без предела цепочка кончится здесь, а не повесит воркер.
+      if (runs < 5000) runOutsideEffect(loop);
+    };
+    runOutsideEffect(loop);
+
+    await deferredWritesSettled();
+
+    expect(runs).toBe(1000);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    expect(errSpy.mock.calls[0]![0]).toBe('[runOutsideEffect]');
+    expect(loggedMessage(errSpy)).toContain('цепочка не затихла за 1000 раундов подряд');
+    expect(loggedMessage(errSpy)).toContain('Поля-участники неизвестны');
+    expect(deferredWritesSettled()).toBeUndefined();
+  });
+
+  it('цепочка ровно в 1000 раундов сходится без ошибки', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let runs = 0;
+    const loop = (): void => {
+      runs++;
+      if (runs < 1000) runOutsideEffect(loop);
+    };
+    runOutsideEffect(loop);
+
+    await deferredWritesSettled();
+
+    expect(runs).toBe(1000);
+    expect(errSpy).not.toHaveBeenCalled();
+  });
+
+  it('запись после await начинает новую цепочку — счёт раундов не переносится', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let runs = 0;
+    // Две цепочки по 600 раундов: вторая поставлена после await в последней записи первой.
+    const step = async (): Promise<void> => {
+      runs++;
+      if (runs === 600) await Promise.resolve();
+      if (runs < 1200) runOutsideEffect(step);
+    };
+    runOutsideEffect(step);
+
+    await tick();
+
+    expect(runs).toBe(1200);
+    expect(errSpy).not.toHaveBeenCalled();
+  });
+
+  it('ошибка называет поля-участники по ручкам, в которые пишут записи', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const model = createModel({ left: 0, right: 0, other: 0 });
+    const toRight = deferredWrites();
+    const toLeft = deferredWrites();
+    // Пинг-понг: каждое поле догоняет другое на единицу — сходиться нечему.
+    const stopLeft = effect(() => {
+      const left = model.$.left.value;
+      if (left === 0 || left > 5000) return;
+      toRight.schedule(() => void (model.right = left + 1), model.$.right);
+    });
+    const stopRight = effect(() => {
+      const right = model.$.right.value;
+      if (right === 0 || right > 5000) return;
+      toLeft.schedule(() => void (model.left = right + 1), model.$.left);
+    });
+    model.left = 1;
+
+    await deferredWritesSettled();
+    stopLeft();
+    stopRight();
+
+    expect(model.left + model.right).toBeLessThan(2100);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    const message = loggedMessage(errSpy);
+    expect(message).toMatch(/Поля-участники: «(left|right)», «(left|right)»\./);
+    expect(message).not.toContain('other');
+  });
+
+  it('один цикл в нескольких цепочках — одно сообщение; после затишья — снова сообщение', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const model = createModel({ code: 0 });
+    const spin = (): void => {
+      let runs = 0;
+      const loop = (): void => {
+        runs++;
+        if (runs < 5000) deferredWrites().schedule(loop, model.$.code);
+      };
+      deferredWrites().schedule(loop, model.$.code);
+    };
+    spin();
+    spin();
+    spin();
+    await deferredWritesSettled();
+    expect(errSpy).toHaveBeenCalledTimes(1);
+
+    spin();
+    await deferredWritesSettled();
+    expect(errSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('отменитель записи, отброшенной пределом, ничего не делает', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const cancels: (() => void)[] = [];
+    let runs = 0;
+    const loop = (): void => {
+      runs++;
+      if (runs < 5000) cancels.push(runOutsideEffect(loop));
+    };
+    runOutsideEffect(loop);
+    await deferredWritesSettled();
+
+    expect(() => cancels[cancels.length - 1]!()).not.toThrow();
+    expect(runs).toBe(1000);
+  });
+
+  it('оборванная цепочка молча отбрасывает и остальные записи сверх предела', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let runs = 0;
+    const loop = (): void => {
+      runs++;
+      if (runs >= 5000) return;
+      runOutsideEffect(loop);
+      // Последний раунд ставит две записи: первая обрывает цепочку, вторая уже не сообщает.
+      if (runs === 1000) runOutsideEffect(loop);
+    };
+    runOutsideEffect(loop);
+
+    await deferredWritesSettled();
+
+    expect(runs).toBe(1000);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('сборка, упёршаяся в свой предел, на микротасках обрывается пределом цепочки', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const model = createModel({ code: 0 });
+    let runs = 0;
+    const loop = (): void => {
+      runs++;
+      if (runs < 5000) deferredWrites().schedule(loop, model.$.code);
+    };
+    runAssemblyWrites(() => deferredWrites().schedule(loop, model.$.code));
+
+    await deferredWritesSettled();
+
+    expect(runs).toBe(2000); // 1000 записей сборки и 1000 раундов на микротасках
+    expect(loggedMessage(errSpy)).toContain('Поля-участники: «code».');
+  });
+});
+
+describe('onDeferredWriteError', () => {
+  it('сбои записи получает обработчик, а не консоль; после отписки — снова консоль', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const received: unknown[] = [];
+    const stop = onDeferredWriteError((error) => received.push(error));
+    try {
+      runOutsideEffect(() => {
+        throw new Error('sync');
+      });
+      runOutsideEffect(async () => {
+        throw new Error('async');
+      });
+      safeDebouncedCallback(
+        () => {
+          throw new Error('debounced');
+        },
+        (fn) => fn()
+      )();
+      await tick();
+    } finally {
+      stop();
+    }
+
+    expect(received.map((error) => (error as Error).message).sort()).toEqual([
+      'async',
+      'debounced',
+      'sync',
+    ]);
+    expect(errSpy).not.toHaveBeenCalled();
+
+    runOutsideEffect(() => {
+      throw new Error('после отписки');
+    });
+    await tick();
+    expect(received).toHaveLength(3);
+    expect(loggedMessage(errSpy)).toBe('после отписки');
+  });
+
+  it('обрыв цепочки приходит в обработчик', async () => {
+    const received: unknown[] = [];
+    const stop = onDeferredWriteError((error) => received.push(error));
+    try {
+      let runs = 0;
+      const loop = (): void => {
+        runs++;
+        if (runs < 5000) runOutsideEffect(loop);
+      };
+      runOutsideEffect(loop);
+      await deferredWritesSettled();
+    } finally {
+      stop();
+    }
+
+    expect(received).toHaveLength(1);
+    expect((received[0] as Error).message).toContain('пишут друг другу по кругу');
+  });
+
+  it('обработчик упал — в консоль уходят и исходный сбой, и его ошибка', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const original = new Error('сбой записи');
+    const broken = new Error('сбой обработчика');
+    const stop = onDeferredWriteError(() => {
+      throw broken;
+    });
+    try {
+      runOutsideEffect(() => {
+        throw original;
+      });
+      await tick();
+    } finally {
+      stop();
+    }
+
+    expect(errSpy.mock.calls).toEqual([['[runOutsideEffect]', original, broken]]);
+  });
+
+  it('отмена загрузки (AbortError) — не сбой: обработчик её не получает', async () => {
+    const handler = vi.fn();
+    const stop = onDeferredWriteError(handler);
+    try {
+      runOutsideEffect(async () => {
+        throw new DOMException('отменено', 'AbortError');
+      });
+      await tick();
+    } finally {
+      stop();
+    }
+
+    expect(handler).not.toHaveBeenCalled();
   });
 });
 

@@ -11,7 +11,8 @@
  * - `i18n/translator.ts` — `isDev()`: битое сообщение словаря (`console.error`) и ключ без
  *   перевода, показанный как есть (`console.warn`);
  * - `model/model-nodes.ts` — `set` группы с неполным объектом (`console.warn`);
- * - `model/safe-effect.ts` — сбой отложенной записи (`console.error`).
+ * - `model/safe-effect.ts` — сбой отложенной записи без обработчика `onDeferredWriteError`
+ *   (`console.error`); обработчик получает сбой в обоих режимах — это проверено отдельно.
  *
  * Каждая сцена прогоняется дважды на свежезагруженных модулях (`vi.resetModules()` + динамический
  * импорт после `vi.stubEnv`): в development она обязана задеть свою dev-ветку (иначе тест ничего
@@ -228,5 +229,28 @@ describe('production — dev-ветки молчат, поведение то ж
       },
       { error: 2 }
     );
+  });
+});
+
+describe('production — обработчик сбоев отложенных записей', { timeout: 30_000 }, () => {
+  it('onDeferredWriteError получает сбой записи и обрыв цепочки в обоих режимах', async () => {
+    const scene = async ({ safeEffect }: Core): Promise<string[]> => {
+      const received: unknown[] = [];
+      const stop = safeEffect.onDeferredWriteError((error) => received.push(error));
+      safeEffect.runOutsideEffect(() => {
+        throw new Error('сбой записи');
+      });
+      const loop = (): void => void safeEffect.runOutsideEffect(loop);
+      safeEffect.runOutsideEffect(loop);
+      await tick();
+      stop();
+      return received.map((error) => (error as Error).message.slice(0, 40));
+    };
+    const development = await observe('development', scene);
+    const production = await observe('production', scene);
+
+    expect(production.outcome).toEqual(['сбой записи', '[@reformer/core] Отложенные записи пишут']);
+    expect(production.outcome).toEqual(development.outcome);
+    expect([development.error, production.error, production.unhandled]).toEqual([0, 0, 0]);
   });
 });
