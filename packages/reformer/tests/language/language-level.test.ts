@@ -301,6 +301,52 @@ describe('languageLevel — клиент: старт и первая загру�
     level.dispose();
   });
 
+  it('повторный старт: идущую смену языка прежний сохранённый язык не перебивает', async () => {
+    const { load, resolve } = controlledLoad();
+    const storage = memoryStorage({ 'reformer.lang': 'en' });
+    const level = build({ load, supported: ['ru', 'en', 'ar'], detect: null, storage });
+    const stop = level.start();
+    await resolve('en', EN);
+    void level.face.set('ru');
+
+    // Все потребители размонтированы и смонтированы снова, пока «ru» грузится.
+    stop();
+    const restart = level.start();
+    expect(level.face.lang.value).toBe('ru');
+    await resolve('ru', RU);
+    expect(level.face.code.value).toBe('ru');
+    expect(storage.writes.at(-1)).toBe('ru');
+
+    // Правка из другой вкладки, пока уровень стоял, подхватывается — и во время смены языка.
+    void level.face.set('en');
+    restart();
+    storage.set('reformer.lang', 'ar');
+    const stopAgain = level.start();
+    expect(level.face.lang.value).toBe('ar');
+    stopAgain();
+    level.dispose();
+  });
+
+  it('повторный старт с асинхронным хранилищем: прежний язык не перебивает идущую смену', async () => {
+    let saved: unknown = 'en';
+    const storage: StorageAdapter = {
+      get: () => Promise.resolve(saved),
+      set: (_key, value) => void (saved = value),
+    };
+    const { load, resolve } = controlledLoad();
+    const level = build({ load, supported: ['ru', 'en'], detect: null, storage });
+    const stop = level.start();
+    await resolve('en', EN);
+    void level.face.set('ru');
+    stop();
+    level.start();
+    await settle();
+    expect(level.face.lang.value).toBe('ru');
+    await resolve('ru', RU);
+    expect(saved).toBe('ru');
+    level.dispose();
+  });
+
   it('асинхронное хранилище: язык восстанавливается, когда оно ответит; это вклад в готовность', async () => {
     const answer = deferred<unknown>();
     const storage: StorageAdapter = { get: () => answer.promise, set: () => {} };
