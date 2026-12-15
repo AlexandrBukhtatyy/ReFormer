@@ -292,6 +292,13 @@ describe('ctx.state — только записываемый источник',
         return {};
       })
     ).toThrow(TypeError);
+    // Не сигнал вовсе: значения `value` нет ни у объекта, ни в цепочке прототипов.
+    expect(() =>
+      build((ctx) => {
+        ctx.state('plain', Object.create(null) as Signal<number>);
+        return {};
+      })
+    ).toThrow(TypeError);
     // Записываемые: свой signal, write из bind, view из owned, сигнал-наследник.
     class Named extends Signal<number> {}
     const level = build((ctx) => {
