@@ -1,0 +1,192 @@
+/**
+ * Определение уровня (`defineLevel`) и уровень вне приложения (`createLevel`).
+ *
+ * Определение — чистый `setup` с зависимостями и ключом. Вызов определения с опциями даёт
+ * спецификацию: её собирает приложение (по порядку зависимостей, со снимком и запуском после
+ * монтирования) или `createLevel` — сразу и со стартом, как прежние `createTheme`/`createLanguage`.
+ *
+ * @module levels/define-level
+ */
+
+import type { Store } from '../model/scope';
+import { buildLevel, type LevelContext } from './context';
+import { resolveEnv, type AppEnv } from './env';
+import type { DepsMap, ResolvedDeps, Token } from './token';
+
+/** Пустой объект: опции, все поля которых необязательны, и уровень без зависимостей. */
+type Empty = Record<never, never>;
+
+/** Лицо, но не промис: асинхронный `setup` — ошибка типов (и `ASYNC_SETUP` в рантайме). */
+type NotThenable<F> = F extends PromiseLike<unknown> ? never : F;
+
+/**
+ * Определение уровня: само является токеном (`id`), вызов с опциями даёт {@link LevelSpec}.
+ *
+ * @typeParam F - Лицо уровня.
+ * @typeParam O - Опции уровня.
+ * @typeParam D - Зависимости `setup`.
+ * @group Levels
+ */
+export interface LevelDef<
+  F extends object = object,
+  O = never,
+  D extends DepsMap = DepsMap,
+> extends Token<F> {
+  /** Спецификация с опциями. Опции, все поля которых необязательны, можно не передавать. */
+  (...args: Empty extends O ? [options?: O] : [options: O]): LevelSpec<F>;
+  /**
+   * Спецификация, опции которой зависят от других уровней: `deps` разрешаются приложением (или
+   * передаются в `createLevel`), и `options` получает их лица.
+   *
+   * @param deps - Зависимости опций: имя → токен.
+   * @param options - Опции по лицам зависимостей.
+   */
+  with<E extends DepsMap>(deps: E, options: (deps: ResolvedDeps<E>) => O): LevelSpec<F>;
+  /** Зависимости `setup`. */
+  readonly deps: D;
+  /** Абстрактный токен, который реализует уровень (кроме своего `id`). */
+  readonly provides?: Token<F>;
+  /** Чистая сборка лица — её вызывает строитель уровня. */
+  readonly setup: (context: LevelContext<ResolvedDeps<D>>, options: O) => F;
+}
+
+/**
+ * Уровень с опциями, готовый к сборке приложением или {@link createLevel}.
+ *
+ * @typeParam F - Лицо уровня.
+ * @group Levels
+ */
+export interface LevelSpec<F = object> {
+  /** Определение. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- опции и зависимости стёрты
+  readonly def: LevelDef<F & object, any, any>;
+  /** Все зависимости: определения и `with`. */
+  readonly deps: DepsMap;
+  /** Опции по лицам зависимостей. */
+  readonly options: (deps: Readonly<Record<string, unknown>>) => unknown;
+}
+
+/**
+ * Определить уровень.
+ *
+ * `setup` объявляет лицо уровня: сигналы, `computed`, команды, состояние для снимка и клиентскую
+ * часть (`ctx.onStart`). Он синхронный и чистый — безопасен на сервере и при двойном вызове:
+ *
+ * - не пишет в привязанные поля модели (значение из хранилища или определения — в `onStart`);
+ * - не трогает DOM, хранилище, `matchMedia`, `navigator` и не запускает загрузку — это делает
+ *   `ctx.onStart`, а загрузку отдаёт в `ctx.track`.
+ *
+ * @typeParam F - Лицо уровня — то, что вернул `setup`.
+ * @typeParam O - Опции уровня — второй параметр `setup`.
+ * @typeParam D - Зависимости: имя → токен или `optional(токен)`.
+ * @param config - Ключ (`scope/name@major`), зависимости, абстрактный токен и `setup`.
+ * @returns Определение: вызов с опциями — спецификация для приложения или `createLevel`.
+ *
+ * @example
+ * ```typescript
+ * import { computed } from '@reformer/core/signals';
+ * import { createLevel, defineLevel } from '@reformer/core/app';
+ *
+ * export const counterLevel = defineLevel({
+ *   id: 'demo/counter@1',
+ *   setup(ctx, options: { start?: number; count?: Signal<number> }) {
+ *     const count = ctx.bind(options.count, options.start ?? 0);
+ *     ctx.persist(count.write, 'demo.counter', (raw) => (typeof raw === 'number' ? raw : undefined));
+ *     return {
+ *       count: count.view,
+ *       double: computed(() => count.view.value * 2),
+ *       add: ctx.command('add', (step: number = 1) => (count.write.value += step)),
+ *     };
+ *   },
+ * });
+ *
+ * export const createCounter = (options: { start?: number } = {}) =>
+ *   createLevel(counterLevel(options));
+ * ```
+ *
+ * @group Levels
+ */
+export function defineLevel<F extends object, O = void, const D extends DepsMap = Empty>(config: {
+  /** Ключ определения: `scope/name@major`. */
+  id: string;
+  /** Зависимости `setup`: имя → токен (определение уровня или `defineToken`) или `optional(…)`. */
+  deps?: D;
+  /** Абстрактный токен, который реализует уровень. */
+  provides?: Token<F>;
+  /** Чистая сборка лица: синхронная, промис — ошибка. */
+  setup(context: LevelContext<ResolvedDeps<D>>, options: O): NotThenable<F>;
+}): LevelDef<F, O, D> {
+  const deps = config.deps ?? ({} as D);
+  const def = Object.assign(
+    (options?: O): LevelSpec<F> => ({ def, deps, options: () => options ?? {} }),
+    {
+      id: config.id,
+      deps,
+      provides: config.provides,
+      setup: config.setup,
+      with: (extra: DepsMap, options: (deps: never) => O): LevelSpec<F> => ({
+        def,
+        deps: { ...deps, ...extra },
+        options: (resolved) => options(resolved as never) ?? {},
+      }),
+    }
+  ) as unknown as LevelDef<F, O, D>;
+  return Object.freeze(def);
+}
+
+/**
+ * Уровень вне приложения: собирается и сразу стартует, снимается `dispose()`.
+ *
+ * Так живут прежние фабрики уровней (`createTheme = (o) => createLevel(themeLevel(o))`):
+ * клиентская часть запускается сразу, поэтому их наблюдаемое поведение не меняется. Внутри
+ * `createStore` или `scope.run` уровень снимается вместе с областью. Хранилище по умолчанию вне
+ * приложения — `null`: уровень помнит выбор, только если хранилище передано опцией.
+ *
+ * @typeParam F - Лицо уровня.
+ * @param spec - Спецификация: `xxxLevel(options)` или `xxxLevel.with(deps, options)`.
+ * @param options - Лица зависимостей по именам и окружение.
+ * @returns Лицо уровня с `dispose()`.
+ *
+ * @example
+ * ```typescript
+ * const counter = createLevel(counterLevel({ start: 1 }));
+ * counter.add();
+ * counter.count.value; // 2
+ * counter.dispose();
+ *
+ * // Зависимость вне приложения — лицо по имени.
+ * const table = createLevel(usersLevel.with({ language: LanguageToken }, ({ language }) => ({
+ *   locale: () => language.code.value,
+ * })), { deps: { language } });
+ * ```
+ *
+ * @group Levels
+ */
+export function createLevel<F extends object>(
+  spec: LevelSpec<F>,
+  options: { deps?: Readonly<Record<string, unknown>>; env?: Partial<AppEnv> } = {}
+): Store<F> {
+  const level = buildLevel(spec, { deps: options.deps, env: resolveEnv(options.env) });
+  const { face } = level;
+  const own = (face as { dispose?: unknown }).dispose;
+  try {
+    // Своё `dispose` лица вызывается первым, затем снимается уровень — как у createStore.
+    Object.defineProperty(face, 'dispose', {
+      configurable: true,
+      enumerable: false,
+      writable: true,
+      value: (): void => {
+        try {
+          if (typeof own === 'function') own.call(face);
+        } finally {
+          level.dispose();
+        }
+      },
+    });
+    level.start();
+  } catch (error) {
+    level.dispose();
+    throw error;
+  }
+  return face as Store<F>;
+}
