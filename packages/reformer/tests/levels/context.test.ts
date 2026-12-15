@@ -499,6 +499,63 @@ describe('ctx.onStart — клиентская часть', () => {
     level.dispose();
   });
 
+  it('перезапуск: onStart внутри другого — раз на запуск, а не копится с каждым стартом', () => {
+    const inner = vi.fn();
+    const innerStopped = vi.fn();
+    const late = vi.fn();
+    let context!: LevelContext;
+    const level = build((ctx) => {
+      context = ctx;
+      ctx.onStart(() => {
+        ctx.onStart(() => {
+          inner();
+          return innerStopped;
+        });
+      });
+      return {};
+    });
+    for (let run = 1; run <= 3; run++) {
+      level.start()(); // старт и остановка, как в StrictMode
+      expect(inner).toHaveBeenCalledTimes(run);
+      expect(innerStopped).toHaveBeenCalledTimes(run);
+    }
+    // Объявленный после старта вне onStart — часть уровня: и сразу, и при каждом старте.
+    const stop = level.start();
+    context.onStart(late);
+    expect(late).toHaveBeenCalledTimes(1);
+    stop();
+    level.start();
+    expect(late).toHaveBeenCalledTimes(2);
+    expect(inner).toHaveBeenCalledTimes(5);
+    level.dispose();
+  });
+
+  it('перезапуск: target и persistSignal, объявленные в onStart, не удваивают эффекты', () => {
+    const color = signal<'red' | 'blue'>('red');
+    const applied: string[] = [];
+    const storage = memoryStorage({ color: 'blue' });
+    const level = build(
+      (ctx) => {
+        ctx.onStart(() => {
+          persistSignal(ctx, color, 'color', asColor);
+          ctx.target({ apply: (value: string) => void applied.push(value) }, () => color.value);
+        });
+        return {};
+      },
+      { env: { storage } }
+    );
+    level.start()();
+    level.start()();
+    const stop = level.start();
+    applied.length = 0;
+    storage.writes.length = 0;
+    color.value = 'red';
+    expect(applied).toEqual(['red']); // одна цель, а не по одной на каждый прошлый старт
+    expect(storage.writes).toEqual(['red']); // одна запись
+    stop();
+    level.dispose();
+  });
+
   it('onStart бросил — запуск откатывается, следующий start пробует заново', () => {
     let fail = true;
     const cleaned = vi.fn();

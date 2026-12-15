@@ -157,6 +157,12 @@ export interface LevelContext<Deps = Record<string, never>> {
    * Клиентская часть уровня: вызывается при старте (после монтирования; вне приложения — сразу),
    * на сервере — никогда. Возвращённая функция вызывается при остановке и снятии. Реакции,
    * созданные внутри, снимаются при остановке.
+   *
+   * Объявленный в `setup`, в `onLoad` или после старта (в команде) вызывается при каждом
+   * старте; если уровень уже запущен — ещё и сразу. Объявленный внутри другого `onStart` (в том
+   * числе хелпером: {@link LevelContext.target}, `persistSignal`) принадлежит текущему запуску:
+   * вызывается сразу и снимается при остановке, а следующий старт объявит его заново — так
+   * перезапуск (остановка и старт, как в `StrictMode`) не повторяет его дважды.
    */
   onStart(fn: () => void | (() => void)): void;
   /**
@@ -384,14 +390,21 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
   let inSetup = true;
   let running = 0;
   let startScope: Scope | undefined;
+  /** Сколько `onStart` выполняется сейчас: объявленный внутри другого принадлежит запуску. */
+  let startDepth = 0;
   /** Первая загрузка уже запущена: её сигнал отмены и признак гидратации. */
   let loading: LevelLoad | undefined;
 
   /** Выполнить `onStart` в области запуска; очистку — в неё же. */
   const runStart = (fn: () => void | (() => void)): void => {
     const active = startScope as Scope;
-    const cleanup = active.run(fn);
-    if (typeof cleanup === 'function') active.add(cleanup);
+    startDepth++;
+    try {
+      const cleanup = active.run(fn);
+      if (typeof cleanup === 'function') active.add(cleanup);
+    } finally {
+      startDepth--;
+    }
   };
   /** Выполнить `onLoad` в области уровня; промис — в готовность. */
   const runLoad = (fn: (load: LevelLoad) => PromiseLike<unknown> | void): void => {
@@ -484,7 +497,9 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
       });
     },
     onStart(fn) {
-      starts.push(fn);
+      // Объявленный внутри другого onStart (и хелпером в нём: target, persistSignal) живёт до
+      // остановки: следующий запуск объявит его заново, поэтому в список запусков он не идёт.
+      if (startDepth === 0) starts.push(fn);
       if (startScope) runStart(fn);
     },
     onLoad(fn) {
@@ -559,8 +574,8 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
       if (running++ === 0 && !env.ssr && !scope.disposed) {
         startScope = scope.run(createScope);
         try {
-          // Копия: onStart, объявленный внутри другого, уже выполнен сразу и второй раз не нужен.
-          for (const fn of [...starts]) runStart(fn);
+          // Список во время цикла не растёт: onStart, объявленный внутри другого, в него не идёт.
+          for (const fn of starts) runStart(fn);
           load();
         } catch (error) {
           running = 0;
