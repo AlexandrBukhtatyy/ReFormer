@@ -72,7 +72,7 @@ export function webStorage(storage: Storage | null = defaultStorage()): StorageA
   };
 }
 
-export { bindStorage, writeStorage } from './bind-storage';
+export { bindStorage } from './bind-storage';
 
 /** Подписка на правку ключа области хранения из другой вкладки. */
 interface StorageListener {

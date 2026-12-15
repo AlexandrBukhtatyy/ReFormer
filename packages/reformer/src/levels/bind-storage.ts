@@ -101,10 +101,8 @@ export function bindStorage<T>(
 /**
  * Записать значение в хранилище. Отказ асинхронного хранилища выбор на экране не отменяет —
  * значение уже применено; в режиме разработки он попадает в консоль.
- *
- * @internal
  */
-export function writeStorage(storage: StorageAdapter, key: string, value: unknown): void {
+function writeStorage(storage: StorageAdapter, key: string, value: unknown): void {
   Promise.resolve(storage.set(key, value)).catch((error: unknown) =>
     warnStorage('не сохранило', error)
   );
