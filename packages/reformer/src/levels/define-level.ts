@@ -9,9 +9,10 @@
  */
 
 import type { Store } from '../model/scope';
+import { canReadNodeEnvironment } from '../runtime-environment';
 import { buildLevel, type LevelContext } from './context';
 import { resolveEnv, type AppEnv } from './env';
-import type { DepsMap, ResolvedDeps, Token } from './token';
+import { tokenOf, type DepsMap, type ResolvedDeps, type Token } from './token';
 
 /** Пустой объект: опции, все поля которых необязательны, и уровень без зависимостей. */
 type Empty = Record<never, never>;
@@ -36,7 +37,9 @@ export interface LevelDef<
   (...args: Empty extends O ? [options?: O] : [options: O]): LevelSpec<F>;
   /**
    * Спецификация, опции которой зависят от других уровней: `deps` разрешаются приложением (или
-   * передаются в `createLevel`), и `options` получает их лица.
+   * передаются в `createLevel`), и `options` получает их лица. Зависимости `with` добавляются к
+   * зависимостям определения; имя, занятое в определении другим токеном, `with` перекрывает — в
+   * режиме разработки с предупреждением (тот же токен под тем же именем — не конфликт).
    *
    * @param deps - Зависимости опций: имя → токен.
    * @param options - Опции по лицам зависимостей.
@@ -129,11 +132,25 @@ export function defineLevel<F extends object, O = void, const D extends DepsMap 
       deps,
       provides: config.provides,
       setup: config.setup,
-      with: (extra: DepsMap, options: (deps: never) => O): LevelSpec<F> => ({
-        def,
-        deps: { ...deps, ...extra },
-        options: (resolved) => options(resolved as never) ?? {},
-      }),
+      with(extra: DepsMap, options: (deps: never) => O): LevelSpec<F> {
+        if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+          for (const name in extra) {
+            if (name in deps && tokenOf(deps[name]).id !== tokenOf(extra[name]).id) {
+              console.warn(
+                `[@reformer/core] уровень «${config.id}»: зависимость «${name}» из with ` +
+                  `(${tokenOf(extra[name]).id}) перекрывает зависимость определения ` +
+                  `(${tokenOf(deps[name]).id}) — setup получит лицо из with. Если это не замена, ` +
+                  'дайте ей в with другое имя.'
+              );
+            }
+          }
+        }
+        return {
+          def,
+          deps: { ...deps, ...extra },
+          options: (resolved) => options(resolved as never) ?? {},
+        };
+      },
     }
   ) as unknown as LevelDef<F, O, D>;
   return Object.freeze(def);

@@ -69,6 +69,35 @@ describe('defineLevel — определение и спецификация', (
     const spec = counterLevel.with({}, () => undefined as never);
     expect(spec.options({})).toEqual({});
   });
+
+  it('with: имя, занятое в определении другим токеном, — предупреждение в режиме разработки', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const LocaleToken = defineToken<{ code: string }>('test/locale@1');
+    const OtherToken = defineToken<{ code: string }>('test/other@1');
+    const level = defineLevel({
+      id: 'test/collide@1',
+      deps: { locale: optional(LocaleToken) },
+      setup: () => ({}),
+    });
+    // with перекрывает зависимость определения: setup получит лицо из with.
+    expect(level.with({ locale: OtherToken }, () => undefined as never).deps).toEqual({
+      locale: OtherToken,
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain(
+      '«test/collide@1»: зависимость «locale» из with (test/other@1) перекрывает зависимость ' +
+        'определения (test/locale@1)'
+    );
+    // Тот же токен под тем же именем — не конфликт: with делает зависимость обязательной.
+    expect(level.with({ locale: LocaleToken }, () => undefined as never).deps).toEqual({
+      locale: LocaleToken,
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    vi.stubEnv('NODE_ENV', 'production');
+    level.with({ locale: OtherToken }, () => undefined as never);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('токены', () => {
@@ -152,8 +181,15 @@ describe('createLevel — уровень вне приложения', () => {
         return Object.freeze({});
       },
     });
-    expect(() => createLevel(level())).toThrow(TypeError);
+    expect(() => createLevel(level())).toThrow(
+      'уровень «test/frozen@1»: setup вернул замороженное'
+    );
     expect(disposed).toHaveBeenCalledTimes(1);
+
+    // В production проверки нет: dispose на замороженное лицо не встаёт — исходный TypeError.
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(() => createLevel(level())).toThrow(TypeError);
+    expect(disposed).toHaveBeenCalledTimes(2);
   });
 
   it('onStart бросил — уровень снимается, ошибка всплывает', () => {

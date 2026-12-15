@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { batch, computed, effect, signal, type Signal } from '@preact/signals-core';
+import { batch, computed, effect, signal, Signal } from '@preact/signals-core';
 import { createModel, watchField } from '../../src/model/index';
 import { buildLevel, type CommandCall, type LevelContext } from '../../src/levels/context';
 import { createLevel, defineLevel } from '../../src/levels/define-level';
@@ -271,6 +271,49 @@ describe('ctx.state — снимок и гидратация', () => {
       return {};
     });
     expect(level.snapshot()).toEqual({ size: 1 });
+  });
+});
+
+describe('ctx.state — только записываемый источник', () => {
+  it('источник только для чтения — TypeError при объявлении в режиме разработки', () => {
+    expect(() =>
+      build((ctx) => {
+        ctx.state(
+          'double',
+          computed(() => 2)
+        );
+        return {};
+      })
+    ).toThrow("уровень «test/probe@1»: ctx.state('double') получил сигнал только для чтения");
+    expect(() =>
+      build((ctx) => {
+        ctx.state('view', ctx.bind<number>(undefined, 1).view);
+        return {};
+      })
+    ).toThrow(TypeError);
+    // Записываемые: свой signal, write из bind, view из owned, сигнал-наследник.
+    class Named extends Signal<number> {}
+    const level = build((ctx) => {
+      ctx.state('own', signal(1));
+      ctx.state('write', ctx.bind<number>(undefined, 2).write);
+      ctx.state('owned', ctx.owned(3).view);
+      ctx.state('named', new Named(4));
+      return {};
+    });
+    expect(level.snapshot()).toEqual({ own: 1, write: 2, owned: 3, named: 4 });
+  });
+
+  it('в production источник не проверяется', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(() =>
+      build((ctx) => {
+        ctx.state(
+          'double',
+          computed(() => 2)
+        );
+        return {};
+      })
+    ).not.toThrow();
   });
 });
 

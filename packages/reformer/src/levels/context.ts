@@ -70,7 +70,8 @@ export interface LevelContext<Deps = Record<string, never>> {
    *
    * С привязкой `write` — само поле, без неё — свой сигнал с `initial`. Наружу отдаётся `view`:
    * значение `write`, а непонятное для `parse` — `initial`. В привязанное поле `setup` не пишет:
-   * значение из хранилища или определения записывается в `onStart`.
+   * значение из хранилища или определения записывается в `onStart`. В снимок
+   * ({@link LevelContext.state}) объявляется `write`, а не `view`.
    *
    * @param binding - Поле модели (`model.$.settings.theme`) или `undefined`.
    * @param initial - Начальное значение своего сигнала и значение `view` вместо непонятного.
@@ -85,7 +86,7 @@ export interface LevelContext<Deps = Record<string, never>> {
    * Сигнал уровня, который снаружи только читается: статус, ошибка, системная тема.
    *
    * @param initial - Начальное значение.
-   * @returns `view` — для лица, `set` — для кода уровня.
+   * @returns `view` — для лица и для {@link LevelContext.state}, `set` — для кода уровня.
    */
   owned<T>(initial: T): { readonly view: ReadonlySignal<T>; set(value: T): void };
   /**
@@ -102,14 +103,19 @@ export interface LevelContext<Deps = Record<string, never>> {
    * эффектов уровня. Сигнал, привязанный через {@link LevelContext.bind}, в снимок уровня не
    * попадает: его источник — модель.
    *
+   * Источник — сигнал, в который можно записать значение из снимка: свой `signal`, `write` из
+   * {@link LevelContext.bind} или `view` из {@link LevelContext.owned}. `computed` (и `view` из
+   * `bind`) не годится: в режиме разработки это `TypeError` при объявлении. Типы такой источник
+   * не отсекут — `computed` по форме совпадает с сигналом.
+   *
    * @param name - Имя в снимке уровня.
-   * @param source - Сигнал состояния: свой сигнал или `view` из {@link LevelContext.owned}.
+   * @param source - Записываемый сигнал состояния.
    * @param options - `ssr: false` — не отдавать в снимок SSR (секреты); `serialize`/`parse` —
    *   значение в снимке и проверка значения из снимка.
    */
   state<T>(
     name: string,
-    source: Signal<T> | ReadonlySignal<T>,
+    source: Signal<T>,
     options?: {
       ssr?: boolean;
       serialize?(value: T): unknown;
@@ -300,7 +306,7 @@ export function levelError(code: LevelErrorCode, message: string): LevelError {
 
 /** Объявление состояния уровня. */
 interface StateEntry {
-  readonly source: Signal<unknown> | ReadonlySignal<unknown>;
+  readonly source: Signal<unknown>;
   readonly ssr?: boolean;
   readonly serialize?: (value: unknown) => unknown;
   readonly parse?: (raw: unknown) => unknown;
@@ -311,7 +317,16 @@ function writeState(entry: StateEntry, raw: unknown): void {
   const value = entry.parse ? entry.parse(raw) : raw;
   if (value === undefined) return;
   if (entry.source instanceof OwnedSignal) entry.source.set(value);
-  else (entry.source as Signal<unknown>).value = value;
+  else entry.source.value = value;
+}
+
+/** Можно ли записать `.value`: у `computed` в цепочке прототипов есть только геттер. */
+function hasValueSetter(source: object): boolean {
+  for (let proto: object | null = source; proto; proto = Object.getPrototypeOf(proto) as object) {
+    const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (descriptor) return descriptor.set !== undefined || descriptor.writable === true;
+  }
+  return false;
 }
 
 /**
@@ -320,7 +335,8 @@ function writeState(entry: StateEntry, raw: unknown): void {
  * - Зависимости проверяются до `setup`: обязательной нет в `host.deps` — `MISSING_DEP`.
  * - Опции из `with` вычисляются по зависимостям в области уровня.
  * - `setup` бросил — область снимается в обратном порядке, ошибка всплывает как есть.
- * - `setup` вернул промис — в режиме разработки `ASYNC_SETUP`.
+ * - `setup` вернул промис — в режиме разработки `ASYNC_SETUP`; замороженное лицо — `TypeError`
+ *   (хозяин добавляет лицу `dispose`).
  * - В режиме разработки запись в привязанное поле во время `setup` даёт предупреждение.
  *
  * @param spec - Спецификация уровня.
@@ -414,7 +430,19 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
       return env.ssr ? null : fallback();
     },
     state(name, source, options = {}) {
-      if (bound.has(source as Signal<unknown>)) return;
+      if (bound.has(source)) return;
+      if (
+        /* @__PURE__ */ canReadNodeEnvironment() &&
+        process.env.NODE_ENV !== 'production' &&
+        !(source instanceof OwnedSignal) &&
+        !hasValueSetter(source)
+      ) {
+        throw new TypeError(
+          `[@reformer/core] уровень «${key}»: ctx.state('${name}') получил сигнал только для ` +
+            'чтения (computed, view из ctx.bind) — в него не записать значение из снимка. ' +
+            'Передайте свой signal, write из ctx.bind или view из ctx.owned.'
+        );
+      }
       const entry = { source, ...options } as StateEntry;
       if (host.snapshot && name in host.snapshot) writeState(entry, host.snapshot[name]);
       states.set(name, entry);
@@ -477,6 +505,14 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
         'ASYNC_SETUP',
         `setup уровня «${key}» вернул промис. setup синхронный: верните лицо сразу, а загрузку ` +
           'объявите в ctx.onLoad.'
+      );
+    }
+    if (!Object.isExtensible(face)) {
+      scope.dispose();
+      throw new TypeError(
+        `[@reformer/core] уровень «${key}»: setup вернул замороженное лицо (Object.freeze). ` +
+          'Хозяин добавляет лицу dispose — верните обычный объект: наружу и так отдаются только ' +
+          'view, computed и команды.'
       );
     }
     for (const [field, before] of bound) {
