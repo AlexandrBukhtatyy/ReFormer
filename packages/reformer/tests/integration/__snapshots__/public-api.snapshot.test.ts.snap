@@ -140,10 +140,14 @@ exports[`public API — входы сабпатов > PA-02 · ./app — име�
   "Token": "тип",
   "createApp": "функция",
   "createLevel": "функция",
+  "decodeSnapshot": "функция",
   "defineLevel": "функция",
   "defineToken": "функция",
+  "encodeSnapshot": "функция",
   "optional": "функция",
   "persistSignal": "функция",
+  "readSnapshot": "функция",
+  "serializeSnapshot": "функция",
   "webStorage": "функция",
 }
 `;

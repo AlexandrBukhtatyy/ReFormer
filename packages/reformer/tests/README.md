@@ -8,6 +8,7 @@
 
 ```
 tests/
+├── app/              # вход приложения: кодек снимка   → src/app/
 ├── behaviors/        # поведение формы                 → src/form/behaviors/
 ├── core/
 │   ├── flow/         # поток шагов                     → src/form/flow/

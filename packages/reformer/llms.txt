@@ -94,6 +94,7 @@
 | `createTable`, `tableLevel`, `Table`, `ColumnDef`, `TableOptions`, `TableQuery`, `TableRow`, `TableSelection` | `@reformer/core/table`                           |
 | `createApp`, `AppState`, `AppSnapshot`, `AppPlugin`, `AppEvent`, `Register` (приложение над моделью) | `@reformer/core/app`                             |
 | `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage`, `LevelContext`, `AppEnv` | `@reformer/core/app`                             |
+| `serializeSnapshot`, `readSnapshot`, `encodeSnapshot`, `decodeSnapshot`, `AppSnapshot` (снимок SSR)   | `@reformer/core/app`                             |
 | `required`, `min`, `max`, `minLength`, `maxLength`, `email`, `pattern`, `url`, `phone`                 | `@reformer/core/validators`                      |
 | `isNumber`, `integer`, `multipleOf`, `nonNegative`, `nonZero`                                          | `@reformer/core/validators`                      |
 | `isDate`, `minDate`, `maxDate`, `pastDate`, `futureDate`, `minAge`, `maxAge`                           | `@reformer/core/validators`                      |
@@ -1413,6 +1414,11 @@ import {
   optional, // необязательная зависимость
   persistSignal, // помнить сигнал уровня в хранилище (восстановление — на старте)
   webStorage, // хранилище над localStorage
+  serializeSnapshot, // сервер: снимок приложения в <script> для HTML (Date, Map, Set, BigInt — с типами)
+  readSnapshot, // клиент: прочитать и удалить <script> со снимком
+  encodeSnapshot, // снимок в значение для своего транспорта (JSON)
+  decodeSnapshot, // обратно; другая версия формата — undefined
+  type AppSnapshot, // { v: 1, model?, levels?, local? }
 } from '@reformer/core/app';
 ```
 
@@ -8109,7 +8115,7 @@ npm install @reformer/core
 | `@reformer/core/theme`                             | `createTheme`, `themeLevel` — тема `light`, `dark`, `system` над полем модели, `inlineScript()` против мигания     |
 | `@reformer/core/language`                          | `createLanguage` и `languageLevel` — уровень языка: загрузка словаря, `<html lang>`, направление текста              |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим; `tableLevel` — то же определение для приложения и `createLevel` |
-| `@reformer/core/app`                               | `createApp` — приложение: модель, уровни по зависимостям, старт со счётчиком, снимок и гидратация; `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart` |
+| `@reformer/core/app`                               | `createApp` — приложение: модель, уровни по зависимостям, старт со счётчиком, снимок и гидратация; `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart`; `serializeSnapshot` и `readSnapshot` — снимок SSR с сервера на клиент |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
 | `@reformer/core/locale`                            | `loadCoreLocale` — загрузчик встроенных локалей (`en`, `ru`) по чанку на язык                                       |
 | `@reformer/core/locale/en`, `/locale/ru`           | синхронные модули локали — для SSR и тестов                                                                         |
@@ -9408,6 +9414,12 @@ export const tableInUrl = defineBehavior<{ table: Table<unknown>; param: string 
   сервере их нет.
 - **Хранилище** — `persistSignal(ctx, …)`, отдельная функция, а не метод контекста: её код грузят
   только уровни, которые что-то помнят.
+- **Снимок SSR** — то, что объявлено в `ctx.state`. С сервера на клиент он идёт кодеком
+  `@reformer/core/app`: `serializeSnapshot` пишет `<script>` в HTML ответа, `readSnapshot` читает
+  его на клиенте. `Date`, `Map`, `Set`, `BigInt`, `undefined`, `NaN` и `±Infinity` доезжают своими
+  типами, `Error` — именем и сообщением (без стека). Функция, символ, экземпляр класса и цикл —
+  ошибка с кодом и путём значения: приведите значение к данным в `serialize` или уберите из снимка
+  (`{ ssr: false }`).
 
 ## 160. API Reference
 
@@ -9424,6 +9436,12 @@ defineToken<F>(id: string): Token<F>;
 optional(token): Optional<typeof token>;
 persistSignal(ctx, signal, key, parse, { storage?, source? }): void;
 webStorage(storage?): StorageAdapter;
+
+// Снимок SSR: { v: 1, model?, levels?: { [ключ уровня]: { [имя ctx.state]: значение } }, local? }
+serializeSnapshot(snapshot: AppSnapshot, { id?, nonce? }): string; // сервер: <script> для HTML
+readSnapshot(id?): AppSnapshot | undefined;     // клиент: читает и удаляет <script>
+encodeSnapshot(snapshot): unknown;              // свой транспорт: значение для JSON.stringify
+decodeSnapshot(encoded): AppSnapshot | undefined; // обратно; другая версия формата — undefined
 ```
 
 Контекст `setup`:
@@ -9593,6 +9611,41 @@ export const profileLevel = defineLevel({
   },
 });
 ```
+
+### Снимок SSR: serializeSnapshot и readSnapshot
+
+Снимок приложения (`AppSnapshot`) — модель и `ctx.state` уровней в одной точке времени. Формат
+один для React, Vue и Angular.
+
+```typescript
+import { readSnapshot, serializeSnapshot } from '@reformer/core/app';
+
+// Сервер: после первых загрузок и рендера — снимок в HTML ответа, после разметки приложения.
+// < > & и U+2028/U+2029 в данных экранируются: строка </script> в данных элемент не закроет.
+const state = serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce: cspNonce });
+response.end(`<div id="root">${html}</div>${state}<script type="module" src="/client.js"></script>`);
+
+// Клиент: один раз при загрузке модуля, до рендера. Элемент удаляется, второе чтение — undefined.
+// Без SSR (нет элемента) и на сервере (нет document) — тоже undefined.
+const initialState = readSnapshot();
+```
+
+Что переживает перенос и что нет:
+
+```typescript
+ctx.state('since', since); // Date — снова Date, а не строка
+ctx.state('selected', selected); // Set — снова Set; Map, BigInt, undefined — так же
+ctx.state('error', error); // Error — имя и сообщение; стек (пути сервера) не переносится
+
+// ❌ функция, символ, экземпляр класса (URL, свой класс) — SNAPSHOT_UNSERIALIZABLE с путём:
+//    levels.billing.total — экземпляр класса Money не переносится в снимок
+// ✅ ctx.state('total', total, { serialize: (money) => money.amount, parse: toMoney })
+// ✅ ctx.state('token', token, { ssr: false }) — секреты и то, что клиент получит сам, вне снимка
+```
+
+Свой транспорт (Angular `TransferState`, ответ API) — `encodeSnapshot` и `decodeSnapshot`: тот же
+формат без `<script>`. Снимок другой версии формата `decodeSnapshot` и `readSnapshot` не читают —
+`undefined` и предупреждение в режиме разработки; приложение тогда стартует без снимка.
 
 ### Тесты уровня
 
@@ -12445,6 +12498,40 @@ app.theme.toggle(); // 'light'
 
 _Source: src/theme/create-theme.ts_
 
+### decodeSnapshot
+
+**Kind:** `function`
+
+Значение от {@link encodeSnapshot} — обратно в снимок: метки типов становятся `Date`, `Map`,
+`Set`, `BigInt`, `undefined`, `NaN` и `±Infinity`, `Error` (имя и сообщение). Значения новые:
+общих ссылок с входом у снимка нет.
+
+Снимок другой версии формата (или не снимок) не читается: ответ `undefined`, в режиме
+разработки — предупреждение. Приложение тогда стартует без снимка.
+
+**Signature:**
+```typescript
+export function decodeSnapshot(encoded: unknown): AppSnapshot | undefined
+```
+
+**Parameters:**
+- `encoded` — - Закодированный снимок, например `JSON.parse` строки от сервера.
+
+**Returns:** Снимок или `undefined`, если версия формата не `1`.
+
+**Examples:**
+
+```typescript
+import { decodeSnapshot, encodeSnapshot } from '@reformer/core/app';
+
+// Сервер: свой транспорт, например ответ API.
+const body = JSON.stringify(encodeSnapshot(snapshot));
+// Клиент:
+const initialState = decodeSnapshot(await response.json());
+```
+
+_Source: src/app/snapshot-codec.ts_
+
 ### deepEqual
 
 **Kind:** `const`
@@ -13084,6 +13171,42 @@ export function enableWhen(
 ```
 
 _Source: src/form/behaviors/operators.ts_
+
+### encodeSnapshot
+
+**Kind:** `function`
+
+Снимок в значение, которое переживает `JSON.stringify`: `Date`, `Map`, `Set`, `BigInt`,
+`undefined`, `NaN` и `±Infinity` заменяются объектами с меткой типа, вложенные — тоже. `Error`
+переносится именем и сообщением, без стека: стек раскрыл бы пути сервера.
+
+Функция, символ и экземпляр класса (кроме перечисленных) в снимок не переносятся — это
+`TypeError` с кодом `SNAPSHOT_UNSERIALIZABLE` и путём значения; цикл — `TypeError` с кодом
+`SNAPSHOT_CYCLE`. Общая ссылка в соседних ветках не цикл: она кодируется дважды. Ключи-символы и
+неперечисляемые свойства пропускаются, как в `JSON.stringify`.
+
+**Signature:**
+```typescript
+export function encodeSnapshot(snapshot: AppSnapshot): unknown
+```
+
+**Parameters:**
+- `snapshot` — - Снимок приложения.
+
+**Returns:** Закодированный снимок: обычные объекты, массивы, строки, конечные числа, `boolean` и
+`null`.
+
+**Examples:**
+
+```typescript
+import { decodeSnapshot, encodeSnapshot } from '@reformer/core/app';
+
+const encoded = encodeSnapshot({ v: 1, model: { birthDate: new Date('1990-05-01') } });
+const json = JSON.stringify(encoded); // дата — объект с меткой, а не строка
+decodeSnapshot(JSON.parse(json))?.model; // { birthDate: Date }
+```
+
+_Source: src/app/snapshot-codec.ts_
 
 ### exclusiveFlag
 
@@ -18007,6 +18130,43 @@ export type { ReadonlySignal } from '@preact/signals-core';
 
 _Source: src/signals.ts_
 
+### readSnapshot
+
+**Kind:** `function`
+
+Снимок с сервера — на клиенте: прочитать элемент `<script>` от {@link serializeSnapshot},
+удалить его из документа и раскодировать ({@link decodeSnapshot}).
+
+Элемент удаляется: данные не остаются в DOM, а повторное чтение (вторая фабрика приложения,
+горячая замена модуля) получает `undefined`. Поэтому читайте снимок один раз, при загрузке
+клиента, а не в компоненте.
+
+Без `document` (сервер), без элемента `<script>` с этим `id` (страница без SSR) — `undefined`.
+Снимок другой версии формата или испорченный JSON — тоже `undefined`, в режиме разработки с
+предупреждением: приложение стартует без снимка.
+
+**Signature:**
+```typescript
+export function readSnapshot(id: string = SNAPSHOT_ID): AppSnapshot | undefined
+```
+
+**Parameters:**
+- `id` — - `id` элемента; по умолчанию тот же, что у {@link serializeSnapshot}.
+
+**Returns:** Снимок или `undefined`.
+
+**Examples:**
+
+```typescript
+import { readSnapshot } from '@reformer/core/app';
+
+// Клиент, при загрузке модуля — до рендера:
+const app = createAppForClient({ initialState: readSnapshot() });
+hydrateRoot(root, <AppProvider app={app}><Root /></AppProvider>);
+```
+
+_Source: src/app/snapshot-codec.ts_
+
 ### Register
 
 **Kind:** `interface`
@@ -19306,6 +19466,44 @@ export type SelectionMode = 'none' | 'single' | 'multiple';
 ```
 
 _Source: src/table/types.ts_
+
+### serializeSnapshot
+
+**Kind:** `function`
+
+Снимок — в элемент `<script type="application/json">` для HTML ответа сервера. Значение
+кодируется {@link encodeSnapshot}, а символы `<`, `>`, `&`, U+2028 и U+2029 в JSON заменяются
+escape-последовательностями: строка `</script>` в данных элемент не закроет.
+
+Элемент пишется в HTML после разметки приложения; клиент читает его {@link readSnapshot}.
+
+**Signature:**
+```typescript
+export function serializeSnapshot(
+  snapshot: AppSnapshot,
+  options: { readonly id?: string; readonly nonce?: string } = {}
+): string
+```
+
+**Parameters:**
+- `snapshot` — - Снимок приложения (`app.snapshot({ for: 'ssr' })`).
+- `options` — - `id` элемента (по умолчанию `__REFORMER_STATE__` — его же ищет
+{@link readSnapshot}) и CSP-`nonce` ответа.
+
+**Returns:** HTML элемента `<script>`.
+
+**Examples:**
+
+```typescript
+import { serializeSnapshot } from '@reformer/core/app';
+
+// Сервер, после рендера:
+const html = renderToString(<AppProvider app={app}><Root /></AppProvider>);
+const state = serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce });
+response.end(`<div id="root">${html}</div>${state}<script type="module" src="/client.js"></script>`);
+```
+
+_Source: src/app/snapshot-codec.ts_
 
 ### ServerTableOptions
 

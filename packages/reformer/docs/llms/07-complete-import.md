@@ -141,6 +141,11 @@ import {
   optional, // необязательная зависимость
   persistSignal, // помнить сигнал уровня в хранилище (восстановление — на старте)
   webStorage, // хранилище над localStorage
+  serializeSnapshot, // сервер: снимок приложения в <script> для HTML (Date, Map, Set, BigInt — с типами)
+  readSnapshot, // клиент: прочитать и удалить <script> со снимком
+  encodeSnapshot, // снимок в значение для своего транспорта (JSON)
+  decodeSnapshot, // обратно; другая версия формата — undefined
+  type AppSnapshot, // { v: 1, model?, levels?, local? }
 } from '@reformer/core/app';
 ```
 

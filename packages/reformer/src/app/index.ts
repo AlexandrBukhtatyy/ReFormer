@@ -29,6 +29,9 @@
  * - `persistSignal(ctx, signal, key, parse, options?)` — помнить сигнал уровня в хранилище.
  *   Отдельная функция, а не метод контекста: её код грузят только уровни, которые что-то помнят.
  * - `webStorage()` и `StorageAdapter` — хранилище для `persistSignal` и окружения.
+ * - `serializeSnapshot(snapshot, { id?, nonce? })` и `readSnapshot(id?)` — снимок приложения
+ *   (`AppSnapshot`) с сервера на клиент в `<script>`; `encodeSnapshot` и `decodeSnapshot` — тот же
+ *   формат для своего транспорта. Кодек сохраняет `Date`, `Map`, `Set`, `BigInt` и `undefined`.
  *
  * Хелперы контекста `setup`: `bind`, `owned`, `adapter`, `state`, `command`, `target`,
  * `onStart`, `onLoad`, `track`, `settle`, `onDispose` — см. {@link LevelContext}.
@@ -66,3 +69,5 @@ export { persistSignal } from '../levels/persist-signal';
 export type { PersistSignalOptions } from '../levels/persist-signal';
 export { webStorage } from '../levels/storage';
 export type { StorageAdapter } from '../levels/storage';
+export { decodeSnapshot, encodeSnapshot, readSnapshot, serializeSnapshot } from './snapshot-codec';
+export type { AppSnapshot } from './snapshot-codec';

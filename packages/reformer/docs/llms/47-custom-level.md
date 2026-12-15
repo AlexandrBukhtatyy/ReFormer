@@ -43,6 +43,12 @@
   сервере их нет.
 - **Хранилище** — `persistSignal(ctx, …)`, отдельная функция, а не метод контекста: её код грузят
   только уровни, которые что-то помнят.
+- **Снимок SSR** — то, что объявлено в `ctx.state`. С сервера на клиент он идёт кодеком
+  `@reformer/core/app`: `serializeSnapshot` пишет `<script>` в HTML ответа, `readSnapshot` читает
+  его на клиенте. `Date`, `Map`, `Set`, `BigInt`, `undefined`, `NaN` и `±Infinity` доезжают своими
+  типами, `Error` — именем и сообщением (без стека). Функция, символ, экземпляр класса и цикл —
+  ошибка с кодом и путём значения: приведите значение к данным в `serialize` или уберите из снимка
+  (`{ ssr: false }`).
 
 ## API Reference
 
@@ -59,6 +65,12 @@ defineToken<F>(id: string): Token<F>;
 optional(token): Optional<typeof token>;
 persistSignal(ctx, signal, key, parse, { storage?, source? }): void;
 webStorage(storage?): StorageAdapter;
+
+// Снимок SSR: { v: 1, model?, levels?: { [ключ уровня]: { [имя ctx.state]: значение } }, local? }
+serializeSnapshot(snapshot: AppSnapshot, { id?, nonce? }): string; // сервер: <script> для HTML
+readSnapshot(id?): AppSnapshot | undefined;     // клиент: читает и удаляет <script>
+encodeSnapshot(snapshot): unknown;              // свой транспорт: значение для JSON.stringify
+decodeSnapshot(encoded): AppSnapshot | undefined; // обратно; другая версия формата — undefined
 ```
 
 Контекст `setup`:
@@ -228,6 +240,41 @@ export const profileLevel = defineLevel({
   },
 });
 ```
+
+### Снимок SSR: serializeSnapshot и readSnapshot
+
+Снимок приложения (`AppSnapshot`) — модель и `ctx.state` уровней в одной точке времени. Формат
+один для React, Vue и Angular.
+
+```typescript
+import { readSnapshot, serializeSnapshot } from '@reformer/core/app';
+
+// Сервер: после первых загрузок и рендера — снимок в HTML ответа, после разметки приложения.
+// < > & и U+2028/U+2029 в данных экранируются: строка </script> в данных элемент не закроет.
+const state = serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce: cspNonce });
+response.end(`<div id="root">${html}</div>${state}<script type="module" src="/client.js"></script>`);
+
+// Клиент: один раз при загрузке модуля, до рендера. Элемент удаляется, второе чтение — undefined.
+// Без SSR (нет элемента) и на сервере (нет document) — тоже undefined.
+const initialState = readSnapshot();
+```
+
+Что переживает перенос и что нет:
+
+```typescript
+ctx.state('since', since); // Date — снова Date, а не строка
+ctx.state('selected', selected); // Set — снова Set; Map, BigInt, undefined — так же
+ctx.state('error', error); // Error — имя и сообщение; стек (пути сервера) не переносится
+
+// ❌ функция, символ, экземпляр класса (URL, свой класс) — SNAPSHOT_UNSERIALIZABLE с путём:
+//    levels.billing.total — экземпляр класса Money не переносится в снимок
+// ✅ ctx.state('total', total, { serialize: (money) => money.amount, parse: toMoney })
+// ✅ ctx.state('token', token, { ssr: false }) — секреты и то, что клиент получит сам, вне снимка
+```
+
+Свой транспорт (Angular `TransferState`, ответ API) — `encodeSnapshot` и `decodeSnapshot`: тот же
+формат без `<script>`. Снимок другой версии формата `decodeSnapshot` и `readSnapshot` не читают —
+`undefined` и предупреждение в режиме разработки; приложение тогда стартует без снимка.
 
 ### Тесты уровня
 
