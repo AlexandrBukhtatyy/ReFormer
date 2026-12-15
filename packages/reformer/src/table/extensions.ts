@@ -17,10 +17,12 @@
 
 import type { Scope } from '../model/scope';
 
-/** Расширения одной таблицы: её область и созданные значения по ключу. */
+/** Расширения одной таблицы: её область, созданные значения по ключу и ключи в создании. */
 interface TableExtensions {
   readonly scope: Scope;
   readonly values: Map<symbol, unknown>;
+  /** Ключи, чья фабрика выполняется сейчас: запрос того же ключа из неё — ошибка, а не рекурсия. */
+  readonly creating: Set<symbol>;
 }
 
 /** Таблица → её расширения. Ключ — лицо таблицы из `createTable`. */
@@ -35,7 +37,7 @@ const registry = new WeakMap<object, TableExtensions>();
  */
 export function registerTable(table: object, scope: Scope): void {
   const values = new Map<symbol, unknown>();
-  registry.set(table, { scope, values });
+  registry.set(table, { scope, values, creating: new Set() });
   scope.add(() => values.clear());
 }
 
@@ -45,9 +47,12 @@ export function registerTable(table: object, scope: Scope): void {
  *
  * @param table - Лицо таблицы из `createTable`.
  * @param key - Ключ расширения.
- * @param create - Фабрика; выполняется один раз, в области таблицы.
+ * @param create - Фабрика; выполняется один раз, в области таблицы. Расширения других ключей
+ *   она запрашивать может, своё — нет. Фабрика бросила — расширение не запоминается, следующий
+ *   запрос вызовет её снова.
  * @returns Расширение.
- * @throws TypeError — `table` не таблица `createTable` этой копии ядра или таблица уже снята.
+ * @throws TypeError — `table` не таблица `createTable` этой копии ядра, таблица уже снята или
+ *   фабрика запросила расширение своего же ключа.
  *
  * @example
  * ```typescript
@@ -74,9 +79,20 @@ export function tableExtension<T>(table: object, key: symbol, create: () => T): 
         'расширение не в чем.'
     );
   }
-  const value = entry.scope.run(create);
-  entry.values.set(key, value);
-  return value;
+  if (entry.creating.has(key)) {
+    throw new TypeError(
+      `[@reformer/core/table] расширение таблицы ${String(key)} запрошено из своей же фабрики — ` +
+        'оно ещё создаётся. Внутри фабрики пользуйтесь значением, которое она строит.'
+    );
+  }
+  entry.creating.add(key);
+  try {
+    const value = entry.scope.run(create);
+    entry.values.set(key, value);
+    return value;
+  } finally {
+    entry.creating.delete(key);
+  }
 }
 
 /**

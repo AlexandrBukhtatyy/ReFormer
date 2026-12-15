@@ -4,7 +4,8 @@
  * Слой хранит своё состояние в реестре «таблица → расширения», а не в узлах модели и не в лице
  * таблицы. Проверяется: расширение создаётся лениво и одно на ключ; создаётся в области таблицы и
  * снимается вместе с ней (в том числе со стором, внутри которого собрана таблица); чужой объект и
- * снятая таблица дают понятную ошибку, а не молчаливое расширение без владельца.
+ * снятая таблица дают понятную ошибку, а не молчаливое расширение без владельца; фабрика,
+ * запросившая своё же расширение, — тоже ошибку, а не бесконечную рекурсию.
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -93,6 +94,21 @@ describe('расширения таблицы', () => {
     expect(() => tableExtension(t, EDITING, create)).toThrow(TypeError);
     expect(() => tableExtension(t, EDITING, create)).toThrow(/уже снята/);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('фабрика запросила своё расширение — ошибка вместо рекурсии; чужое — можно', () => {
+    const t = createTable<User, 'name'>({ data: USERS, columns: [{ id: 'name' }] });
+    const looped = vi.fn((): unknown => tableExtension(t, EDITING, looped));
+    expect(() => tableExtension(t, EDITING, looped)).toThrow(/Symbol\(editing\).*своей же фабрики/);
+    expect(looped).toHaveBeenCalledTimes(1);
+    expect(peekTableExtension(t, EDITING)).toBeUndefined();
+    // Фабрика бросила — ключ свободен: следующий запрос создаёт расширение заново.
+    const nested = tableExtension(t, EDITING, () => ({
+      other: tableExtension(t, OTHER, () => 'другой слой'),
+    }));
+    expect(nested.other).toBe('другой слой');
+    expect(peekTableExtension(t, EDITING)).toBe(nested);
+    t.dispose();
   });
 
   it('не таблица createTable — ошибка; peek отдаёт undefined', () => {
