@@ -7,10 +7,12 @@
  * - Правила таблицы гидратацию пропускают; фильтр и страница из одного `batch` страницу не
  *   сбрасывают.
  * - Наружу — только чтение; команды лица — команды уровня (трассировка); `settled()`.
+ * - Мелочи: `row(key)` реактивен, одинаковые ключи и сортировка без языка на сервере —
+ *   предупреждения в разработке, «вперёд» во время перезагрузки не уходит за последнюю страницу.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { batch, signal, type ReadonlySignal, type Signal } from '@preact/signals-core';
+import { batch, computed, signal, type ReadonlySignal, type Signal } from '@preact/signals-core';
 import { arrayOf, createModel } from '../../src/model/index';
 import { OwnedSignal } from '../../src/model/owned-signal';
 import { buildLevel, type LevelHost } from '../../src/levels/context';
@@ -73,6 +75,9 @@ function controlledProvider() {
   };
   return { dataProvider, calls, respond };
 }
+
+const tableWarnings = (warn: { mock: { calls: unknown[][] } }) =>
+  warn.mock.calls.map(([message]) => String(message)).filter((m) => m.includes('core/table'));
 
 describe('tableLevel — чистый setup', () => {
   it('setup не пишет в привязанное поле: страница за последней — на последнюю при старте', () => {
@@ -314,6 +319,22 @@ describe('tableLevel — лицо', () => {
     server.dispose();
   });
 
+  it('row(key) реактивен: computed над ним следует за строками страницы', () => {
+    const data = signal<readonly User[]>(USERS);
+    const t = createTable<User, 'name'>({
+      data,
+      columns: [{ id: 'name' }],
+      getRowKey: (u) => u.id,
+    });
+    const anna = computed(() => t.row('2')?.value.name);
+    expect(anna.value).toBe('анна');
+    data.value = USERS.map((u) => (u.id === 2 ? { ...u, name: 'Анна' } : u));
+    expect(anna.value).toBe('Анна');
+    data.value = USERS.filter((u) => u.id !== 2);
+    expect(anna.value).toBeUndefined();
+    t.dispose();
+  });
+
   it('команды лица — команды уровня: трассировка видит имя и аргументы', () => {
     const events: CommandEvent[] = [];
     const level = build(
@@ -402,6 +423,23 @@ describe('tableLevel — лицо', () => {
     t.dispose();
   });
 
+  it('nextPage и setPage во время перезагрузки ограничены прежним ответом', async () => {
+    const { dataProvider, calls, respond } = controlledProvider();
+    const t = createTable({ dataProvider, columns: COLUMNS, pageSize: 10 });
+    await flushMicrotasks();
+    await respond(0, USERS, 30); // три страницы
+    t.nextPage();
+    t.nextPage();
+    expect(t.refreshing.value).toBe(true);
+    t.nextPage(); // перезагрузка идёт, но последняя страница известна
+    expect(t.pageIndex.value).toBe(2);
+    t.setPage(9);
+    expect(t.pageIndex.value).toBe(2);
+    await flushMicrotasks();
+    expect(calls.at(-1)!.query.pagination.pageIndex).toBe(2);
+    t.dispose();
+  });
+
   it('tableLevel.with: опции по лицам зависимостей — язык коллации от уровня языка', () => {
     const LanguageToken = defineToken<{ code: ReadonlySignal<string> }>('test/language@1');
     const code = signal('sv');
@@ -418,5 +456,87 @@ describe('tableLevel — лицо', () => {
     code.value = 'en';
     expect(t.rows.value.map((r) => r.value.w)).toEqual(['a', 'ä', 'z']);
     t.dispose();
+  });
+});
+
+describe('tableLevel — предупреждения в разработке', () => {
+  it('одинаковые ключи getRowKey — одно предупреждение на таблицу', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const data = signal<readonly User[]>([USERS[0]!, { ...USERS[1]!, id: 1 }]);
+    const t = createTable<User, 'name'>({
+      data,
+      columns: [{ id: 'name' }],
+      getRowKey: (u) => u.id,
+    });
+    expect(t.rows.value).toHaveLength(2);
+    data.value = [...data.value, { ...USERS[2]!, id: 1 }];
+    expect(t.rows.value).toHaveLength(3);
+    expect(tableWarnings(warn)).toHaveLength(1);
+    expect(tableWarnings(warn)[0]).toMatch(/getRowKey.*«1»/);
+    t.dispose();
+  });
+
+  it('одинаковые ключи страницы сервера — то же предупреждение', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { dataProvider, respond } = controlledProvider();
+    const t = createTable({ dataProvider, columns: COLUMNS, getRowKey: () => 'один' });
+    await flushMicrotasks();
+    await respond(0, USERS.slice(0, 2), 2);
+    expect(t.rows.value).toHaveLength(2);
+    expect(tableWarnings(warn)).toHaveLength(1);
+    t.dispose();
+  });
+
+  it('уникальные ключи и production — без предупреждения', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const unique = createTable<User, 'name'>({
+      data: USERS,
+      columns: [{ id: 'name' }],
+      getRowKey: (u) => u.id,
+    });
+    expect(unique.rows.value).toHaveLength(5);
+    unique.dispose();
+    vi.stubEnv('NODE_ENV', 'production');
+    const duplicates = createTable<User, 'name'>({
+      data: USERS,
+      columns: [{ id: 'name' }],
+      getRowKey: () => 'x',
+    });
+    expect(duplicates.rows.value).toHaveLength(5);
+    duplicates.dispose();
+    expect(tableWarnings(warn)).toHaveLength(0);
+  });
+
+  it('клиентская сортировка на сервере без locale — предупреждение; с locale и на клиенте — нет', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const onServer = (locale?: () => string) =>
+      createLevel(tableLevel({ data: USERS, columns: COLUMNS, locale }), { env: { ssr: true } });
+    const unsorted = onServer();
+    expect(unsorted.rows.value).toHaveLength(5); // без сортировки коллация не нужна
+    expect(tableWarnings(warn)).toHaveLength(0);
+    unsorted.columns.name.setSort('asc');
+    expect(unsorted.rows.value[0]!.value.name).toBe('анна');
+    unsorted.columns.name.setSort('desc'); // пересортировка — то же предупреждение, не новое
+    expect(unsorted.rows.value[0]!.value.name).toBe('Иван');
+    expect(tableWarnings(warn)).toHaveLength(1);
+    expect(tableWarnings(warn)[0]).toMatch(/без locale/);
+    unsorted.dispose();
+    const withLocale = onServer(() => 'ru');
+    withLocale.columns.name.setSort('asc');
+    expect(withLocale.rows.value).toHaveLength(5);
+    withLocale.dispose();
+    const onClient = createTable<User, 'name'>({
+      data: USERS,
+      columns: [{ id: 'name', sortable: true }],
+    });
+    onClient.columns.name.setSort('asc');
+    expect(onClient.rows.value).toHaveLength(5);
+    onClient.dispose();
+    vi.stubEnv('NODE_ENV', 'production');
+    const production = onServer();
+    production.columns.name.setSort('asc');
+    expect(production.rows.value).toHaveLength(5);
+    production.dispose();
+    expect(tableWarnings(warn)).toHaveLength(1);
   });
 });

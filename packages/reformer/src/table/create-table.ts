@@ -76,11 +76,17 @@ interface Source<Row> {
   readonly refreshing: ReadonlySignal<boolean>;
   readonly error: ReadonlySignal<unknown>;
   /**
-   * Число строк известно и не устарело — по нему ограничивается номер страницы. Серверный
+   * Число строк известно и не устарело — по нему правило ограничивает номер страницы. Серверный
    * режим — после ответа, пока нет перезагрузки; клиентский — когда в массиве есть строки (пустой
    * массив — данные ещё не пришли).
    */
   readonly sized: ReadonlySignal<boolean>;
+  /**
+   * Число строк известно хотя бы по прежнему ответу — по нему команды страниц ограничивают номер.
+   * Серверный режим — после первого ответа, в том числе во время перезагрузки; клиентский — как
+   * {@link Source.sized}.
+   */
+  readonly counted: ReadonlySignal<boolean>;
   reload(): void;
   /** Дождаться загрузки страницы; клиентский режим — сразу. */
   settled(): Promise<void>;
@@ -276,9 +282,10 @@ function setupTable<Row, Id extends string>(
 
   // Ключ строки — индекс: выбор по нему ненадёжен. Без выбора индекс ничему не мешает.
   const onIndexKey = selectionMode === 'none' ? undefined : indexKeyWarning(server);
+  const onKeys = options.getRowKey ? duplicateKeyWarning() : undefined;
   const source: Source<Row> = server
-    ? serverSource(ctx, options as ServerTableOptions<Row, Id>, query, onIndexKey)
-    : clientSource(ctx, options as ClientTableOptions<Row, Id>, state, byId, onIndexKey);
+    ? serverSource(ctx, options as ServerTableOptions<Row, Id>, query, onIndexKey, onKeys)
+    : clientSource(ctx, options as ClientTableOptions<Row, Id>, state, byId, onIndexKey, onKeys);
 
   const pageCount = computed(() =>
     Math.max(1, Math.ceil(source.total.value / Math.max(1, state.pageSize.value)))
@@ -441,12 +448,20 @@ function setupTable<Row, Id extends string>(
     }),
   };
 
+  /**
+   * Последняя страница для команд: пока число строк неизвестно, границы нет. Во время
+   * перезагрузки граница — по прежнему ответу: подряд идущие «вперёд» не уходят за последнюю.
+   */
+  const commandLastPage = (): number =>
+    source.counted.peek() ? pageCount.peek() - 1 : Number.POSITIVE_INFINITY;
+
   const face: TableFace<Row, Id> = {
     mode: server ? 'server' : 'client',
     columns: faces,
     visibleColumns,
     rows,
-    row: (key: RowKey) => rows.peek().find((row) => row.key === key),
+    // Чтение внутри computed или эффекта подписывает на строки страницы.
+    row: (key: RowKey) => rows.value.find((row) => row.key === key),
     sorting: state.views.sorting,
     filters: state.filters,
     pageIndex: state.views.pageIndex,
@@ -459,10 +474,10 @@ function setupTable<Row, Id extends string>(
     error: source.error,
     selection,
     setPage: ctx.command('setPage', (index: number): void => {
-      state.pageIndex.value = Math.max(0, Math.min(Math.trunc(index), lastPage.peek()));
+      state.pageIndex.value = Math.max(0, Math.min(Math.trunc(index), commandLastPage()));
     }),
     nextPage: ctx.command('nextPage', (): void => {
-      if (state.pageIndex.peek() < lastPage.peek()) state.pageIndex.value += 1;
+      if (state.pageIndex.peek() < commandLastPage()) state.pageIndex.value += 1;
     }),
     prevPage: ctx.command('prevPage', (): void => {
       if (state.pageIndex.peek() > 0) state.pageIndex.value -= 1;
@@ -697,13 +712,37 @@ function indexKeyWarning(server: boolean): () => void {
   };
 }
 
+/**
+ * Предупреждение об одинаковых ключах `getRowKey` — одно на таблицу, в режиме разработки. Строки
+ * с одним ключом таблица не различает: выбор, лицо строки и `row(key)` у них общие.
+ */
+function duplicateKeyWarning(): (entries: readonly Entry<unknown>[]) => void {
+  let warned = false;
+  return (entries) => {
+    if (warned || !inDevelopment()) return;
+    const seen = new Set<RowKey>();
+    for (const { key } of entries) {
+      if (seen.has(key)) {
+        warned = true;
+        console.warn(
+          `[@reformer/core/table] getRowKey вернул один ключ «${key}» разным строкам: таблица их ` +
+            'не различает — выбор и лицо строки у них общие. Ключ строки должен быть уникальным.'
+        );
+        return;
+      }
+      seen.add(key);
+    }
+  };
+}
+
 /** Клиентский режим: фильтр → сортировка → страница на `computed`. */
 function clientSource<Row, Id extends string>(
   ctx: LevelContext<unknown>,
   options: ClientTableOptions<Row, Id>,
   state: ViewState,
   byId: ReadonlyMap<string, ColumnDef<Row, Id>>,
-  onIndexKey: (() => void) | undefined
+  onIndexKey: (() => void) | undefined,
+  onKeys: ((entries: readonly Entry<Row>[]) => void) | undefined
 ): Source<Row> {
   const { data, getRowKey } = options;
   const keyOf = (value: Row, index: number, model: object | undefined): RowKey => {
@@ -714,23 +753,27 @@ function clientSource<Row, Id extends string>(
   };
 
   const entries = computed<readonly Entry<Row>[]>(() => {
+    let result: readonly Entry<Row>[];
     if (isModelArraySignal(data)) {
       const values = (data as ReadonlySignal<readonly Row[]>).value;
       const facade = modelOf(data as unknown as { peek(): Row[] }) as unknown as {
         at(index: number): unknown;
       };
-      return values.map((value, index) => {
+      result = values.map((value, index) => {
         const row = facade.at(index);
         const model = row !== null && typeof row === 'object' ? (row as RowModel<Row>) : undefined;
         return { key: keyOf(value, index, model), value, model };
       });
+    } else {
+      const values = isSignal(data) ? (data as ReadonlySignal<readonly Row[]>).value : data;
+      result = (values as readonly Row[]).map((value, index) => ({
+        key: keyOf(value, index, undefined),
+        value,
+        model: undefined,
+      }));
     }
-    const values = isSignal(data) ? (data as ReadonlySignal<readonly Row[]>).value : data;
-    return (values as readonly Row[]).map((value, index) => ({
-      key: keyOf(value, index, undefined),
-      value,
-      model: undefined,
-    }));
+    onKeys?.(result);
+    return result;
   });
 
   const read = (column: ColumnDef<Row, Id>, row: Row): unknown =>
@@ -747,7 +790,18 @@ function clientSource<Row, Id extends string>(
     );
   });
 
-  const collator = computed(() => new Intl.Collator(options.locale?.(), { numeric: true }));
+  const collator = computed(() => {
+    // Коллация рантайма на сервере и в браузере разная: без языка порядок строк из HTML сервера
+    // и после гидратации может разойтись. Без языка computed не пересчитывается — одно на таблицу.
+    if (ctx.env.ssr && !options.locale && inDevelopment()) {
+      console.warn(
+        '[@reformer/core/table] клиентская сортировка на сервере без locale: коллация на сервере ' +
+          'и в браузере разная, и порядок строк после гидратации может разойтись. Задайте ' +
+          "locale: () => language.code.value или постоянный язык (() => 'ru')."
+      );
+    }
+    return new Intl.Collator(options.locale?.(), { numeric: true });
+  });
 
   const sorted = computed(() => {
     const sorting = state.sorting.value.filter((entry) => byId.has(entry.id));
@@ -784,6 +838,7 @@ function clientSource<Row, Id extends string>(
     refreshing: ctx.owned(false).view,
     error: ctx.owned<unknown>(null).view,
     sized: known,
+    counted: known,
     reload: () => {},
     settled: () => Promise.resolve(),
   };
@@ -797,7 +852,8 @@ function serverSource<Row, Id extends string>(
   ctx: LevelContext<unknown>,
   options: ServerTableOptions<Row, Id>,
   query: ReadonlySignal<TableQuery>,
-  onIndexKey: (() => void) | undefined
+  onIndexKey: (() => void) | undefined,
+  onKeys: ((entries: readonly Entry<Row>[]) => void) | undefined
 ): Source<Row> {
   const { getRowKey } = options;
   /** Первая загрузка уровня началась: до неё ресурс выключен. */
@@ -820,13 +876,15 @@ function serverSource<Row, Id extends string>(
     onIndexKey?.();
     return String(index);
   };
-  const entries = computed<readonly Entry<Row>[]>(() =>
-    (page.data.value?.rows ?? []).map((value, index) => ({
+  const entries = computed<readonly Entry<Row>[]>(() => {
+    const result = (page.data.value?.rows ?? []).map((value, index) => ({
       key: keyOf(value, index),
       value,
       model: undefined,
-    }))
-  );
+    }));
+    onKeys?.(result);
+    return result;
+  });
   return {
     all: entries,
     page: entries,
@@ -835,6 +893,7 @@ function serverSource<Row, Id extends string>(
     refreshing: page.refreshing,
     error: page.error,
     sized: computed(() => page.status.value === 'ready' && !page.refreshing.value),
+    counted: computed(() => page.data.value !== undefined),
     reload: () => page.reload(),
     settled: () => page.settled(),
   };
