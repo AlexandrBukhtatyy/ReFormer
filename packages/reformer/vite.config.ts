@@ -10,6 +10,18 @@ import { localeAssets } from '../../scripts/vite-locale-assets.mjs';
 // `*.type-test.ts` — compile-time проверки типов: их видит `tsc`, но не vitest и не сборка.
 const TEST_FILES = ['**/*.test.ts', '**/*.test.tsx', '**/*.type-test.ts'];
 
+// Входы с хуками React — клиентские модули для React Server Components (Next.js App Router):
+// файл обязан начинаться с директивы `'use client'`. В исходнике её не поставить — Rollup
+// вырезает директивы модулей при сборке, поэтому директива ставится баннером собранного входа.
+// Её наличие у всех входов с React проверяет scripts/check-exports-dist.mjs.
+const CLIENT_ENTRIES = new Set(['react']);
+
+// Мост к `useSyncExternalStore` для React 16.8 и 17 — зависимость пакета, а не часть сборки:
+// вшитый, он читал бы `process.env.NODE_ENV` уже при импорте входа и ронял бы импорт там, где
+// `process` нет. Спецификатор в сборке — с файлом: у версий моста до 1.5 нет карты `exports`, и
+// Node не разрешил бы из ESM импорт каталога `shim`.
+const SYNC_EXTERNAL_STORE_SHIM = 'use-sync-external-store/shim';
+
 export default defineConfig({
   plugins: [
     dts({ insertTypesEntry: true, exclude: TEST_FILES }),
@@ -88,9 +100,11 @@ export default defineConfig({
       formats: ['es'],
     },
     rollupOptions: {
-      external: ['react', 'react-dom', '@preact/signals-core'],
+      external: ['react', 'react-dom', '@preact/signals-core', SYNC_EXTERNAL_STORE_SHIM],
       output: {
         entryFileNames: '[name].js',
+        paths: { [SYNC_EXTERNAL_STORE_SHIM]: `${SYNC_EXTERNAL_STORE_SHIM}/index.js` },
+        banner: (chunk) => (chunk.isEntry && CLIENT_ENTRIES.has(chunk.name) ? "'use client';" : ''),
         // Чанки, собранные только из реактивной модели (src/model/**), получают стабильный
         // префикс `model-core-`. Иначе Rollup называет их по случайному модулю (`safe-effect-*`),
         // и size-limit не может их найти: лимит входа `model` мерил только реэкспорт-шим.

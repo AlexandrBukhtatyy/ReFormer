@@ -14,10 +14,11 @@
 //   check-subpaths.mjs   — «subpath реально импортируется у потребителя?» (npm pack, только ui-kit)
 //   этот скрипт          — «exports и dist описывают одно и то же?» (статически, без сборки тарбола)
 //
-// Проверяет три вещи:
+// Проверяет четыре вещи:
 //   (а) фантом  — ключ есть в exports, файла в dist нет;
 //   (б) сирота  — entry собирается vite, ключа в exports нет;
-//   (в) React   — вход, которому React не положен, не тянет его ни прямо, ни через свои чанки.
+//   (в) React   — вход, которому React не положен, не тянет его ни прямо, ни через свои чанки;
+//   (г) клиент  — вход с React начинается с директивы 'use client' (пакеты из CLIENT_DIRECTIVE).
 //
 // Направление (б) требует, чтобы `lib.entry` в vite.config.ts был литеральным объектом.
 // Там, где entry генерируется (ui-kit строит его глобом), проверка (б) пропускается —
@@ -29,6 +30,11 @@
 // стережёт исходники (границы слоёв в eslint.config.js), но не сборку: общий чанк, в который
 // rollup сложил бы хук вместе с нодой формы, вернул бы `import 'react'` в корень при чистых
 // исходниках. Поэтому замыкание импортов считается по собранному dist.
+//
+// Про (г). Хук React нельзя вызвать в серверном компоненте (React Server Components, Next.js App
+// Router): модуль с хуками объявляет себя клиентским директивой 'use client' в первой строке. В
+// исходнике её не поставить — Rollup вырезает директивы модулей, — поэтому директиву ставит
+// баннер сборки, а проверка смотрит на собранный вход.
 //
 // Использование:
 //   node scripts/check-exports-dist.mjs                     # все packages/*
@@ -95,6 +101,18 @@ const REACT_ALLOWED_ENTRIES = new Map([
  */
 const REACT_SPECIFIER =
   /^(react|react-dom|use-sync-external-store|@reformer\/(renderer-react|cdk|ui-kit)|@reformer\/core\/react)(\/|$)/;
+
+/**
+ * Пакеты, у которых каждый вход с React в замыкании импортов обязан начинаться с директивы
+ * `'use client'`. Входы остальных пакетов с React на директиву пока не проверяются.
+ */
+const CLIENT_DIRECTIVE = new Set(['@reformer/core']);
+
+/** Начинается ли модуль с директивы `'use client'`: допустимы только комментарии перед ней. */
+function hasUseClientDirective(file) {
+  const code = readFileSync(file, 'utf8').replace(/^(?:\s+|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*/, '');
+  return /^(['"])use client\1/.test(code);
+}
 
 /** Спецификаторы модуля: `from '…'`, `import '…'` и `import('…')`. */
 function importSpecifiers(file) {
@@ -201,6 +219,30 @@ function checkPackage(pkgDir) {
     reactNote = `; ${checked} вход(ов) без React`;
   }
 
+  // (г) вход с React — клиентский модуль: директива 'use client' первой строкой.
+  let clientNote = '';
+  if (CLIENT_DIRECTIVE.has(pkg.name)) {
+    const missing = [];
+    let clients = 0;
+    for (const [key, value] of Object.entries(pkg.exports)) {
+      if (key.includes('*')) continue;
+      const target = exportTargets(value).find((t) => typeof t === 'string' && t.endsWith('.js'));
+      if (!target) continue; // не модуль: JSON-копия локали
+      const entryFile = path.join(pkgDir, target);
+      if (!existsSync(entryFile) || reactImportChain(entryFile) === null) continue;
+      clients++;
+      if (!hasUseClientDirective(entryFile)) missing.push(`${key} → ${target}`);
+    }
+    if (missing.length > 0) {
+      problems.push(
+        `${missing.length} вход(ов) с React без директивы 'use client' в первой строке — ` +
+          'серверный компонент выполнил бы хуки как серверный код:\n' +
+          missing.map((entry) => `    ${entry}`).join('\n')
+      );
+    }
+    clientNote = `; входов с React под 'use client': ${clients}`;
+  }
+
   if (problems.length > 0) {
     return { ok: false, name: pkg.name, message: problems.join('\n  ') };
   }
@@ -208,7 +250,7 @@ function checkPackage(pkgDir) {
   return {
     ok: true,
     name: pkg.name,
-    message: `${count} экспортов сходятся с dist/${skipped}${reactNote}`,
+    message: `${count} экспортов сходятся с dist/${skipped}${reactNote}${clientNote}`,
   };
 }
 
@@ -221,7 +263,8 @@ if (results.some((r) => !r.ok)) {
   console.error(
     '\n  Правьте карту `exports` и `lib.entry` в vite.config.ts вместе — это два ручных\n' +
       '  списка одного и того же. Всё, чего нет в exports, для потребителя не существует,\n' +
-      '  даже если файл собран и лежит в тарболе.'
+      '  даже если файл собран и лежит в тарболе. Директиву "use client" входу ставит\n' +
+      '  баннер сборки (`output.banner` в vite.config.ts).'
   );
   process.exit(1);
 }

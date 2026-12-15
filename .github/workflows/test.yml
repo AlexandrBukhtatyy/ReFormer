@@ -332,6 +332,7 @@ jobs:
         # exports не объявлен → при strict exports недоступен, даже лёжа в тарболе.
         # Так после «split date validator into atomic validators» остался мёртвый
         # ./validators/date, а 7 собранных date-валидаторов были недостижимы.
+        # Заодно: входы ядра без React его не тянут, а вход с React начинается с 'use client'.
         # Идёт после всех build-шагов: проверяются dist/ всех packages/*.
         run: npm run check:exports-dist
 
@@ -348,7 +349,9 @@ jobs:
         # он работает: бандлер подставляет значение. Но пакет, загруженный как ГОЛЫЙ ESM
         # (import map, web-component, Module Federation без прогона через define), получает
         # `ReferenceError: process is not defined` — падение не там, где ошибка, и не с тем
-        # сообщением. Проверка узкая: только пакеты, обязанные работать без сборщика.
+        # сообщением. Проверка узкая: только пакеты, обязанные работать без сборщика. Ядро
+        # читает NODE_ENV намеренно, после проверки среды, — его dist импортируется в Node без
+        # `process`, и на нём проходит сценарий модели и формы.
         run: npm run check:no-node-globals
 
       - name: ajv isolation
