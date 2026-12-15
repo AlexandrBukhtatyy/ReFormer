@@ -192,6 +192,36 @@ describe('transformValue (signals)', () => {
     }
   });
 
+  it('три transformValue с несовместимой нормализацией: цепочка ширится, бюджет её обрывает', async () => {
+    const m = createModel<{ code: string }>({ code: '' });
+    // Каждая запись будит два других правила: цепочка растёт вдвое за раунд, и предел раундов до
+    // неё не доходит. Страховка прогона: без бюджета нормализации сдадутся здесь, а не повесят воркер.
+    let calls = 0;
+    const tired = (): boolean => ++calls > 200_000;
+    transformValue(m.$.code, (v) => (tired() ? v : v.toUpperCase()));
+    transformValue(m.$.code, (v) => (tired() ? v : v.toLowerCase()));
+    transformValue(m.$.code, (v) =>
+      tired() ? v : v.charAt(0).toUpperCase() + v.slice(1).toLowerCase()
+    );
+    await tick(); // первые прогоны правил над пустым полем ничего не пишут
+    calls = 0;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      m.code = 'aB';
+      await deferredWritesSettled();
+
+      // Запись начинает три цепочки — по одной на правило; каждая не больше бюджета, сообщение одно.
+      expect(calls).toBeLessThanOrEqual(30_000);
+      expect(errors).toHaveBeenCalledTimes(1);
+      const message = String(errors.mock.calls[0]![1]);
+      expect(message).toContain('поставила 10000 записей');
+      expect(message).toContain('Поля-участники: «code».');
+      expect(deferredWritesSettled()).toBeUndefined();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it('сбой нормализации получает обработчик onDeferredWriteError', async () => {
     const m = createModel<{ code: string }>({ code: '' });
     const failure = new Error('нормализация упала');

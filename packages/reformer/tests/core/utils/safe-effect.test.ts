@@ -284,6 +284,55 @@ describe('предел цепочки отложенных записей', () =
     expect(deferredWritesSettled()).toBeUndefined();
   });
 
+  it('ширящаяся цепочка обрывается бюджетом записей задолго до 1000-го раунда', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let runs = 0;
+    let deepest = 0;
+    // Каждая запись ставит две — цепочка растёт вдвое за раунд, как спор трёх нормализаций.
+    const fork = (round: number) => (): void => {
+      runs++;
+      deepest = Math.max(deepest, round);
+      // Страховка прогона: без бюджета цепочка кончится здесь, а не повесит воркер.
+      if (runs >= 100_000) return;
+      runOutsideEffect(fork(round + 1));
+      runOutsideEffect(fork(round + 1));
+    };
+    runOutsideEffect(fork(1));
+
+    await deferredWritesSettled();
+
+    // Бюджет — записи всей цепочки: выполнены ровно 10 000, остальные отброшены.
+    expect(runs).toBe(10_000);
+    expect(deepest).toBeLessThan(20);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    expect(loggedMessage(errSpy)).toContain('цепочка поставила 10000 записей и не затихла');
+    expect(deferredWritesSettled()).toBeUndefined();
+  });
+
+  it('бюджет — 10 000 записей цепочки: на границе без ошибки, сверх неё — обрыв', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let runs = 0;
+    const leaf = (): void => {
+      runs++;
+    };
+    // Одна запись ставит остальные в одном раунде: цепочка неглубокая, но широкая.
+    const spread = (count: number) => (): void => {
+      runs++;
+      for (let i = 0; i < count; i++) runOutsideEffect(leaf);
+    };
+
+    runOutsideEffect(spread(9_999));
+    await deferredWritesSettled();
+    expect(runs).toBe(10_000);
+    expect(errSpy).not.toHaveBeenCalled();
+
+    runs = 0;
+    runOutsideEffect(spread(10_000));
+    await deferredWritesSettled();
+    expect(runs).toBe(10_000);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('цепочка ровно в 1000 раундов сходится без ошибки', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     let runs = 0;
