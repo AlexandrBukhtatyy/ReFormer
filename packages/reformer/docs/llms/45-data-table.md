@@ -21,7 +21,8 @@
 
 ```typescript
 createTable({
-  columns: [{ id, value?, sortable?, filterable?, compare?, match?, initialFilter?, visible?, meta? }],
+  columns: [{ id, value?, sortable?, filterable?, compare?, match?, filter?, initialFilter?, visible?, meta? }],
+  // filter — привязка фильтра колонки к сигналу (полю модели), как поля state
   data: model.$.rows | signal | array, // или dataProvider: (query, { signal }) => Promise<{ rows, total }>
   getRowKey?: (row) => string | number,
   pageSize?: number, // 10
@@ -82,6 +83,27 @@ const table = createTable({ dataProvider, columns, state: { pageIndex } });
 // Клиентский режим — так же: пока массив модели пуст (данные грузятся), страница на месте;
 // пришли строки — номер страницы не дальше последней.
 ```
+
+### Фильтр колонки в поле модели
+
+```typescript
+const app = createStore(() => {
+  const model = createModel({ search: { name: '' }, users: arrayOf(blankUser, users) });
+  const table = createTable({
+    data: model.$.users,
+    columns: [{ id: 'name', filterable: true, filter: model.$.search.name }],
+    getRowKey: (u) => u.id,
+  });
+  return { model, table };
+});
+
+app.model.search.name = 'ив'; // поле поиска формы или адрес: фильтр и первая страница
+app.table.columns.name.setFilter('ан'); // пишет в model.search.name
+app.table.columns.name.clearFilter(); // '' — строковое поле остаётся строкой, иначе null
+```
+
+Фильтр привязанной колонки — значение сигнала: `initialFilter` и ключ колонки в `state.filters`
+не читаются, `table.filters` и `table.query.filters` объединяют карту и привязанные колонки.
 
 ## Anti-patterns
 

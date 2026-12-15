@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { computed, signal } from '@preact/signals-core';
-import { arrayOf, createModel, createStore } from '../../src/model/index';
+import { arrayOf, createModel, createStore, watchField } from '../../src/model/index';
 import { createTable, type SortEntry } from '../../src/table/index';
 
 type User = { id: number; name: string; role: string; age: number | null };
@@ -310,6 +310,131 @@ describe('createTable (client) — фильтры и страницы', () => {
     expect(pageIndex.value).toBe(7);
     data.value = USERS; // 3 страницы
     expect(pageIndex.value).toBe(2);
+    t.dispose();
+  });
+});
+
+describe('createTable (client) — фильтр колонки, привязанный к полю модели', () => {
+  type Filters = { name: string; age: number | null };
+
+  function boundApp(filters: Partial<Filters> = {}) {
+    return createStore(() => {
+      const model = createModel({
+        filters: { name: '', age: null as number | null, ...filters },
+        users: arrayOf(() => ({ id: 0, name: '', role: '', age: null as number | null }), USERS),
+      });
+      const map = signal<Record<string, unknown>>({});
+      const table = createTable<User, 'name' | 'role' | 'age'>({
+        data: model.$.users,
+        columns: [
+          { id: 'name', filterable: true, filter: model.$.filters.name },
+          { id: 'role', filterable: true },
+          { id: 'age', filterable: true, filter: model.$.filters.age },
+        ],
+        getRowKey: (u) => u.id,
+        pageSize: 2,
+        state: { filters: map },
+      });
+      return { model, table, map };
+    });
+  }
+
+  it('значение поля на старте — фильтр колонки; пустое значение — фильтра нет', () => {
+    const app = boundApp({ name: 'анн' });
+    expect(app.table.columns.name.filter.value).toBe('анн');
+    expect(app.table.columns.age.filter.value).toBeUndefined();
+    expect(app.table.filters.value).toEqual({ name: 'анн' });
+    expect(names(app.table)).toEqual(['анна']);
+    expect(app.table.query.value.filters).toEqual({ name: 'анн' });
+    app.dispose();
+  });
+
+  it('внешняя запись в поле (адрес, форма) — фильтр и первая страница', () => {
+    const app = boundApp();
+    app.table.setPage(2);
+    app.model.filters.name = 'и';
+    expect(app.table.pageIndex.value).toBe(0);
+    expect(app.table.filters.value).toEqual({ name: 'и' });
+    expect(names(app.table)).toEqual(['Иван', 'Борис']);
+    expect(app.table.total.value).toBe(2);
+    app.dispose();
+  });
+
+  it('setFilter пишет в поле модели; сброс — пустое значение того же вида', () => {
+    const app = boundApp();
+    app.table.setPage(1);
+    app.table.columns.name.setFilter('анн');
+    expect(app.model.filters.name).toBe('анн');
+    expect(app.table.pageIndex.value).toBe(0);
+    app.table.columns.age.setFilter(30);
+    expect(app.model.filters.age).toBe(30);
+    expect(app.table.filters.value).toEqual({ name: 'анн', age: 30 });
+    expect(app.table.total.value).toBe(0);
+    app.table.columns.name.clearFilter();
+    expect(app.model.filters.name).toBe(''); // строковое поле остаётся строкой
+    app.table.columns.age.setFilter(undefined);
+    expect(app.model.filters.age).toBeNull();
+    expect(app.table.filters.value).toEqual({});
+    expect(app.table.total.value).toBe(5);
+    app.dispose();
+  });
+
+  it('повтор и сброс пустого — без записи в поле', () => {
+    const app = boundApp({ name: 'ив' });
+    let writes = 0;
+    watchField(app.model.$.filters.name, () => writes++);
+    app.table.columns.name.setFilter('ив');
+    app.table.columns.age.clearFilter();
+    expect(writes).toBe(0);
+    app.table.columns.name.setFilter(null);
+    expect(writes).toBe(1);
+    expect(app.model.filters.name).toBe('');
+    app.dispose();
+  });
+
+  it('clearFilters сбрасывает и привязанные фильтры, и карту', () => {
+    const app = boundApp({ name: 'а', age: 25 });
+    app.table.columns.role.setFilter('user');
+    app.table.setPage(1);
+    expect(app.table.filters.value).toEqual({ role: 'user', name: 'а', age: 25 });
+    app.table.clearFilters();
+    expect(app.model.filters.name).toBe('');
+    expect(app.model.filters.age).toBeNull();
+    expect(app.map.value).toEqual({});
+    expect(app.table.filters.value).toEqual({});
+    expect(app.table.pageIndex.value).toBe(0);
+    app.dispose();
+  });
+
+  it('ключ привязанной колонки в карте и initialFilter не читаются; запись в него страницу не сбрасывает', () => {
+    const name = signal<unknown>('');
+    const map = signal<Record<string, unknown>>({ name: 'не читается' });
+    const pageIndex = signal(1);
+    const t = createTable<User, 'name'>({
+      data: USERS,
+      columns: [{ id: 'name', filterable: true, filter: name, initialFilter: 'тоже нет' }],
+      pageSize: 2,
+      state: { filters: map, pageIndex },
+    });
+    expect(t.filters.value).toEqual({});
+    expect(t.total.value).toBe(5);
+    const before = t.filters.value;
+    map.value = { name: 'другое' };
+    name.value = null; // пустое вместо пустого — фильтры те же
+    expect(t.filters.value).toBe(before);
+    expect(pageIndex.value).toBe(1);
+    t.dispose();
+  });
+
+  it('без filterable команды фильтра не пишут в поле, внешняя запись фильтрует', () => {
+    const role = signal<unknown>(null);
+    const t = createTable<User, 'role'>({ data: USERS, columns: [{ id: 'role', filter: role }] });
+    t.columns.role.setFilter('admin');
+    expect(role.value).toBeNull();
+    role.value = 'admin';
+    expect(t.total.value).toBe(2);
+    t.clearFilters(); // сброс — команда таблицы, а не колонки: снимает и такой фильтр
+    expect(role.value).toBe('');
     t.dispose();
   });
 });

@@ -10,7 +10,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@preact/signals-core';
-import { createStore, defineBehavior, watchField } from '../../src/model/index';
+import { createModel, createStore, defineBehavior, watchField } from '../../src/model/index';
 import { createTable, type TablePage, type TableQuery } from '../../src/table/index';
 import { deferred, flushMicrotasks, type Deferred } from '../test-utils/async';
 
@@ -94,6 +94,41 @@ describe('createTable (server) — запросы', () => {
       pagination: { pageIndex: 0 },
     });
     t.dispose();
+  });
+
+  it('фильтр колонки в поле модели: внешняя запись и setFilter — по одному запросу', async () => {
+    const { dataProvider, calls, respond } = controlledProvider();
+    const app = createStore(() => {
+      const model = createModel({ search: { customer: 'ив' } });
+      const table = createTable({
+        dataProvider,
+        columns: [
+          { id: 'id', sortable: true },
+          { id: 'customer', filterable: true, filter: model.$.search.customer },
+        ],
+      });
+      return { model, table };
+    });
+    await flushMicrotasks();
+    expect(calls[0]!.query.filters).toEqual({ customer: 'ив' });
+    await respond(0, [order(1)], 50);
+    app.table.setPage(3);
+    await flushMicrotasks();
+    await respond(1, [order(31)], 50);
+    app.model.search.customer = 'ан'; // адрес или форма поиска
+    await flushMicrotasks();
+    expect(calls).toHaveLength(3);
+    expect(calls[2]!.query).toMatchObject({
+      filters: { customer: 'ан' },
+      pagination: { pageIndex: 0 },
+    });
+    await respond(2, [order(2)], 50);
+    app.table.columns.customer.clearFilter();
+    await flushMicrotasks();
+    expect(calls).toHaveLength(4);
+    expect(calls[3]!.query.filters).toEqual({});
+    expect(app.model.search.customer).toBe('');
+    app.dispose();
   });
 
   it('новый запрос отменяет устаревший, его ответ не применяется', async () => {

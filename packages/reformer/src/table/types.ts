@@ -106,7 +106,16 @@ export interface ColumnDef<Row, Id extends string = string> {
    * регистра, массив — значение из списка, прочее — равенство.
    */
   match?: (value: unknown, filter: unknown) => boolean;
-  /** Фильтр на старте. */
+  /**
+   * Привязка фильтра колонки к сигналу — обычно к полю модели (`model.$.filters.name`), как поля
+   * `state`. Фильтр колонки — значение сигнала; пустое (`''`, `null`, `undefined`) — фильтра нет.
+   * `setFilter` пишет в сигнал; сброс (`clearFilter`, `clearFilters`, пустое значение) пишет `''`
+   * в строку и `null` в значение другого вида. Внешняя запись в сигнал, как и `setFilter`,
+   * возвращает на первую страницу. С привязкой `initialFilter` и ключ колонки в `state.filters`
+   * не читаются: значение фильтра — в сигнале.
+   */
+  filter?: Signal<unknown>;
+  /** Фильтр на старте. С привязкой `filter` не читается. */
   initialFilter?: unknown;
   /** Колонка видна на старте. По умолчанию `true`. */
   visible?: boolean;
@@ -121,6 +130,10 @@ export interface ColumnDef<Row, Id extends string = string> {
  */
 export interface TableStateBindings {
   sorting?: Signal<readonly SortEntry[]>;
+  /**
+   * Карта фильтров колонок. Фильтр колонки с привязкой `ColumnDef.filter` живёт в её сигнале, а не
+   * в этой карте; `table.filters` объединяет то и другое.
+   */
   filters?: Signal<TableFilters>;
   pageIndex?: Signal<number>;
   pageSize?: Signal<number>;
@@ -271,6 +284,7 @@ export interface Table<Row, Id extends string = string> {
   /** Строка текущей страницы по ключу. */
   row(key: RowKey): TableRow<Row> | undefined;
   readonly sorting: ReadonlySignal<readonly SortEntry[]>;
+  /** Активные фильтры — и из карты, и из сигналов колонок с привязкой `ColumnDef.filter`. */
   readonly filters: ReadonlySignal<TableFilters>;
   readonly pageIndex: ReadonlySignal<number>;
   readonly pageSize: ReadonlySignal<number>;

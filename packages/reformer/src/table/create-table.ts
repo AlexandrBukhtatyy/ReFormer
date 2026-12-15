@@ -12,10 +12,17 @@ import { watchField } from '../model/behaviors-value';
 import { isModelArraySignal } from '../model/model-signals-proxy';
 import { modelOf } from '../model/model-value-proxy';
 import { rowKeyOf } from '../model/row-key';
-import { createStore } from '../model/scope';
+import { createStore, shallowEqual } from '../model/scope';
 import { resource } from '../resource/resource';
 import type { AsyncStatus } from '../resource/machine';
-import { defaultCompare, defaultMatch, isEmptyFilter, nextDirection, withSort } from './pipeline';
+import {
+  clearedFilter,
+  defaultCompare,
+  defaultMatch,
+  isEmptyFilter,
+  nextDirection,
+  withSort,
+} from './pipeline';
 import type {
   ClientTableOptions,
   ColumnDef,
@@ -61,7 +68,12 @@ interface Source<Row> {
 /** Состояние вида: свои сигналы или привязанные поля модели. */
 interface ViewState {
   readonly sorting: Signal<readonly SortEntry[]>;
-  readonly filters: Signal<TableFilters>;
+  /** Карта фильтров колонок без своей привязки: поле `state.filters` или свой сигнал. */
+  readonly filterMap: Signal<TableFilters>;
+  /** Сигналы фильтров колонок с привязкой `ColumnDef.filter`: id колонки → сигнал. */
+  readonly columnFilters: ReadonlyMap<string, Signal<unknown>>;
+  /** Активные фильтры: карта плюс непустые привязанные фильтры колонок. */
+  readonly filters: ReadonlySignal<TableFilters>;
   readonly pageIndex: Signal<number>;
   readonly pageSize: Signal<number>;
   readonly selected: Signal<ReadonlySet<RowKey>>;
@@ -84,8 +96,9 @@ const emptyKeys = (): ReadonlySet<RowKey> => new Set<RowKey>();
  *
  * Команды держат инварианты сами: новый фильтр и новый размер страницы возвращают на первую
  * страницу в той же записи, поэтому одно действие даёт один запрос. Те же правила следят и за
- * внешними записями в привязанные поля (`state`): фильтр сменился — первая страница; строк
- * стало меньше — номер страницы не дальше последней; строки пропали — их ключи уходят из выбора.
+ * внешними записями в привязанные поля (`state` и `filter` колонки): фильтр сменился — первая
+ * страница; строк стало меньше — номер страницы не дальше последней; строки пропали — их ключи
+ * уходят из выбора.
  * Номер страницы ограничивается, только когда число строк известно: в серверном режиме — после
  * ответа, в клиентском — на непустом массиве. Страница из адреса переживает загрузку данных.
  *
@@ -327,7 +340,11 @@ export function createTable<Row, const Id extends string = string>(
       },
       clearFilters(): void {
         batch(() => {
-          if (Object.keys(state.filters.peek()).length > 0) state.filters.value = {};
+          if (Object.keys(state.filterMap.peek()).length > 0) state.filterMap.value = {};
+          for (const bound of state.columnFilters.values()) {
+            const current = bound.peek();
+            if (!isEmptyFilter(current)) bound.value = clearedFilter(current);
+          }
           state.pageIndex.value = 0;
         });
       },
@@ -340,21 +357,52 @@ export function createTable<Row, const Id extends string = string>(
 /** Состояние вида: привязанные поля из `state` или свои сигналы с начальными значениями. */
 function createViewState<Row, Id extends string>(options: TableOptions<Row, Id>): ViewState {
   const bound = options.state ?? {};
+  const columnFilters = new Map<string, Signal<unknown>>();
   const initialFilters: TableFilters = {};
   for (const column of options.columns) {
-    if (!isEmptyFilter(column.initialFilter)) initialFilters[column.id] = column.initialFilter;
+    if (column.filter) columnFilters.set(column.id, column.filter);
+    else if (!isEmptyFilter(column.initialFilter)) initialFilters[column.id] = column.initialFilter;
   }
   const initialHidden = new Set(
     options.columns.filter((column) => column.visible === false).map((column) => column.id)
   );
+  const filterMap = bound.filters ?? signal<TableFilters>(initialFilters);
   return {
     sorting: bound.sorting ?? signal<readonly SortEntry[]>([]),
-    filters: bound.filters ?? signal<TableFilters>(initialFilters),
+    filterMap,
+    columnFilters,
+    filters: columnFilters.size === 0 ? filterMap : mergeFilters(filterMap, columnFilters),
     pageIndex: bound.pageIndex ?? signal(0),
     pageSize: bound.pageSize ?? signal(options.pageSize ?? 10),
     selected: bound.selected ?? signal<ReadonlySet<RowKey>>(emptyKeys()),
     hidden: bound.hidden ?? signal<ReadonlySet<string>>(initialHidden),
   };
+}
+
+/**
+ * Активные фильтры: карта без колонок с привязкой плюс их непустые сигналы. Пересчёт с тем же
+ * составом отдаёт прежний объект: иначе правило «новый фильтр — первая страница» и ключ загрузки
+ * серверного режима сработали бы на запись, которая фильтров не изменила (ключ привязанной
+ * колонки в карте, пустое значение вместо пустого).
+ */
+function mergeFilters(
+  filterMap: ReadonlySignal<TableFilters>,
+  columnFilters: ReadonlyMap<string, ReadonlySignal<unknown>>
+): ReadonlySignal<TableFilters> {
+  let previous: TableFilters | undefined;
+  return computed(() => {
+    const merged: TableFilters = {};
+    for (const [id, value] of Object.entries(filterMap.value)) {
+      if (!columnFilters.has(id)) merged[id] = value;
+    }
+    for (const [id, bound] of columnFilters) {
+      const value = bound.value;
+      if (!isEmptyFilter(value)) merged[id] = value;
+    }
+    if (previous !== undefined && shallowEqual(previous, merged)) return previous;
+    previous = merged;
+    return merged;
+  });
 }
 
 /** Лицо колонки: сигналы её состояния и команды. */
@@ -380,16 +428,27 @@ function columnFace<Row, Id extends string>(
       multiSort && (options?.multi ?? false)
     );
   };
+  const bound = state.columnFilters.get(id);
   const setFilter = (value: unknown): void => {
     if (!filterable) return;
-    const current = state.filters.peek();
     const empty = isEmptyFilter(value);
+    if (bound) {
+      // Привязка: фильтр — значение сигнала, сброс пишет пустое значение того же вида.
+      const current = bound.peek();
+      if (empty ? isEmptyFilter(current) : Object.is(current, value)) return;
+      batch(() => {
+        bound.value = empty ? clearedFilter(current) : value;
+        state.pageIndex.value = 0;
+      });
+      return;
+    }
+    const current = state.filterMap.peek();
     if (empty ? !(id in current) : Object.is(current[id], value)) return;
     const next: TableFilters = { ...current };
     if (empty) delete next[id];
     else next[id] = value;
     batch(() => {
-      state.filters.value = next;
+      state.filterMap.value = next;
       state.pageIndex.value = 0;
     });
   };

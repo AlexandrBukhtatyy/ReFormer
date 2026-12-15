@@ -9056,7 +9056,8 @@ export function mount(element: HTMLElement, { language }: { language: Language }
 
 ```typescript
 createTable({
-  columns: [{ id, value?, sortable?, filterable?, compare?, match?, initialFilter?, visible?, meta? }],
+  columns: [{ id, value?, sortable?, filterable?, compare?, match?, filter?, initialFilter?, visible?, meta? }],
+  // filter — привязка фильтра колонки к сигналу (полю модели), как поля state
   data: model.$.rows | signal | array, // или dataProvider: (query, { signal }) => Promise<{ rows, total }>
   getRowKey?: (row) => string | number,
   pageSize?: number, // 10
@@ -9117,6 +9118,27 @@ const table = createTable({ dataProvider, columns, state: { pageIndex } });
 // Клиентский режим — так же: пока массив модели пуст (данные грузятся), страница на месте;
 // пришли строки — номер страницы не дальше последней.
 ```
+
+### Фильтр колонки в поле модели
+
+```typescript
+const app = createStore(() => {
+  const model = createModel({ search: { name: '' }, users: arrayOf(blankUser, users) });
+  const table = createTable({
+    data: model.$.users,
+    columns: [{ id: 'name', filterable: true, filter: model.$.search.name }],
+    getRowKey: (u) => u.id,
+  });
+  return { model, table };
+});
+
+app.model.search.name = 'ив'; // поле поиска формы или адрес: фильтр и первая страница
+app.table.columns.name.setFilter('ан'); // пишет в model.search.name
+app.table.columns.name.clearFilter(); // '' — строковое поле остаётся строкой, иначе null
+```
+
+Фильтр привязанной колонки — значение сигнала: `initialFilter` и ключ колонки в `state.filters`
+не читаются, `table.filters` и `table.query.filters` объединяют карту и привязанные колонки.
 
 ## 150. Anti-patterns
 
@@ -10371,7 +10393,16 @@ export interface ColumnDef<Row, Id extends string = string> {
    * регистра, массив — значение из списка, прочее — равенство.
    */
   match?: (value: unknown, filter: unknown) => boolean;
-  /** Фильтр на старте. */
+  /**
+   * Привязка фильтра колонки к сигналу — обычно к полю модели (`model.$.filters.name`), как поля
+   * `state`. Фильтр колонки — значение сигнала; пустое (`''`, `null`, `undefined`) — фильтра нет.
+   * `setFilter` пишет в сигнал; сброс (`clearFilter`, `clearFilters`, пустое значение) пишет `''`
+   * в строку и `null` в значение другого вида. Внешняя запись в сигнал, как и `setFilter`,
+   * возвращает на первую страницу. С привязкой `initialFilter` и ключ колонки в `state.filters`
+   * не читаются: значение фильтра — в сигнале.
+   */
+  filter?: Signal<unknown>;
+  /** Фильтр на старте. С привязкой `filter` не читается. */
   initialFilter?: unknown;
   /** Колонка видна на старте. По умолчанию `true`. */
   visible?: boolean;
@@ -11525,8 +11556,9 @@ _Source: src/form/submission.ts_
 
 Команды держат инварианты сами: новый фильтр и новый размер страницы возвращают на первую
 страницу в той же записи, поэтому одно действие даёт один запрос. Те же правила следят и за
-внешними записями в привязанные поля (`state`): фильтр сменился — первая страница; строк
-стало меньше — номер страницы не дальше последней; строки пропали — их ключи уходят из выбора.
+внешними записями в привязанные поля (`state` и `filter` колонки): фильтр сменился — первая
+страница; строк стало меньше — номер страницы не дальше последней; строки пропали — их ключи
+уходят из выбора.
 Номер страницы ограничивается, только когда число строк известно: в серверном режиме — после
 ответа, в клиентском — на непустом массиве. Страница из адреса переживает загрузку данных.
 
@@ -18750,6 +18782,7 @@ export interface Table<Row, Id extends string = string> {
   /** Строка текущей страницы по ключу. */
   row(key: RowKey): TableRow<Row> | undefined;
   readonly sorting: ReadonlySignal<readonly SortEntry[]>;
+  /** Активные фильтры — и из карты, и из сигналов колонок с привязкой `ColumnDef.filter`. */
   readonly filters: ReadonlySignal<TableFilters>;
   readonly pageIndex: ReadonlySignal<number>;
   readonly pageSize: ReadonlySignal<number>;
@@ -18966,6 +18999,10 @@ _Source: src/table/types.ts_
 ```typescript
 export interface TableStateBindings {
   sorting?: Signal<readonly SortEntry[]>;
+  /**
+   * Карта фильтров колонок. Фильтр колонки с привязкой `ColumnDef.filter` живёт в её сигнале, а не
+   * в этой карте; `table.filters` объединяет то и другое.
+   */
   filters?: Signal<TableFilters>;
   pageIndex?: Signal<number>;
   pageSize?: Signal<number>;

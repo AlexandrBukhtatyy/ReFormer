@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  clearedFilter,
   defaultCompare,
   defaultMatch,
   isEmptyFilter,
@@ -71,5 +72,13 @@ describe('цикл сортировки', () => {
   it('isEmptyFilter: undefined, null и пустая строка', () => {
     expect([undefined, null, ''].every(isEmptyFilter)).toBe(true);
     expect([0, false, ' ', []].some(isEmptyFilter)).toBe(false);
+  });
+
+  it('clearedFilter: строке — пустая строка, значению другого вида — null', () => {
+    expect(clearedFilter('ив')).toBe('');
+    expect(clearedFilter('')).toBe('');
+    expect(clearedFilter(30)).toBeNull();
+    expect(clearedFilter(['admin'])).toBeNull();
+    expect(clearedFilter(undefined)).toBeNull();
   });
 });
