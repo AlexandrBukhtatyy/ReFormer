@@ -50,7 +50,10 @@ interface Source<Row> {
   readonly status: ReadonlySignal<AsyncStatus>;
   readonly refreshing: ReadonlySignal<boolean>;
   readonly error: ReadonlySignal<unknown>;
-  /** Число строк известно: можно ограничивать номер страницы сверху. */
+  /**
+   * Число строк известно: можно ограничивать номер страницы сверху. Серверный режим — после
+   * ответа, клиентский — когда в массиве есть строки (пустой массив — данные ещё не пришли).
+   */
   readonly settled: ReadonlySignal<boolean>;
   reload(): void;
 }
@@ -83,6 +86,8 @@ const emptyKeys = (): ReadonlySet<RowKey> => new Set<RowKey>();
  * страницу в той же записи, поэтому одно действие даёт один запрос. Те же правила следят и за
  * внешними записями в привязанные поля (`state`): фильтр сменился — первая страница; строк
  * стало меньше — номер страницы не дальше последней; строки пропали — их ключи уходят из выбора.
+ * Номер страницы ограничивается, только когда число строк известно: в серверном режиме — после
+ * ответа, в клиентском — на непустом массиве. Страница из адреса переживает загрузку данных.
  *
  * Таблица принадлежит текущей области (`createStore`) и снимается вместе с ней.
  *
@@ -157,8 +162,9 @@ export function createTable<Row, const Id extends string = string>(
     watchField(state.filters, () => {
       if (state.pageIndex.peek() !== 0) state.pageIndex.value = 0;
     });
-    // R2. Строк стало меньше — номер страницы не дальше последней. Серверный режим — после ответа:
-    // до него число строк неизвестно, и страница из адреса обрезалась бы до первой.
+    // R2. Строк стало меньше — номер страницы не дальше последней. Только когда число строк
+    // известно: серверный режим — после ответа, клиентский — на непустом массиве. Иначе страница
+    // из адреса обрезалась бы до первой, пока массив модели ещё пуст и данные не загружены.
     const lastPage = computed(() => (source.settled.value ? pageCount.value - 1 : Infinity));
     watchField(
       lastPage,
@@ -507,7 +513,8 @@ function clientSource<Row, Id extends string>(
     status: signal<AsyncStatus>('ready'),
     refreshing: signal(false),
     error: signal<unknown>(null),
-    settled: signal(true),
+    // Пустой массив — данных ещё нет (массив модели до загрузки): номер страницы не ограничиваем.
+    settled: computed(() => entries.value.length > 0),
     reload: () => {},
   };
 }

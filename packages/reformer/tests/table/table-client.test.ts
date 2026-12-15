@@ -269,6 +269,49 @@ describe('createTable (client) — фильтры и страницы', () => {
     expect(pageIndex.value).toBe(2);
     t.dispose();
   });
+
+  it('R2 ждёт данных: пустой массив модели не обрезает страницу из адреса', () => {
+    const app = createStore(() => {
+      const model = createModel({
+        users: arrayOf(() => ({ id: 0, name: '', role: '', age: null as number | null })),
+      });
+      const pageIndex = signal(3); // из адреса, данные ещё не загружены
+      const table = createTable<User, 'name' | 'role' | 'age'>({
+        data: model.$.users,
+        columns: COLUMNS,
+        getRowKey: (u) => u.id,
+        pageSize: 1,
+        state: { pageIndex },
+      });
+      return { model, table, pageIndex };
+    });
+    expect(app.pageIndex.value).toBe(3);
+    expect(app.table.rows.value).toEqual([]);
+    app.table.setPage(4); // команда до загрузки тоже не обрезается: число строк неизвестно
+    expect(app.pageIndex.value).toBe(4);
+    app.table.setPage(3);
+    app.model.$.users.value = USERS; // данные пришли: 5 страниц, третья на месте
+    expect(app.pageIndex.value).toBe(3);
+    expect(names(app.table)).toEqual(['вера']);
+    app.model.$.users.value = USERS.slice(0, 2); // строк стало меньше — последняя страница
+    expect(app.pageIndex.value).toBe(1);
+    app.dispose();
+  });
+
+  it('R2 ждёт данных: страница за пределами — на последнюю, когда строки пришли', () => {
+    const data = signal<readonly User[]>([]);
+    const pageIndex = signal(7);
+    const t = createTable<User, 'name'>({
+      data,
+      columns: [{ id: 'name' }],
+      pageSize: 2,
+      state: { pageIndex },
+    });
+    expect(pageIndex.value).toBe(7);
+    data.value = USERS; // 3 страницы
+    expect(pageIndex.value).toBe(2);
+    t.dispose();
+  });
 });
 
 describe('createTable (client) — массив модели', () => {
