@@ -222,6 +222,36 @@ describe('transformValue (signals)', () => {
     }
   });
 
+  it('восемь transformValue с несовместимой нормализацией: ветвление 7 обрывает общий потолок', async () => {
+    const m = createModel<{ code: string }>({ code: '' });
+    // Каждая запись будит семь других правил: бюджет ширящейся цепочки сработал бы лишь на раунде в
+    // миллионы записей. Страховка прогона: без потолка нормализации сдадутся здесь, а не повесят
+    // воркер.
+    let calls = 0;
+    const tired = (): boolean => ++calls > 400_000;
+    for (let rule = 0; rule < 8; rule++) {
+      transformValue(m.$.code, (v) => (tired() || v === '' ? v : `r${rule}`));
+    }
+    await tick(); // первые прогоны правил над пустым полем ничего не пишут
+    calls = 0;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      m.code = 'start';
+      await deferredWritesSettled();
+
+      // Запись начинает восемь цепочек; потолок у них общий — 200 000 продолжений, по семь на
+      // выполненную запись, — и сообщение одно.
+      expect(calls).toBeLessThanOrEqual(30_000);
+      expect(errors).toHaveBeenCalledTimes(1);
+      const message = String(errors.mock.calls[0]![1]);
+      expect(message).toContain('продолжает записи, когда до затишья их поставлено уже 200000');
+      expect(message).toContain('Поля-участники: «code».');
+      expect(deferredWritesSettled()).toBeUndefined();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it('сбой нормализации получает обработчик onDeferredWriteError', async () => {
     const m = createModel<{ code: string }>({ code: '' });
     const failure = new Error('нормализация упала');

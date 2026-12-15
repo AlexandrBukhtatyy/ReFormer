@@ -301,8 +301,9 @@ describe('предел цепочки отложенных записей', () =
 
     await deferredWritesSettled();
 
-    // Бюджет — записи всей цепочки: выполнены ровно 10 000, остальные отброшены.
-    expect(runs).toBe(10_000);
+    // Бюджет — записи всей цепочки: поставлено 10 000. Каждая выполненная запись ставит две, и
+    // к обрыву выполнены 5000; вторая половина ждала своего микротаска и уже не выполняется.
+    expect(runs).toBe(5_000);
     expect(deepest).toBeLessThan(20);
     expect(errSpy).toHaveBeenCalledTimes(1);
     expect(loggedMessage(errSpy)).toContain(
@@ -356,12 +357,82 @@ describe('предел цепочки отложенных записей', () =
     expect(seven()).toBe(20_022);
     expect(errSpy).not.toHaveBeenCalled();
 
-    // Восьмой такой раунд: следующий раунд цепочки уже не ставится.
+    // Восьмой такой раунд: следующий раунд цепочки уже не ставится, а записи восьмого раунда,
+    // поставленные до обрыва, не выполняются — выполнены семь раундов (28) и первая запись
+    // восьмого.
     const eight = cascade([1, 2, 3, 4, 5, 6, 7, 20_000, 1]);
     await deferredWritesSettled();
-    expect(eight()).toBe(20_028);
+    expect(eight()).toBe(29);
     expect(errSpy).toHaveBeenCalledTimes(1);
     expect(loggedMessage(errSpy)).toContain('ширится раунд за раундом');
+  });
+
+  it('ветвление 7: цепочку обрывает общий потолок в 200 000 записей, а не раунд на миллионы', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let runs = 0;
+    // Каждая запись ставит семь — как спор восьми нормализаций одного поля. Восьмое расширение, на
+    // котором сработал бы бюджет, пришлось бы на раунд в 800 000 записей.
+    const fork = (): void => {
+      runs++;
+      // Страховка прогона: без потолка цепочка кончится здесь, а не повесит воркер.
+      if (runs >= 400_000) return;
+      for (let i = 0; i < 7; i++) runOutsideEffect(fork);
+    };
+    runOutsideEffect(fork);
+
+    await deferredWritesSettled();
+
+    // Поставлено 200 000 продолжений, по семь на запись: выполнены 28 572 записи, успевшие до
+    // обрыва, остальные отброшены, не выполняясь.
+    expect(runs).toBe(28_572);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    expect(loggedMessage(errSpy)).toContain(
+      'цепочка продолжает записи, когда до затишья их поставлено уже 200000'
+    );
+    expect(deferredWritesSettled()).toBeUndefined();
+  });
+
+  it('цикл постоянной ширины обрывается общим потолком, не дожидаясь 1000-го раунда', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let runs = 0;
+    // Пятьсот цепочек крутятся по кругу: раунды не ширятся, бюджет их не трогает, а до предела
+    // раундов они выполнили бы 500 000 записей.
+    const loop = (): void => {
+      runs++;
+      runOutsideEffect(loop);
+    };
+    for (let chain = 0; chain < 500; chain++) runOutsideEffect(loop);
+
+    await deferredWritesSettled();
+
+    // Потолок общий для цепочек: 500 первых записей и 200 000 продолжений, дальше — обрыв всех.
+    expect(runs).toBe(200_500);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    expect(loggedMessage(errSpy)).toContain('продолжает записи');
+
+    // Потолок считается до затишья: после него счёт начинается заново.
+    const wide = cascade([1, 150_000]);
+    await deferredWritesSettled();
+    expect(wide()).toBe(150_001);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('записи оборванной цепочки, поставленные до обрыва, не выполняются', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let runs = 0;
+    let late = 0;
+    const loop = (): void => {
+      runs++;
+      runOutsideEffect(loop);
+      // Звено ставит и вторую запись: она ждёт микротаска, пока первая упирается в предел раундов.
+      if (runs === 999) runOutsideEffect(() => void late++);
+    };
+    runOutsideEffect(loop);
+
+    await deferredWritesSettled();
+
+    expect(runs).toBe(1000);
+    expect(late).toBe(0);
   });
 
   it('цепочка ровно в 1000 раундов сходится без ошибки', async () => {
