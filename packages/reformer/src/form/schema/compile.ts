@@ -27,6 +27,7 @@ import {
 import {
   arrayHandleOf,
   groupHandleOf,
+  handleOfModel,
   isModelFacade,
   modelOf,
 } from '../../model/model-value-proxy';
@@ -462,7 +463,7 @@ function compileScopeWith(
   if (tree === null || typeof tree !== 'object') {
     throw new Error(`${AT}: корень области «${scope}» — не узел схемы: ${String(tree)}.`);
   }
-  const modelRoot = model !== undefined ? (model as { $?: unknown }).$ : undefined;
+  const modelRoot = model !== undefined ? handleOfModel(model) : undefined;
   const context: ScopeContext = {
     scope,
     basePath: modelPathOf(modelRoot),

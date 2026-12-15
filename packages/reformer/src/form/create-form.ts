@@ -20,7 +20,7 @@ import {
   isModelContainerSignal,
   signalsProxy,
 } from '../model/model-signals-proxy';
-import { modelOf, provideArrayBlank } from '../model/model-value-proxy';
+import { handleOfModel, modelOf, provideArrayBlank } from '../model/model-value-proxy';
 import { compileSchema } from './schema/compile';
 import type { CompiledArrayNode, CompiledFieldNode, CompiledSchema } from './schema/compiled';
 import type { FormGroup } from './types/index';
@@ -277,19 +277,17 @@ export function createFormFromCompiled<T>(args: CreateFormFromCompiledArgs<T>): 
   // Ноды строятся одним проходом по дереву `model.$`; реестр ручка→нода заполняется по ходу:
   // он нужен state-операциям поведения (enableWhen), подключению под-схем (apply, applyEach) и
   // разносу замечаний валидации. Ключ — идентичность ручки модели: сигнал листа, узел-массив (поле
-  // над массивом целиком либо массив под-форм) или узел-группа.
-  const groupNode = buildGroupNode(
-    model.$ as unknown as Record<string, unknown>,
-    context,
-    nodes
-  ) as FormGroupNode<T>;
+  // над массивом целиком либо массив под-форм) или узел-группа. Ручка — в обход фасада: поле `$`
+  // модели затенило бы `model.$`.
+  const handle = handleOfModel(model);
+  const groupNode = buildGroupNode(handle, context, nodes) as FormGroupNode<T>;
   const form = groupNode.proxy;
   if (args.onReset) groupNode.attachResetHook(args.onReset);
   // Корень тоже регистрируется: у формы строки массива он — ручка этой строки.
-  nodes.register(model.$ as object, form);
+  nodes.register(handle, form);
   // Корень сборки: от него область найдёт свою ноду по пути, если запись в узле модели перезапишет
   // другая сборка над той же моделью.
-  const rootModel = containerNodeOf(model.$);
+  const rootModel = containerNodeOf(handle);
   if (rootModel !== undefined) {
     if (!args.row) nodes.attachRoot(form, rootModel);
     // Снятая форма (сборка целиком или удалённая строка) освобождает узлы своей модели: запись в

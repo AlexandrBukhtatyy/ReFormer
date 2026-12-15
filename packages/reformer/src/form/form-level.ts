@@ -16,6 +16,7 @@
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core';
 import { deepEqual, deferredWritesSettled } from '../model/index';
 import type { FormModel } from '../model/types';
+import { snapshotOfModel } from '../model/model-value-proxy';
 import { createFormFlow, type FormFlow } from './flow/flow';
 import { createSubmission, type ActionCheck, type FormSubmission } from './submission';
 import { apply, validateWhen } from './validation/operators';
@@ -334,10 +335,10 @@ export function createFormLevel<T>(
   const checkForAction = async (run: () => Promise<ValidationResult>): Promise<ActionCheck<T>> => {
     let seen: unknown;
     const result = await afterBehaviorWrites(() => {
-      seen = model.get();
+      seen = snapshotOfModel(model);
       return run();
     });
-    const values = model.get() as T;
+    const values = snapshotOfModel(model) as T;
     return { result, values, stale: result.status === 'valid' && !deepEqual(seen, values) };
   };
 
@@ -427,7 +428,7 @@ export function createFormLevel<T>(
   };
   const submission = createSubmission<T>({
     check: controller ? () => submitCheck(controller) : undefined,
-    values: () => model.get() as T,
+    values: () => snapshotOfModel(model) as T,
   });
 
   return {

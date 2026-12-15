@@ -18,6 +18,7 @@
 import { batch } from '@preact/signals-core';
 import { deepEqual, deferredWritesSettled } from '../../model/index';
 import { abortRun } from '../../model/abort';
+import { handleOfModel } from '../../model/model-value-proxy';
 import type { FormModel, PathAwareSignal } from '../../model/types';
 import { GLOBAL_NODES, type NodeScope } from '../signal-node-registry';
 import type { ValidationIssue } from '../types/contracts';
@@ -265,7 +266,7 @@ function settleOrphans(
   nodes: NodeScope
 ): void {
   if (model === undefined) return;
-  const root = nodes.get(model.$ as object) as IssueTarget | undefined;
+  const root = nodes.get(handleOfModel(model)) as IssueTarget | undefined;
   if (root === undefined) return;
   const key = orphanKeyOf(root);
   if (orphans.size === 0 && !shownIssues.has(key)) return;
@@ -332,7 +333,7 @@ function inactiveCheck(
   const base = (model as unknown as { __path: string }).__path;
   const prefix = base === '' ? '' : `${base}.`;
   // Относительный путь → что по нему лежит; INACTIVE — выключено по пути или путь оборван.
-  const reached = new Map<string, unknown>([['', model.$]]);
+  const reached = new Map<string, unknown>([['', handleOfModel(model)]]);
   const at = (path: string): unknown => {
     if (reached.has(path)) return reached.get(path);
     const cut = path.lastIndexOf('.');
@@ -464,7 +465,7 @@ function settleNow(
     for (const [sig, list] of issues) settleIssues(sig, tagged, list, orphans, nodes);
     if (touch !== false) {
       for (const sig of checked) nodes.get(sig)?.markAsTouched();
-      if (touch === 'all' && hasBlocking(issues)) nodes.get(model.$ as object)?.markAsTouched();
+      if (touch === 'all' && hasBlocking(issues)) nodes.get(handleOfModel(model))?.markAsTouched();
     }
     afterWrite?.();
   };
@@ -730,7 +731,7 @@ export async function runAndApply<T>(
     applyValidationResult(result, { touch: touch !== false });
     if (touch === 'all' && (result.status === 'invalid' || result.status === 'error')) {
       // Корень формы метит тронутыми все поля, в том числе непроверенные правилами.
-      nodes.get(model.$ as object)?.markAsTouched();
+      nodes.get(handleOfModel(model))?.markAsTouched();
     }
     release();
   };

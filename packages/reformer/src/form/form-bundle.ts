@@ -14,6 +14,7 @@
  */
 
 import { createModel } from '../model/create-model';
+import { captureModelInitial, rootByFacade } from '../model/model-value-proxy';
 import { runAssemblyWrites } from '../model/safe-effect';
 import { getCurrentScope } from '../model/scope';
 import type { FormModel } from '../model/types';
@@ -293,7 +294,12 @@ function resolveTree<T>(config: CreateFormConfig<T>, model: FormModel<T>): Parti
  */
 export function createForm<T extends object>(config: CreateFormConfig<T>): FormBundle<T> {
   const given = config?.model as { signalAt?: unknown } | undefined;
-  if (typeof given?.signalAt !== 'function' && config?.initial === undefined) {
+  // Модель узнаётся по узлу за фасадом, а не только по методу: поле `signalAt` затеняет метод.
+  if (
+    !rootByFacade.has(given as object) &&
+    typeof given?.signalAt !== 'function' &&
+    config?.initial === undefined
+  ) {
     throw new Error(
       `${AT}: нужна модель — \`model\` либо \`initial\`. Значения формы принадлежат модели: ` +
         "`createForm({ initial: { email: '' }, schema })`."
@@ -337,7 +343,7 @@ export function createForm<T extends object>(config: CreateFormConfig<T>): FormB
   // Точка отсчёта своей модели — собранная форма: правки `seed` и первые записи поведения. Сброс
   // (`form.reset()`, `model.reset()`) их не откатывает, а пара `syncFields` попадает в неё
   // согласованной. Точкой отсчёта переданной модели управляет её владелец.
-  if (config.model === undefined) model.captureInitial();
+  if (config.model === undefined) captureModelInitial(model);
 
   if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
     checkSelectors(compiled, root.__overrideMaps, config.flow);

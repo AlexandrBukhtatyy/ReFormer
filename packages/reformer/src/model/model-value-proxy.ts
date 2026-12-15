@@ -145,6 +145,28 @@ const facadeCache = new WeakMap<ModelGroupNode, any>();
 // (`eachLeafSignal`) без публичного доступа к внутреннему дереву.
 export const rootByFacade = new WeakMap<object, ModelGroupNode>();
 
+// Члены API модели, которые зовёт само ядро (сборка и сброс формы, проверка, отправка), — через
+// узел группы, а не по имени на фасаде: поле с именем из API (`$`, `get`, `captureInitial`)
+// главнее одноимённого члена фасада и затеняет его. Фасад другой копии ядра узла здесь не имеет —
+// у него берётся его собственный член API.
+
+/** Ручка `model.$` модели или под-модели в обход фасада. @internal */
+export function handleOfModel(model: object): any {
+  const group = rootByFacade.get(model);
+  return group ? signalsProxy(group) : (model as { $: unknown }).$;
+}
+
+/** Снимок значений модели (`model.get()`) в обход фасада. @internal */
+export function snapshotOfModel(model: object): unknown {
+  const group = rootByFacade.get(model);
+  return group ? group.peek() : (model as { get(): unknown }).get();
+}
+
+/** Новая точка отсчёта модели (`model.captureInitial()`) в обход фасада. @internal */
+export function captureModelInitial(model: object): void {
+  (rootByFacade.get(model) ?? (model as { captureInitial(): void })).captureInitial();
+}
+
 export function makeFormModel(group: ModelGroupNode): any {
   const cached = facadeCache.get(group);
   if (cached) return cached;

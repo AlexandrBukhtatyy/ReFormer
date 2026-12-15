@@ -11,7 +11,12 @@
 
 import type { FormModel, ModelArray, PathAwareSignal } from '../../model/types';
 import type { ValidationIssue } from '../types/contracts';
-import { arrayHandleOf, groupHandleOf, modelOf } from '../../model/model-value-proxy';
+import {
+  arrayHandleOf,
+  groupHandleOf,
+  modelOf,
+  snapshotOfModel,
+} from '../../model/model-value-proxy';
 import { requireCtx, runWithContext, touch, checking, type VContext, withOrigin } from './context';
 import type { AsyncRule, Rule, ValidationDefinition, ValidationScope } from './types';
 
@@ -138,7 +143,7 @@ function crossOver(
   const ctx = requireCtx('cross');
   const bucket = touch(ctx, sig);
   if (!checking(ctx, sig)) return;
-  const err = check(model.get() as never);
+  const err = check(snapshotOfModel(model) as never);
   if (err) bucket.push(err);
 }
 
