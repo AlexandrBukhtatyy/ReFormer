@@ -42,7 +42,10 @@ export interface ResourceOptions<T, K = void, E = unknown> {
   key?: () => K | null | undefined;
   /** Загрузка. `signal` отменяется, когда запрос устарел (новый ключ, `abort`, `dispose`). */
   load: (key: K, ctx: { signal: AbortSignal; previous: T | undefined }) => Promise<T>;
-  /** Загрузка включена — реактивно. Выключенная загрузка сбрасывает ресурс в `idle`. */
+  /**
+   * Загрузка включена — реактивно. Выключение отменяет идущий запрос, а показанные данные
+   * оставляет: ресурс с данными — `ready`, без них — `idle`. Включение загружает ключ заново.
+   */
   enabled?: () => boolean;
   /** Данные до первой загрузки: ресурс сразу `ready`, первый запрос идёт фоном (`refreshing`). */
   initialData?: T;
@@ -277,11 +280,22 @@ function setupResource<T, K, E>(
     const enabled = options.enabled ? options.enabled() : true;
     untracked(() => {
       const current = request.peek();
-      if (!enabled || key === null || (key === undefined && options.key !== undefined)) {
+      if (key === null || (key === undefined && options.key !== undefined)) {
+        // Грузить нечего: данные прежнего ключа к пустому ключу не относятся.
         if (current === null && state.view.peek().status === 'idle') return;
         request.value = null;
         cancel();
         dispatch({ kind: 'skip' });
+        return;
+      }
+      if (!enabled) {
+        // Выключенная загрузка отменяет запрос, а показанное оставляет.
+        if (current === null) return;
+        request.value = null;
+        if (busy()) {
+          cancel();
+          dispatch({ kind: 'abort' });
+        }
         return;
       }
       // Равный ключ нового запроса не даёт, пока на него есть ответ или запрос в пути.

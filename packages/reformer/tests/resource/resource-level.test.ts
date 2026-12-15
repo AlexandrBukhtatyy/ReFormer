@@ -4,7 +4,8 @@
  * Тот же ресурс, что `resource()`, но собранный так, как его собирает приложение: `setup` чистый
  * (ничего не грузит и в модель не пишет), первая загрузка — в `onLoad` и на сервере, и на клиенте,
  * данные и ключ, на который они получены, — в снимке. После гидратации тот же ключ повторно не
- * грузится, новый — грузится. Команды трассируются, ожидание видит смену ключа внутри `batch`.
+ * грузится, новый — грузится. Команды трассируются, ожидание видит смену ключа внутри `batch`,
+ * выключенная загрузка не стирает показанные данные.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -266,7 +267,7 @@ describe('resourceLevel — гидратация', () => {
   });
 });
 
-describe('resourceLevel — команды и ожидание', () => {
+describe('resourceLevel — команды, ожидание, выключение', () => {
   it('reload, abort, mutate трассируются под ключом уровня; settled — не команда', async () => {
     const events: CommandEvent[] = [];
     const { load, calls } = controlledLoad<void, string>();
@@ -317,6 +318,57 @@ describe('resourceLevel — команды и ожидание', () => {
     await pending;
     expect(settleLevel(level)).toEqual([]);
     level.dispose();
+  });
+
+  it('выключение после ответа оставляет данные; включение грузит ключ заново поверх них', async () => {
+    const on = signal(true);
+    const { load, calls } = controlledLoad<void, string>();
+    const res = resource({ load, enabled: () => on.value });
+    await flushMicrotasks();
+    calls[0]!.answer.resolve('данные');
+    await res.settled();
+    on.value = false;
+    expect(res.state.value).toEqual({
+      status: 'ready',
+      data: 'данные',
+      error: null,
+      refreshing: false,
+    });
+    on.value = true;
+    expect(res.status.value).toBe('ready');
+    expect(res.refreshing.value).toBe(true);
+    await flushMicrotasks();
+    expect(calls).toHaveLength(2);
+    res.dispose();
+  });
+
+  it('выключение во время перезапроса отменяет его: данные на месте, refreshing опущен', async () => {
+    const on = signal(true);
+    const { load, calls } = controlledLoad<void, string>();
+    const res = resource({ load, enabled: () => on.value });
+    await flushMicrotasks();
+    calls[0]!.answer.resolve('данные');
+    await res.settled();
+    res.reload();
+    await flushMicrotasks();
+    on.value = false;
+    expect(calls[1]!.signal.aborted).toBe(true);
+    expect(res.data.value).toBe('данные');
+    expect(res.refreshing.value).toBe(false);
+    calls[1]!.answer.resolve('поздно');
+    await flushMicrotasks(6);
+    expect(res.data.value).toBe('данные');
+    res.dispose();
+  });
+
+  it('выключенная с начала загрузка оставляет initialData', async () => {
+    const { load, calls } = controlledLoad<void, string>();
+    const res = resource({ load, enabled: () => false, initialData: 'кэш' });
+    await flushMicrotasks();
+    expect(res.status.value).toBe('ready');
+    expect(res.data.value).toBe('кэш');
+    expect(calls).toHaveLength(0);
+    res.dispose();
   });
 });
 

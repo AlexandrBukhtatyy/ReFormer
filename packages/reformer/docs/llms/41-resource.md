@@ -15,6 +15,8 @@
 - `abort()` — отмена; ключ, ответа на который не было, загрузится снова — через `reload()` или
   следующий прогон `key`, даже если ключ остался прежним. Отмена ключ не «замораживает»: смена
   любого сигнала, который читают `key` или `enabled`, запустит загрузку снова.
+- `enabled` → `false` отменяет идущий запрос, а показанные данные оставляет: ресурс с данными —
+  `ready`, без них — `idle`. Включение загружает ключ заново поверх них (`refreshing`).
 - `settled()` ждёт запланированные и идущие запросы — и тот, что запланирует смена ключа в том же
   `batch`, где вызван `settled()`.
 - Ресурс принадлежит текущей области (`createStore`) и снимается вместе с ней.
@@ -30,7 +32,7 @@
 resource<T, K = void, E = unknown>({
   key?: () => K | null | undefined, // null/undefined — idle
   load: (key: K, ctx: { signal: AbortSignal; previous: T | undefined }) => Promise<T>,
-  enabled?: () => boolean,
+  enabled?: () => boolean, // false — запрос отменён, показанные данные остаются
   initialData?: T,
   keepPrevious?: boolean, // true: новый ключ — ready + refreshing
   equals?: (a: K, b: K) => boolean, // по умолчанию глубокое
