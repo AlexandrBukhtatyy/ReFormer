@@ -411,6 +411,61 @@ describe('createTable (client) — выбор', () => {
     t.dispose();
   });
 
+  it('пустой выбор у каждой таблицы свой: правка мимо API не протекает в другие таблицы', () => {
+    const a = usersTable({ selection: 'multiple' });
+    const b = usersTable({ selection: 'multiple' });
+    expect(a.selection.keys.value).not.toBe(b.selection.keys.value);
+    // ReadonlySet запрещает add только типом; JS-код и приведение типа его обходят.
+    (a.selection.keys.value as Set<string>).add('1');
+    expect(b.selection.keys.value.size).toBe(0);
+    expect(b.rows.value[0]!.selected.value).toBe(false);
+    b.rows.value[1]!.select();
+    b.selection.clear(); // запись пустого выбора — тоже свой Set
+    expect(b.selection.keys.value.size).toBe(0);
+    const c = usersTable();
+    expect(c.selection.keys.value.size).toBe(0);
+    a.dispose();
+    b.dispose();
+    c.dispose();
+  });
+
+  it('R3 чистит запомненные значения: ключ пропавшей строки, записанный извне, строку не вернёт', () => {
+    const data = signal<readonly User[]>(USERS);
+    const selected = signal<ReadonlySet<string>>(new Set());
+    const t = createTable<User, 'name'>({
+      data,
+      columns: [{ id: 'name' }],
+      getRowKey: (u) => u.id,
+      selection: 'multiple',
+      state: { selected },
+    });
+    t.rows.value[1]!.select();
+    expect(t.selection.rows.value.map((u) => u.id)).toEqual([2]);
+    data.value = USERS.filter((u) => u.id !== 2); // строка пропала — R3 убирает ключ из выбора
+    expect(selected.value.size).toBe(0);
+    selected.value = new Set(['2']); // внешняя запись: восстановление из адреса или снимка
+    expect(t.selection.rows.value).toEqual([]);
+    data.value = USERS; // строка вернулась — она снова в выборе с новым значением
+    expect(t.selection.rows.value.map((u) => u.id)).toEqual([2]);
+    t.dispose();
+  });
+
+  it('R3 без выбора и без запомненных значений ничего не пишет', () => {
+    const data = signal<readonly User[]>(USERS);
+    const selected = signal<ReadonlySet<string>>(new Set());
+    const before = selected.value;
+    const t = createTable<User, 'name'>({
+      data,
+      columns: [{ id: 'name' }],
+      getRowKey: (u) => u.id,
+      selection: 'multiple',
+      state: { selected },
+    });
+    data.value = USERS.slice(1);
+    expect(selected.value).toBe(before);
+    t.dispose();
+  });
+
   it('привязанный выбор: ключи не со страницы и неизвестные — rows их пропускает', () => {
     const selected = signal<ReadonlySet<string>>(new Set(['5', '99']));
     const t = usersTable({ pageSize: 2, selection: 'multiple', state: { selected } });

@@ -183,6 +183,28 @@ describe('createTable (server) — запросы', () => {
     t.dispose();
   });
 
+  it('без getRowKey новая страница сбрасывает и запомненные значения строк', async () => {
+    const { dataProvider, respond } = controlledProvider();
+    const selected = signal<ReadonlySet<string>>(new Set());
+    const t = createTable({
+      dataProvider,
+      columns: COLUMNS,
+      pageSize: 2,
+      selection: 'multiple',
+      state: { selected },
+    });
+    await flushMicrotasks();
+    await respond(0, [order(1), order(2)], 3);
+    t.rows.value[1]!.select(); // ключ '1' — индекс на странице, значение o2 запомнено
+    selected.value = new Set(); // внешняя запись снимает выбор, запомненное значение остаётся
+    t.nextPage();
+    await flushMicrotasks();
+    await respond(1, [order(3)], 3); // R3: индексы прежней страницы больше ничего не значат
+    selected.value = new Set(['1']); // на новой странице строки с индексом 1 нет
+    expect(t.selection.rows.value).toEqual([]);
+    t.dispose();
+  });
+
   it('enabled: пока выключено — idle без запросов; включили — загрузка', async () => {
     const { dataProvider, calls } = controlledProvider();
     const mounted = signal(false);

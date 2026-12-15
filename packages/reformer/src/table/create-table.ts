@@ -65,7 +65,12 @@ interface ViewState {
   readonly hidden: Signal<ReadonlySet<string>>;
 }
 
-const EMPTY_KEYS: ReadonlySet<RowKey> = Object.freeze(new Set<RowKey>());
+/**
+ * Пустой выбор — каждый раз новый `Set`. Общий на модуль экземпляр не годится: `Object.freeze`
+ * не мешает `add`, и выбор, испорченный в одной таблице, оказался бы во всех (на сервере — во всех
+ * запросах).
+ */
+const emptyKeys = (): ReadonlySet<RowKey> => new Set<RowKey>();
 
 /**
  * Создать уровень таблицы.
@@ -162,17 +167,19 @@ export function createTable<Row, const Id extends string = string>(
       },
       { immediate: true }
     );
-    // R3. Строки пропали — их ключи уходят из выбора. Без стабильного ключа серверного режима
-    // ключ — индекс на странице: в новых строках он указывает на другую строку, выбор сбрасывается.
+    /** Значения выбранных строк в момент выбора: строка с другой страницы в `page` уже не лежит. */
+    const remembered = new Map<RowKey, Row>();
+    // R3. Строки пропали — их ключи уходят из выбора, а запомненные значения — из `remembered`:
+    // иначе ключ, снова записанный в выбор извне, показал бы в `selection.rows` удалённую строку.
+    // Без стабильного ключа серверного режима ключ — индекс на странице: в новых строках он
+    // указывает на другую строку, выбор и запомненные значения сбрасываются целиком. Со
+    // стабильным ключом строки других страниц остаются выбранными — правило их не трогает.
     watchField(source.all, (entries) => {
+      if (server && options.getRowKey) return;
       const selected = state.selected.peek();
-      if (selected.size === 0) return;
-      if (server && !options.getRowKey) {
-        state.selected.value = EMPTY_KEYS;
-        return;
-      }
-      if (server) return;
-      const alive = new Set(entries.map((entry) => entry.key));
+      if (selected.size === 0 && remembered.size === 0) return;
+      const alive = new Set(server ? [] : entries.map((entry) => entry.key));
+      for (const key of [...remembered.keys()]) if (!alive.has(key)) remembered.delete(key);
       const kept = [...selected].filter((key) => alive.has(key));
       if (kept.length !== selected.size) state.selected.value = new Set(kept);
     });
@@ -188,8 +195,6 @@ export function createTable<Row, const Id extends string = string>(
     );
 
     // ── Выбор и строки ──────────────────────────────────────────────────────────────────────
-    /** Значения выбранных строк в момент выбора: строка с другой страницы в `page` уже не лежит. */
-    const remembered = new Map<RowKey, Row>();
     const rowFaces = new Map<RowKey, TableRow<Row>>();
 
     const write = (next: ReadonlySet<RowKey>): void => {
@@ -206,7 +211,7 @@ export function createTable<Row, const Id extends string = string>(
         return;
       remembered.set(entry.key, entry.value);
       if (selectionMode === 'single') {
-        write(on ? new Set([entry.key]) : EMPTY_KEYS);
+        write(on ? new Set([entry.key]) : emptyKeys());
         return;
       }
       const next = new Set(current);
@@ -272,7 +277,7 @@ export function createTable<Row, const Id extends string = string>(
         write(next);
       },
       clear(): void {
-        if (state.selected.peek().size > 0) write(EMPTY_KEYS);
+        if (state.selected.peek().size > 0) write(emptyKeys());
       },
     };
 
@@ -341,7 +346,7 @@ function createViewState<Row, Id extends string>(options: TableOptions<Row, Id>)
     filters: bound.filters ?? signal<TableFilters>(initialFilters),
     pageIndex: bound.pageIndex ?? signal(0),
     pageSize: bound.pageSize ?? signal(options.pageSize ?? 10),
-    selected: bound.selected ?? signal<ReadonlySet<RowKey>>(EMPTY_KEYS),
+    selected: bound.selected ?? signal<ReadonlySet<RowKey>>(emptyKeys()),
     hidden: bound.hidden ?? signal<ReadonlySet<string>>(initialHidden),
   };
 }
