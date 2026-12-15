@@ -25,7 +25,6 @@ import type { ValidationIssue } from '../types/contracts';
 import type { FormArray, FormGroup } from '../types/nodes';
 import type { FormModel } from '../../model/types';
 import { livePathOf, referenceOf } from '../../model/model-value-proxy';
-import { formIndexOf } from '../../render/array-items';
 import { createAggregateSignals } from '../aggregate-signals';
 import { rowKeyOf } from '../schema/row-key';
 import { NODE_KIND, rawNode, type InternalFormNode } from './node-kind';
@@ -157,12 +156,14 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
 
   /**
    * Строка по индексу элемента модели, без подписки на состав, — для поиска ноды по пути. Путь узла
-   * модели несёт индекс модели, а строки формы идут без `null`-элементов: индекс переводится в
-   * индекс строки. У `null`-элемента строки нет. @internal
+   * модели несёт индекс модели. Строка берётся по под-модели элемента из кэша форм строк, а не по
+   * позиции в `rows`: внутри открытого `batch` синхронизация строк ещё не прошла, и позиции `rows`
+   * отстают от модели — нашлась бы строка соседнего элемента. У `null`-элемента и у элемента,
+   * строку которого синхронизация ещё не построила, строки нет. @internal
    */
   rowAtModelIndex(modelIndex: number): FormGroup<T> | undefined {
-    const formIndex = untracked(() => formIndexOf(this.control, modelIndex));
-    return formIndex === undefined ? undefined : this.rows.peek()[formIndex];
+    const rowModel = untracked(() => this.control.at(modelIndex));
+    return rowModel ? this.cache.get(rowModel) : undefined;
   }
 
   map<R>(callback: (row: FormGroup<T>, index: number) => R): R[] {

@@ -8,6 +8,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
+import { batch } from '@preact/signals-core';
 import { tick } from '../test-utils/async';
 import { collectUntilReleased } from '../test-utils/gc';
 import { issueCodes } from '../test-utils/issues';
@@ -386,5 +387,40 @@ describe('поиск своей ноды по пути при пустых эл�
     // У пустого элемента строки формы нет.
     expect(first.render.nodeOf(app.$.phones[0] as object)).toBeUndefined();
     expect(second.render.nodeOf(secondRow.$.number)).toBe(second.form.phones.at(1)!.number);
+  });
+});
+
+describe('поиск своей ноды по пути внутри открытого batch', () => {
+  const rowsSchema = (model: FormModel<App>) => ({
+    children: [
+      {
+        model: model.$.phones,
+        item: (row: FormModel<Phone>) => ({ children: [{ model: row.$.number }] }),
+      },
+    ],
+  });
+
+  it('строки формы ещё прежние, а модель уже переставлена: находится строка своего элемента', () => {
+    const app = createApp();
+    app.phones.push({ number: '2', primary: false });
+    const first = createForm<App>({ model: app, schema: rowsSchema });
+    // Поздняя сборка занимает узлы модели — ранняя ищет свои ноды по пути.
+    createForm<App>({ model: app, schema: rowsSchema });
+    const [head, tail] = [app.phones.at(0)!, app.phones.at(1)!];
+    const [headRow, tailRow] = [first.form.phones.at(0)!, first.form.phones.at(1)!];
+
+    let found: unknown[] = [];
+    batch(() => {
+      // Синхронизация строк формы ждёт конца batch: строки формы — в прежнем порядке.
+      app.phones.swap(0, 1);
+      app.phones.insertAt(0, { number: '0', primary: false });
+      found = [first.render.nodeOf(head.$.number), first.render.nodeOf(tail.$.number)];
+    });
+
+    expect(found[0]).toBe(headRow.number);
+    expect(found[1]).toBe(tailRow.number);
+    // После batch строки формы догнали модель, поиск отдаёт те же ноды.
+    expect(first.render.nodeOf(head.$.number)).toBe(headRow.number);
+    expect(first.render.nodeOf(tail.$.number)).toBe(tailRow.number);
   });
 });
