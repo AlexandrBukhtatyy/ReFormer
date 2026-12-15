@@ -17,6 +17,7 @@ import { createLevel, defineLevel, type LevelSpec } from '../levels/define-level
 import type { DepsMap, ResolvedDeps, Token } from '../levels/token';
 import { deepEqual } from '../model/model-nodes';
 import { getCurrentScope, type Scope } from '../model/scope';
+import { canReadNodeEnvironment } from '../runtime-environment';
 import {
   asyncResourceReducer,
   initialAsyncResourceState,
@@ -62,6 +63,14 @@ export interface ResourceOptions<T, K = void, E = unknown> {
   onSuccess?: (data: T) => void;
   /** Отказ актуального запроса. Отмена отказом не считается. */
   onError?: (error: E) => void;
+  /**
+   * Имя загрузки в уровне — нужно, когда загрузок в одном уровне несколько (`resourceLevel.setup`
+   * внутри своего уровня). Имя — префикс её состояния в снимке (`<name>.state`, `<name>.request`)
+   * и команд в трассе (`<name>.reload`). Без имени — `state`, `request`, `reload`. Две загрузки
+   * одного уровня с одним именем (или обе без имени) делили бы снимок: в режиме разработки вторая
+   * даёт `TypeError`.
+   */
+  name?: string;
 }
 
 /**
@@ -135,7 +144,9 @@ export interface ResourceLevel extends Token<Resource<unknown, unknown>> {
   readonly provides?: Token<Resource<unknown, unknown>>;
   /**
    * Сборка лица в контексте уровня: уровень, внутри которого идёт загрузка (серверная таблица),
-   * вызывает её в своём `setup`, и загрузка становится частью его жизни и снимка.
+   * вызывает её в своём `setup`, и загрузка становится частью его жизни и снимка. Несколько
+   * загрузок в одном уровне различает опция `name`. Своё состояние уровень-хозяин не называет
+   * так же, как состояние загрузки (`state`, `request` или `<name>.state`, `<name>.request`).
    */
   readonly setup: <T, K = void, E = unknown>(
     context: LevelContext<unknown>,
@@ -145,6 +156,12 @@ export interface ResourceLevel extends Token<Resource<unknown, unknown>> {
 
 /** Ключа нет: загрузка не запланирована. Отличается от ключа `undefined` ресурса без `key`. */
 const NONE: unique symbol = Symbol('resource.none');
+
+/**
+ * Имена загрузок, собранных в контексте уровня, — для проверки разработки: две загрузки с одним
+ * именем в одном уровне делили бы состояние в снимке.
+ */
+let claimed: WeakMap<LevelContext<unknown>, Set<string>> | undefined;
 
 /** Статусы загрузки: проверка состояния из снимка. */
 const STATUSES: readonly unknown[] = ['idle', 'loading', 'ready', 'error'];
@@ -185,8 +202,9 @@ function parseRequested<K>(raw: unknown): Requested<K> | undefined {
 /**
  * Сборка ресурса в контексте уровня: `setup` определения {@link resourceLevel}.
  *
- * Чистая: объявляет состояние (в снимок — `state` и `request`), команды и первую загрузку, но
- * ничего не грузит — реакция на ключ появляется в `ctx.onLoad`.
+ * Чистая: объявляет состояние (в снимок — `state` и `request`, с именем загрузки — под его
+ * префиксом), команды и первую загрузку, но ничего не грузит — реакция на ключ появляется в
+ * `ctx.onLoad`.
  */
 function setupResource<T, K, E>(
   ctx: LevelContext<unknown>,
@@ -196,6 +214,20 @@ function setupResource<T, K, E>(
   const equals = options.equals ?? deepEqual;
   const toError = options.toError ?? ((error: unknown) => error as E);
   const readKey = options.key ?? ((): K => undefined as K);
+  // Префикс состояния в снимке и команд: загрузки одного уровня не делят имена.
+  const prefix = options.name === undefined ? '' : `${options.name}.`;
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+    const names = (claimed ??= new WeakMap()).get(ctx) ?? new Set<string>();
+    if (names.has(prefix)) {
+      throw new TypeError(
+        `[@reformer/core] уровень «${ctx.key}»: вторая загрузка ` +
+          (options.name === undefined ? 'без имени' : `с именем «${options.name}»`) +
+          ' — её состояние в снимке заменило бы состояние первой. Дайте каждой загрузке уровня ' +
+          "своё имя: resourceLevel.setup(ctx, { name: 'orders', … })."
+      );
+    }
+    claimed.set(ctx, names.add(prefix));
+  }
 
   const state = ctx.owned<AsyncResourceState<T, E>>(
     options.initialData === undefined
@@ -205,8 +237,8 @@ function setupResource<T, K, E>(
   /** Ключ, загруженный или загружаемый сейчас; `null` — ключа нет. */
   const request = signal<Requested<K> | null>(null);
   // Данные и ключ, на который они получены, — в снимке: после гидратации тот же ключ не грузится.
-  ctx.state('state', state.view, { parse: parseState });
-  ctx.state('request', request, { parse: parseRequested });
+  ctx.state(`${prefix}state`, state.view, { parse: parseState });
+  ctx.state(`${prefix}request`, request, { parse: parseRequested });
 
   const dispatch = (action: AsyncResourceAction<T, E>): void =>
     state.set(asyncResourceReducer(state.view.peek(), action));
@@ -356,16 +388,16 @@ function setupResource<T, K, E>(
     refreshing,
     isFetching,
     pending: isFetching,
-    reload: ctx.command('reload', (): void => {
+    reload: ctx.command(`${prefix}reload`, (): void => {
       const current = request.peek();
       if (current !== null && !disposed) schedule(current.key, false);
     }),
-    abort: ctx.command('abort', (): void => {
+    abort: ctx.command(`${prefix}abort`, (): void => {
       if (!busy()) return;
       cancel();
       dispatch({ kind: 'abort' });
     }),
-    mutate: ctx.command('mutate', (next: T | ((previous: T | undefined) => T)): void => {
+    mutate: ctx.command(`${prefix}mutate`, (next: T | ((previous: T | undefined) => T)): void => {
       const value =
         typeof next === 'function'
           ? (next as (previous: T | undefined) => T)(state.view.peek().data)

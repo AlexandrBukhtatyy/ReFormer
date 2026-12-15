@@ -508,4 +508,89 @@ describe('resourceLevel.setup — загрузка внутри другого �
     expect(snapshotLevel(level).request).toEqual({ key: 5, answered: true });
     level.dispose();
   });
+
+  /** Уровень с двумя загрузками: имена различают их состояние в снимке и команды в трассе. */
+  const twoLoads = (load: ResourceOptions<string, string>['load']) =>
+    defineLevel({
+      id: 'test/two@1',
+      setup(ctx: LevelContext<unknown>) {
+        return {
+          a: resourceLevel.setup(ctx, { name: 'a', key: () => 'A', load }),
+          b: resourceLevel.setup(ctx, { name: 'b', key: () => 'B', load }),
+        };
+      },
+    });
+
+  it('две загрузки с именами — у каждой своё состояние в снимке и после гидратации', async () => {
+    const server = controlledLoad<string, string>();
+    const onServer = buildLevel(twoLoads(server.load)(), { env: resolveEnv({ ssr: true }) });
+    onServer.load();
+    await flushMicrotasks();
+    server.calls[0]!.answer.resolve('данные A');
+    server.calls[1]!.answer.resolve('данные B');
+    await levelReady(onServer);
+    const snapshot = snapshotLevel(onServer);
+    expect(Object.keys(snapshot)).toEqual(['a.state', 'a.request', 'b.state', 'b.request']);
+    expect(snapshot['a.request']).toEqual({ key: 'A', answered: true });
+    onServer.dispose();
+
+    const events: CommandEvent[] = [];
+    const { load, calls } = controlledLoad<string, string>();
+    const level = buildLevel(twoLoads(load)(), {
+      key: 'page',
+      env: resolveEnv(),
+      snapshot,
+      trace: commandTracer((event) => events.push(event)),
+    });
+    expect(level.face.a.data.value).toBe('данные A');
+    expect(level.face.b.data.value).toBe('данные B');
+    level.start();
+    await flushMicrotasks();
+    expect(calls).toHaveLength(0); // сервер уже загрузил обе
+    level.face.b.reload();
+    expect(events.filter((e) => e.phase === 'start').map((e) => [e.level, e.name])).toEqual([
+      ['page', 'b.reload'],
+    ]);
+    expect(calls.map((c) => c.key)).toEqual([]);
+    await flushMicrotasks();
+    expect(calls.map((c) => c.key)).toEqual(['B']);
+    level.dispose();
+  });
+
+  it('две загрузки уровня с одним именем или без имён — TypeError в режиме разработки', () => {
+    const load = () => Promise.resolve('x');
+    for (const name of [undefined, 'rows']) {
+      const clash = defineLevel({
+        id: 'test/clash@1',
+        setup(ctx: LevelContext<unknown>) {
+          resourceLevel.setup(ctx, { name, load });
+          return resourceLevel.setup(ctx, { name, load });
+        },
+      });
+      expect(() => buildLevel(clash(), { key: 'clash', env: resolveEnv() })).toThrow(
+        name === undefined
+          ? /уровень «clash»: вторая загрузка без имени/
+          : /уровень «clash»: вторая загрузка с именем «rows»/
+      );
+    }
+  });
+
+  it('в production повторное имя не проверяется', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const load = () => new Promise<string>(() => {});
+      const both = defineLevel({
+        id: 'test/both@1',
+        setup(ctx: LevelContext<unknown>) {
+          return { a: resourceLevel.setup(ctx, { load }), b: resourceLevel.setup(ctx, { load }) };
+        },
+      });
+      const level = buildLevel(both(), { env: resolveEnv() });
+      // Без проверки вторая загрузка молча делит снимок с первой — поэтому проверка нужна в разработке.
+      expect([...level.states.keys()]).toEqual(['state', 'request']);
+      level.dispose();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
