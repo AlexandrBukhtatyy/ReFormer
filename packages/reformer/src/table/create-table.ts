@@ -452,8 +452,7 @@ function setupTable<Row, Id extends string>(
    * Последняя страница для команд: пока число строк неизвестно, границы нет. Во время
    * перезагрузки граница — по прежнему ответу: подряд идущие «вперёд» не уходят за последнюю.
    */
-  const commandLastPage = (): number =>
-    source.counted.peek() ? pageCount.peek() - 1 : Number.POSITIVE_INFINITY;
+  const commandLastPage = (): number => (source.counted.peek() ? pageCount.peek() - 1 : Infinity);
 
   const face: TableFace<Row, Id> = {
     mode: server ? 'server' : 'client',
@@ -725,8 +724,8 @@ function duplicateKeyWarning(): (entries: readonly Entry<unknown>[]) => void {
       if (seen.has(key)) {
         warned = true;
         console.warn(
-          `[@reformer/core/table] getRowKey вернул один ключ «${key}» разным строкам: таблица их ` +
-            'не различает — выбор и лицо строки у них общие. Ключ строки должен быть уникальным.'
+          `[@reformer/core/table] getRowKey: ключ «${key}» у нескольких строк — выбор и лицо ` +
+            'строки у них общие. Ключ должен быть уникальным.'
         );
         return;
       }
@@ -795,9 +794,8 @@ function clientSource<Row, Id extends string>(
     // и после гидратации может разойтись. Без языка computed не пересчитывается — одно на таблицу.
     if (ctx.env.ssr && !options.locale && inDevelopment()) {
       console.warn(
-        '[@reformer/core/table] клиентская сортировка на сервере без locale: коллация на сервере ' +
-          'и в браузере разная, и порядок строк после гидратации может разойтись. Задайте ' +
-          "locale: () => language.code.value или постоянный язык (() => 'ru')."
+        '[@reformer/core/table] сортировка на сервере без locale: коллация сервера и браузера ' +
+          'разная, порядок строк после гидратации может разойтись. Задайте locale.'
       );
     }
     return new Intl.Collator(options.locale?.(), { numeric: true });
