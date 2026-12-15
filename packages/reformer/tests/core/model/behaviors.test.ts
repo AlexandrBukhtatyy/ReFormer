@@ -195,7 +195,8 @@ describe('transformValue (signals)', () => {
   it('три transformValue с несовместимой нормализацией: цепочка ширится, бюджет её обрывает', async () => {
     const m = createModel<{ code: string }>({ code: '' });
     // Каждая запись будит два других правила: цепочка растёт вдвое за раунд, и предел раундов до
-    // неё не доходит. Страховка прогона: без бюджета нормализации сдадутся здесь, а не повесят воркер.
+    // неё не доходит. Страховка прогона: без бюджета нормализации сдадутся здесь, а не повесят
+    // воркер.
     let calls = 0;
     const tired = (): boolean => ++calls > 200_000;
     transformValue(m.$.code, (v) => (tired() ? v : v.toUpperCase()));
@@ -210,7 +211,8 @@ describe('transformValue (signals)', () => {
       m.code = 'aB';
       await deferredWritesSettled();
 
-      // Запись начинает три цепочки — по одной на правило; каждая не больше бюджета, сообщение одно.
+      // Запись начинает три цепочки — по одной на правило; каждая не больше бюджета, сообщение
+      // одно.
       expect(calls).toBeLessThanOrEqual(30_000);
       expect(errors).toHaveBeenCalledTimes(1);
       const message = String(errors.mock.calls[0]![1]);

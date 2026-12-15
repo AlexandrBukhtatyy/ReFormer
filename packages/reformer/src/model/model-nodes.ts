@@ -1006,7 +1006,10 @@ export const buildRootNode: (initial: Record<string, unknown>) => ModelGroupNode
     ? (initial) => guardBuild(initial, '', () => new ModelGroupNode(initial, ''))
     : (initial) => new ModelGroupNode(initial, '');
 
-/** Собрать узел значения; в разработке внешний вызов сборки проверяется на цикл ({@link guardBuild}). */
+/**
+ * Собрать узел значения; в разработке внешний вызов сборки проверяется на цикл
+ * ({@link guardBuild}).
+ */
 const buildNode: (value: unknown, path: string, shape?: Shape) => ModelNode =
   /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
     ? (value, path, shape) =>
