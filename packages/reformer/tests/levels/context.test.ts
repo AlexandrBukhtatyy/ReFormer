@@ -530,6 +530,20 @@ describe('ctx.onStart — клиентская часть', () => {
     level.dispose();
   });
 
+  it('перезапуск: onStart из onLoad — при каждом старте, хотя onLoad выполнен один раз', () => {
+    const started = vi.fn();
+    const level = build((ctx) => {
+      ctx.onLoad(() => ctx.onStart(started));
+      return {};
+    });
+    level.start()(); // первый старт: onLoad объявил onStart, и тот выполнен сразу
+    expect(started).toHaveBeenCalledTimes(1);
+    level.start()();
+    level.start()();
+    expect(started).toHaveBeenCalledTimes(3);
+    level.dispose();
+  });
+
   it('перезапуск: target и persistSignal, объявленные в onStart, не удваивают эффекты', () => {
     const color = signal<'red' | 'blue'>('red');
     const applied: string[] = [];
