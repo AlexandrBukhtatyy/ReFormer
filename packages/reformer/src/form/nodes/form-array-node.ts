@@ -18,6 +18,7 @@ import type { ValidationIssue } from '../types/contracts';
 import type { FormArray, FormGroup } from '../types/nodes';
 import type { FormModel } from '../../model/types';
 import { livePathOf, referenceOf } from '../../model/model-value-proxy';
+import { formIndexOf } from '../../render/array-items';
 import { createAggregateSignals } from '../aggregate-signals';
 import { rowKeyOf } from '../schema/row-key';
 import { NODE_KIND, rawNode, type InternalFormNode } from './node-kind';
@@ -147,9 +148,14 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
     return this.rows.value[index];
   }
 
-  /** Строка по индексу без подписки на состав — для поиска ноды по пути. @internal */
-  rowAt(index: number): FormGroup<T> | undefined {
-    return this.rows.peek()[index];
+  /**
+   * Строка по индексу элемента модели, без подписки на состав, — для поиска ноды по пути. Путь узла
+   * модели несёт индекс модели, а строки формы идут без `null`-элементов: индекс переводится в
+   * индекс строки. У `null`-элемента строки нет. @internal
+   */
+  rowAtModelIndex(modelIndex: number): FormGroup<T> | undefined {
+    const formIndex = untracked(() => formIndexOf(this.control, modelIndex));
+    return formIndex === undefined ? undefined : this.rows.peek()[formIndex];
   }
 
   map<R>(callback: (row: FormGroup<T>, index: number) => R): R[] {

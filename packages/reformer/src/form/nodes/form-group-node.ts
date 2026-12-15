@@ -52,6 +52,8 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
   private behaviorCleanup: (() => void) | undefined;
   /** Что сделать перед сбросом — у корня сборки: вернуть живую проверку в тихую фазу. */
   private beforeReset: (() => void) | undefined;
+  /** Что сделать после снятия — у корня формы: освободить узлы модели от её нод. */
+  private afterDispose: (() => void) | undefined;
   private face: FormGroup<T> | undefined;
   /** Поля-массивы модели без ноды (схема их не привязала) — о них предупреждает прокси. */
   private readonly unbound: ReadonlySet<string>;
@@ -216,6 +218,11 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
     this.beforeReset = hook;
   }
 
+  /** Действие после снятия группы — его задаёт сборка корню формы и строки. @internal */
+  attachDisposeHook(hook: () => void): void {
+    this.afterDispose = hook;
+  }
+
   /** Связать лист с его сигналом модели для `setValue`. @internal */
   registerLeafSignal(node: InternalFormNode, source: Signal<unknown>): void {
     this.leafSignals.set(node, source);
@@ -229,5 +236,6 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
       const node = isLazyLeaf(child) ? child.peek() : child;
       node?.dispose();
     });
+    this.afterDispose?.();
   }
 }

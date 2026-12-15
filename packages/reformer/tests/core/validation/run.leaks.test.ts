@@ -72,7 +72,7 @@ describe('run — память пары «модель + схема»', () => {
 
     model.rows.removeAt(0);
     await collectUntilReleased(refs.row);
-    // Сборка мусора прошла только что: ручка поля и его нода её пережили.
+    // Сборка мусора прошла только что: ручка поля её пережила.
     await tick();
     collectGarbage();
     const afterRemoval = { row: released(refs.row), field: released(refs.field) };
@@ -81,7 +81,9 @@ describe('run — память пары «модель + схема»', () => {
 
     expect({ afterRemoval, afterNextRun: released(refs.field), rows: form.rows.length }).toEqual({
       // Строку отпустила форма; ручку поля с замечанием помнит прошлый прогон — её ещё гасить.
-      afterRemoval: { row: [true, true], field: [false, false] },
+      // Нода поля ушла вместе с формой строки: снятая строка освобождает узлы своей модели, и
+      // ручка к её ноде больше не ведёт.
+      afterRemoval: { row: [true, true], field: [false, true] },
       afterNextRun: [true, true],
       rows: 1,
     });

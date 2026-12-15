@@ -290,7 +290,13 @@ export function createFormFromCompiled<T>(args: CreateFormFromCompiledArgs<T>): 
   // Корень сборки: от него область найдёт свою ноду по пути, если запись в узле модели перезапишет
   // другая сборка над той же моделью.
   const rootModel = containerNodeOf(model.$);
-  if (!args.row && rootModel !== undefined) nodes.attachRoot(form, rootModel);
+  if (rootModel !== undefined) {
+    if (!args.row) nodes.attachRoot(form, rootModel);
+    // Снятая форма (сборка целиком или удалённая строка) освобождает узлы своей модели: запись в
+    // узле держала бы всё её дерево, а общий реестр отдавал бы её мёртвые ноды. Запись, которую
+    // заняла другая сборка, остаётся ей.
+    groupNode.attachDisposeHook(() => nodes.release(rootModel));
+  }
 
   // Декларативное поведение: запускаем ПОСЛЕ заполнения реестра (enableWhen резолвит ноды по сигналу),
   // cleanup отдаём форме — отпишется в dispose() группы.

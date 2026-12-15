@@ -88,7 +88,7 @@ describe('ленивый лист группы', () => {
 });
 
 describe('общий реестр вне сборки (GLOBAL_NODES)', () => {
-  it('ленивый лист записывается своей нодой; привязка узла и корень — без действия', () => {
+  it('ленивый лист записывается своей нодой; привязка узла, корень и освобождение — без действия', () => {
     const { model, group } = createProfile();
     const handle = {};
     const slot = group.childAt('email');
@@ -100,6 +100,7 @@ describe('общий реестр вне сборки (GLOBAL_NODES)', () => {
     expect(() => {
       GLOBAL_NODES.bind({} as Parameters<typeof GLOBAL_NODES.bind>[0], slot as never);
       GLOBAL_NODES.attachRoot(group as never, {} as never);
+      GLOBAL_NODES.release({} as never);
     }).not.toThrow();
     expect(GLOBAL_NODES.seq).toBe(0);
   });
