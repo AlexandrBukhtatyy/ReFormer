@@ -756,6 +756,60 @@ describe('ctx.onLoad — первая загрузка на сервере и н
     expect(cleaned).toHaveBeenCalledTimes(1);
     level.dispose();
   });
+
+  it('onLoad бросил — загрузка откатывается, следующий start грузит заново', () => {
+    let fail = true;
+    const key = signal(1);
+    const requested: number[] = [];
+    const signals: AbortSignal[] = [];
+    const loads = vi.fn();
+    const level = build((ctx) => {
+      ctx.onLoad(({ signal }) => {
+        loads();
+        signals.push(signal);
+        watchField(key, (value) => requested.push(value), { immediate: true });
+      });
+      ctx.onLoad(() => {
+        if (fail) throw new Error('загрузка');
+      });
+      return {};
+    });
+    expect(() => level.start()).toThrow('загрузка');
+    expect(signals[0].aborted).toBe(true); // начатые запросы получили отмену
+    key.value = 2;
+    expect(requested).toEqual([1]); // реакции неудачной загрузки сняты
+    fail = false;
+    const stop = level.start();
+    expect(loads).toHaveBeenCalledTimes(2);
+    expect(signals[1].aborted).toBe(false);
+    key.value = 3;
+    expect(requested).toEqual([1, 2, 3]);
+    stop();
+    level.start()(); // загрузка удалась — новый старт её не повторяет
+    expect(loads).toHaveBeenCalledTimes(2);
+    level.dispose();
+    expect(signals[1].aborted).toBe(true);
+  });
+
+  it('сервер: onLoad бросил — load хозяина можно вызвать снова', () => {
+    let fail = true;
+    const loads = vi.fn(() => {
+      if (fail) throw new Error('загрузчик');
+    });
+    const level = build(
+      (ctx) => {
+        ctx.onLoad(loads);
+        return {};
+      },
+      { env: { ssr: true } }
+    );
+    expect(() => level.load()).toThrow('загрузчик');
+    fail = false;
+    level.load();
+    level.load();
+    expect(loads).toHaveBeenCalledTimes(2);
+    level.dispose();
+  });
 });
 
 describe('ctx.track, ctx.settle, ctx.onDispose', () => {

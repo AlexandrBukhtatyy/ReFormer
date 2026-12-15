@@ -180,6 +180,10 @@ export interface LevelContext<Deps = Record<string, never>> {
    * Возвращённый промис — вклад в готовность, как {@link LevelContext.track}. Реакции, созданные
    * внутри, живут до снятия уровня: остановка клиентской части загрузку не прерывает.
    *
+   * Синхронная ошибка `onLoad` откатывает загрузку: реакции уже выполненных `onLoad` снимаются,
+   * сигнал отмены срабатывает, и следующий старт (на сервере — следующий вызов хозяина) выполняет
+   * их все заново. Отказ промиса загрузку не откатывает: его уровень держит в своём состоянии.
+   *
    * @param fn - Загрузка: получает сигнал отмены (снятие уровня) и признак гидратации.
    */
   onLoad(fn: (load: LevelLoad) => PromiseLike<unknown> | void): void;
@@ -265,7 +269,8 @@ export interface LevelInstance<F> {
   /**
    * Первая загрузка: `onLoad` один раз за жизнь уровня. На сервере её зовёт хозяин сразу после
    * сборки, на клиенте — первый {@link LevelInstance.start}. Повторный вызов и вызов после снятия
-   * ничего не делают.
+   * ничего не делают. Синхронная ошибка `onLoad` всплывает отсюда и откатывает загрузку: её
+   * реакции снимаются, сигнал отменяется, и следующий вызов пробует заново.
    */
   load(): void;
   /**
@@ -392,8 +397,8 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
   let startScope: Scope | undefined;
   /** Сколько `onStart` выполняется сейчас: объявленный внутри другого принадлежит запуску. */
   let startDepth = 0;
-  /** Первая загрузка уже запущена: её сигнал отмены и признак гидратации. */
-  let loading: LevelLoad | undefined;
+  /** Первая загрузка уже запущена: её область (реакции и отмена) и то, что получает `onLoad`. */
+  let loading: { readonly scope: Scope; readonly load: LevelLoad } | undefined;
 
   /** Выполнить `onStart` в области запуска; очистку — в неё же. */
   const runStart = (fn: () => void | (() => void)): void => {
@@ -406,20 +411,33 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
       startDepth--;
     }
   };
-  /** Выполнить `onLoad` в области уровня; промис — в готовность. */
+  /** Выполнить `onLoad` в области загрузки; промис — в готовность. */
   const runLoad = (fn: (load: LevelLoad) => PromiseLike<unknown> | void): void => {
+    const active = loading as NonNullable<typeof loading>;
     let result: PromiseLike<unknown> | void = undefined;
     // Промис выносится из области: scope.run в режиме разработки отвергает асинхронный колбэк.
-    scope.run(() => void (result = fn(loading as LevelLoad)));
+    active.scope.run(() => void (result = fn(active.load)));
     if (isThenable(result)) tracked.push(result);
   };
   const load = (): void => {
     if (loading || scope.disposed) return;
     const controller = new AbortController();
-    scope.add(() => controller.abort());
-    loading = { signal: controller.signal, hydrated: host.snapshot !== undefined };
-    // onLoad, объявленный внутри другого, выполняется сразу (loading уже задан), а не в цикле.
-    for (const fn of loads) runLoad(fn);
+    const active = scope.run(createScope);
+    active.add(() => controller.abort());
+    loading = {
+      scope: active,
+      load: { signal: controller.signal, hydrated: host.snapshot !== undefined },
+    };
+    try {
+      // onLoad, объявленный внутри другого, выполняется сразу (loading уже задан), а не в цикле.
+      for (const fn of loads) runLoad(fn);
+    } catch (error) {
+      // Синхронная ошибка откатывает загрузку: её реакции снимаются, начатые запросы получают
+      // отмену, а следующий старт (или load хозяина) пробует заново — как при ошибке onStart.
+      loading = undefined;
+      active.dispose();
+      throw error;
+    }
   };
 
   const context: LevelContext<Readonly<Record<string, unknown>>> = {
