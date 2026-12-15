@@ -15,11 +15,8 @@
  * Итог запуска {@link latestOnly}: значение последнего запуска или «вытеснен».
  *
  * @typeParam R - Результат задачи.
- * @internal
  */
-export type Latest<R> =
-  | { readonly superseded: false; readonly value: R }
-  | { readonly superseded: true };
+type Latest<R> = { readonly superseded: false; readonly value: R } | { readonly superseded: true };
 
 /**
  * Задача, из запусков которой действует только последний.

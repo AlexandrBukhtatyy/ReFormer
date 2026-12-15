@@ -308,12 +308,8 @@ export type LevelErrorCode = 'MISSING_DEP' | 'ASYNC_SETUP';
  */
 export type LevelError = Error & { readonly code: LevelErrorCode };
 
-/**
- * Ошибка с кодом.
- *
- * @internal
- */
-export function levelError(code: LevelErrorCode, message: string): LevelError {
+/** Ошибка набора уровня с кодом. */
+function levelError(code: LevelErrorCode, message: string): LevelError {
   return Object.assign(new Error(`[@reformer/core] ${code}: ${message}`), { code });
 }
 
