@@ -84,13 +84,18 @@ export interface Language {
   /**
    * Запросить язык. Промис выполняется, когда язык показан или вытеснен новым запросом, и
    * отклоняется ошибкой загрузки. Повтор языка, загрузка которого упала, — повторная попытка.
-   * Внутри `batch` промис так же ждёт загрузки. Язык вне `supported` не запрашивается: промис
-   * отклоняется `RangeError`, поле и язык на экране не меняются.
+   * Внутри `batch` промис так же ждёт загрузки; если поле в том же `batch` переписали, язык
+   * следует за полем, а промис выполняется как вытесненный. Язык вне `supported` не
+   * запрашивается: промис отклоняется `RangeError`, поле и язык на экране не меняются. После
+   * {@link Language.dispose} ничего не меняет и выполняется сразу.
    */
   set(lang: string): Promise<void>;
-  /** Повторить упавшую загрузку. */
+  /** Повторить упавшую загрузку. После {@link Language.dispose} ничего не делает. */
   retry(): void;
-  /** Перестать следить за привязкой и хранилищем. Атрибуты документа не снимаются. */
+  /**
+   * Перестать следить за привязкой и хранилищем; `set` и `retry` после этого ничего не
+   * запрашивают. Атрибуты документа не снимаются.
+   */
   dispose(): void;
 }
 
@@ -151,16 +156,19 @@ export function createLanguage(options: LanguageOptions): Language {
 
     const store = createLocaleStore(options.load, initial, { onError: options.onError });
     const state = signalFrom(store.getState, store.subscribe);
+    store.setLang(initial); // хранилище не начинает загрузку само — только по запросу
+    // Запрошенный язык следует за полем: сверяется и смена поля, и смена запроса. `set` запрашивает
+    // язык сразу; если в том же внешнем `batch` поле вернули к прежнему значению, реакция на одно
+    // поле к концу batch не сработала бы (значение то же), и висел бы запрос, которого в поле нет.
     // Язык вне `supported` не запрашивается: на сервере код языка может прийти из запроса, и каждый
     // чужой код раздувал бы кэши загрузчика и форматтеров.
-    watchField(
-      lang,
-      (code) => {
-        if (accepted(code)) store.setLang(code);
-        else warnUnsupported(code);
-      },
-      { immediate: true }
-    );
+    scope.effect(() => {
+      const requested = lang.value;
+      if (accepted(requested) && requested !== state.value.lang) store.setLang(requested);
+    });
+    watchField(lang, (requested) => {
+      if (!accepted(requested)) warnUnsupported(requested);
+    });
 
     const locale = computed(() => state.value.locale);
     const code = computed(() => state.value.locale?.code ?? DEFAULT_LOCALE.code);
@@ -201,14 +209,17 @@ export function createLanguage(options: LanguageOptions): Language {
         return i18n.value.t(key, values, defaultMessage);
       },
       set(next: string): Promise<void> {
+        // После снятия уровень ничего не запрашивает: показать загруженный язык уже некому.
+        if (scope.disposed) return Promise.resolve();
         if (!accepted(next)) {
           return Promise.reject(
             new RangeError(`[@reformer/core/language] язык «${String(next)}» не входит в supported`)
           );
         }
         // Запрос уходит в хранилище сразу, а не через реакцию на поле: внутри внешнего `batch` она
-        // отложена до его конца, и промис ниже принял бы прежний язык за вытеснение. Язык, загрузка
-        // которого упала, хранилище запрашивает заново само.
+        // отложена до его конца, и промис ниже принял бы прежний язык за вытеснение. Если поле в том
+        // же batch перепишут, реакция в его конце выровняет запрос по полю. Язык, загрузка которого
+        // упала, хранилище запрашивает заново само.
         batch(() => {
           lang.value = next;
           store.setLang(next);
@@ -230,7 +241,7 @@ export function createLanguage(options: LanguageOptions): Language {
         });
       },
       retry(): void {
-        store.retry();
+        if (!scope.disposed) store.retry();
       },
     };
   });

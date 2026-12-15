@@ -214,6 +214,36 @@ describe('createLanguage — set внутри batch', () => {
     expect(language.code.value).toBe('ar');
     language.dispose();
   });
+
+  it('поле вернули к прежнему языку в том же batch — язык следует за полем', async () => {
+    const { load, resolve } = controlledLoad();
+    const writes: unknown[] = [];
+    const data = new Map<string, unknown>();
+    const storage: StorageAdapter = {
+      get: (k) => data.get(k),
+      set: (k, v) => {
+        writes.push(v);
+        data.set(k, v);
+      },
+    };
+    const model = createModel({ lang: 'ru' });
+    const language = createLanguage({ lang: model.$.lang, load, detect: null, storage });
+    await resolve('ru', RU);
+    let done!: Promise<void>;
+    // Так бывает при сбросе формы настроек или отмене: значение поля к концу batch прежнее.
+    batch(() => {
+      done = language.set('en');
+      model.lang = 'ru';
+    });
+    expect(language.lang.value).toBe('ru');
+    expect(language.pending.value).toBe(false);
+    await expect(done).resolves.toBeUndefined();
+    await resolve('en', EN); // ответ на вытесненный запрос отбрасывается
+    expect(model.lang).toBe('ru');
+    expect(language.code.value).toBe('ru');
+    expect(writes).toEqual(['ru']);
+    language.dispose();
+  });
 });
 
 describe('createLanguage — только языки из supported', () => {
@@ -479,6 +509,23 @@ describe('createLanguage — время жизни', () => {
     model.lang = 'en';
     await settle();
     expect(store.language.code.value).toBe('ru');
+  });
+
+  it('после снятия set и retry не запускают загрузку; промис set выполняется сразу', async () => {
+    const { load, resolve, reject } = controlledLoad();
+    const language = createLanguage({ load, initial: 'ru', detect: null });
+    await resolve('ru', RU);
+    void language.set('en').catch(() => {});
+    await reject('en', new Error('сеть'));
+    language.dispose();
+    load.mockClear();
+    language.retry();
+    const done = language.set('ar');
+    expect(load).not.toHaveBeenCalled();
+    expect(language.pending.value).toBe(false);
+    await expect(done).resolves.toBeUndefined();
+    expect(language.lang.value).toBe('en');
+    expect(language.code.value).toBe('ru');
   });
 });
 
