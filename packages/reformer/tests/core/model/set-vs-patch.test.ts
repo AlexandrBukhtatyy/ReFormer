@@ -4,6 +4,9 @@
  * `patch` — частичное обновление: записываются только переданные ключи, вложенные группы
  * сливаются. `set` — полная установка: значение ожидается целиком, а нехватка ключей — ошибка
  * вызывающего кода, о которой в dev сообщает предупреждение (значения при этом не трогаются).
+ *
+ * Не объект (`null`, примитив) на месте группы группа не хранит: в dev `set` бросает, ничего не
+ * записав, а `patch` предупреждает. В production группа молча остаётся прежней.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -92,13 +95,64 @@ describe('model.patch — частичное обновление', () => {
     expect(model.name).toBe('Борис');
   });
 
-  it('значение не-объект пропускает молча', () => {
+  it('не объект на месте группы группу не меняет, остальное пишет и в dev предупреждает', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = createProfile();
+
+    model.patch({ name: 'Борис', address: null } as never);
+
+    expect(model.name).toBe('Борис');
+    expect(model.address.city).toBe('Казань');
+    expect(warn).toHaveBeenCalledTimes(1);
+    const message = String(warn.mock.calls[0]![0]);
+    expect(message).toMatch(/model\.patch\(\.\.\.\)/);
+    expect(message).toContain('в группу model.address передан не объект');
+    expect(message).toContain('группа осталась прежней');
+  });
+
+  it('не объект вместо самой группы в dev называет её и ничего не пишет', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const model = createProfile();
 
     model.patch(null as never);
-    model.patch({ address: null } as never);
+    model.address.patch('Москва' as never);
 
+    expect(model.get()).toEqual(createProfile().get());
+    expect(String(warn.mock.calls[0]![0])).toContain('в группу model передан не объект');
+    expect(String(warn.mock.calls[1]![0])).toMatch(/^\[@reformer\/core\] model\.address\.patch/);
+  });
+
+  it('о нескольких группах предупреждает одним сообщением', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = createModel({ home: { city: '' }, work: { city: '' } });
+
+    model.patch({ home: null, work: 0 } as never);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    const message = String(warn.mock.calls[0]![0]);
+    expect(message).toContain('в группы model.home, model.work');
+    expect(message).toContain('группы остались прежними');
+  });
+
+  it('undefined на месте группы — «не трогать», без предупреждения', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = createProfile();
+
+    model.patch({ address: undefined });
+
+    expect(model.address.city).toBe('Казань');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('в production не объект на месте группы пропускает молча', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = createProfile();
+
+    model.patch(null as never);
+    model.patch({ name: 'Борис', address: null } as never);
+
+    expect(model.name).toBe('Борис');
     expect(model.address.city).toBe('Казань');
     expect(warn).not.toHaveBeenCalled();
   });
@@ -152,24 +206,44 @@ describe('model.set — полная установка', () => {
     expect(message).toMatch(/patch/);
   });
 
-  it('группу без объекта-значения считает недостающим ключом', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('не объект на месте вложенной группы в dev — ошибка, и ничего не записано', () => {
     const model = createProfile();
+    const write = () => model.set({ ...full(), address: null } as never);
 
-    model.set({ ...full(), address: null } as never);
-
-    expect(model.address.city).toBe('Казань');
-    expect(String(warn.mock.calls[0]![0])).toContain('«address»');
+    expect(write).toThrow(TypeError);
+    expect(write).toThrow(
+      /model\.set\(\.\.\.\): в группу model\.address передан не объект .* — ничего не записано/
+    );
+    expect(model.get()).toEqual(createProfile().get());
   });
 
-  it('значение не-объект не записывает и сообщает об этом', () => {
+  it('не объект вместо самой группы в dev — ошибка при любом способе записи', () => {
+    const model = createModel({ address: { city: 'Казань' }, rows: [{ title: 'первая' }] });
+
+    expect(() => model.set(null as never)).toThrow(
+      /^\[@reformer\/core\] model\.set\(\.\.\.\): в группу model передан не объект/
+    );
+    expect(() => model.address.set(null as never)).toThrow(/model\.address\.set\(\.\.\.\)/);
+    expect(() => {
+      (model as { address: unknown }).address = null;
+    }).toThrow(/в группу model\.address передан не объект/);
+    expect(() => {
+      (model.rows as unknown as unknown[])[0] = undefined;
+    }).toThrow(/в группу model\.rows\.0 передан не объект/);
+    expect(model.get()).toEqual({ address: { city: 'Казань' }, rows: [{ title: 'первая' }] });
+  });
+
+  it('в production не объект на месте группы оставляет её прежней, остальное пишет', () => {
+    vi.stubEnv('NODE_ENV', 'production');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const model = createProfile();
 
     model.set(null as never);
+    model.set({ ...full(), address: null } as never);
 
-    expect(model.name).toBe('Анна');
-    expect(String(warn.mock.calls[0]![0])).toMatch(/значение не объект/);
+    expect(model.name).toBe('Борис');
+    expect(model.address.city).toBe('Казань');
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('о вычисляемом поле не предупреждает: им владеет расчёт', () => {

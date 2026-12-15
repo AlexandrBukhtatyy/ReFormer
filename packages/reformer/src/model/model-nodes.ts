@@ -86,6 +86,22 @@ function warnClassInstance(value: object, path: string): void {
 const joinPath = (base: string, key: string | number): string =>
   base === '' ? String(key) : `${base}.${key}`;
 
+/** Путь узла так, как его пишут в коде: `model`, `model.address`. */
+const modelPath = (path: string): string => (path === '' ? 'model' : `model.${path}`);
+
+/**
+ * Сообщение о записи не объекта в группы: что случилось, чем кончилось (`outcome`) и как хранить
+ * поле, которое бывает `null`.
+ */
+function nonObjectMessage(paths: readonly string[], outcome: string): string {
+  return (
+    `${paths.length === 1 ? 'в группу' : 'в группы'} ${paths.map(modelPath).join(', ')} ` +
+    `передан не объект (null, undefined или примитив) — ${outcome}. Группа хранит только объект ` +
+    'своих полей, их состав задан начальным значением модели. Поле, которое бывает null, задайте ' +
+    'в начальном значении как null — тогда это лист, и объект хранится в нём целиком.'
+  );
+}
+
 export const isIndexKey = (key: string): boolean => /^\d+$/.test(key);
 
 const clone = <T>(v: T): T => {
@@ -390,30 +406,69 @@ export class ModelGroupNode {
    * Полная установка: значение ожидается целиком. Ключи, которых в нём нет, остаются прежними —
    * как у {@link patch}, — но в dev о них сообщает предупреждение: неполный объект в `set` — почти
    * всегда ошибка вызывающего кода, а не намерение.
+   *
+   * Не объект (`null`, `undefined`, примитив) на месте группы — самой этой или вложенной — в dev
+   * ошибка, и ничего не записывается: группа такое значение не хранит, и запись молча потерялась
+   * бы. В production группа, как и прежде, остаётся прежней, а остальные поля записываются.
    */
   set(value: unknown): void {
+    if (process.env.NODE_ENV !== 'production') {
+      const rejected = this.nonObjectGroups(value, false);
+      if (rejected.length > 0) {
+        throw new TypeError(
+          `[@reformer/core] ${modelPath(this.path)}.set(...): ` +
+            nonObjectMessage(rejected, 'ничего не записано')
+        );
+      }
+    }
     const missing: string[] = [];
     this.write(value, missing);
     if (missing.length > 0 && process.env.NODE_ENV !== 'production') {
-      const at = this.path === '' ? 'model' : `model.${this.path}`;
-      const what =
-        value == null || typeof value !== 'object'
-          ? 'значение не объект — группа осталась прежней'
-          : `в значении нет ключей ${missing.map((key) => `«${key}»`).join(', ')} — ` +
-            'эти поля остались прежними';
       console.warn(
-        `[@reformer/core] ${at}.set(...): ${what}. \`set\` ожидает объект целиком; для ` +
-          'частичного обновления есть `patch`.'
+        `[@reformer/core] ${modelPath(this.path)}.set(...): в значении нет ключей ` +
+          `${missing.map((key) => `«${key}»`).join(', ')} — эти поля остались прежними. ` +
+          '`set` ожидает объект целиком; для частичного обновления есть `patch`.'
       );
     }
   }
 
   /**
    * Частичное обновление: записываются только переданные ключи. Вложенная группа сливается так
-   * же, массив заменяется целиком.
+   * же, массив заменяется целиком. Не объект на месте группы группу не меняет — в dev об этом
+   * сообщает предупреждение.
    */
   patch(value: unknown): void {
+    if (process.env.NODE_ENV !== 'production') {
+      const rejected = this.nonObjectGroups(value, true);
+      if (rejected.length > 0) {
+        console.warn(
+          `[@reformer/core] ${modelPath(this.path)}.patch(...): ` +
+            nonObjectMessage(
+              rejected,
+              rejected.length === 1 ? 'группа осталась прежней' : 'группы остались прежними'
+            )
+        );
+      }
+    }
     this.write(value, undefined, true);
+  }
+
+  /**
+   * Пути групп, на место которых значение кладёт не объект: эту группу и вложенные. Ключ, которого
+   * в значении нет, и `undefined` при частичном обновлении — «не трогать», а не запись.
+   */
+  private nonObjectGroups(value: unknown, partial: boolean, found: string[] = []): string[] {
+    if (value == null || typeof value !== 'object') {
+      found.push(this.path);
+      return found;
+    }
+    const v = value as Record<string, unknown>;
+    for (const [key, node] of this.children) {
+      if (node.kind !== 'group' || !(key in v)) continue;
+      if (partial && v[key] === undefined) continue;
+      node.nonObjectGroups(v[key], partial, found);
+    }
+    return found;
   }
 
   /**
@@ -426,11 +481,9 @@ export class ModelGroupNode {
    *   частичном значении элемента массива (`DeepPartial` допускает `{ ключ: undefined }`).
    */
   private write(value: unknown, missing: string[] | undefined, partial = false): void {
-    if (value == null || typeof value !== 'object') {
-      // Группа без объекта-значения не записана вовсе — для полной установки это недостающий ключ.
-      missing?.push(this.path);
-      return;
-    }
+    // Группа без объекта-значения не записывается вовсе. В dev до записи не доходит: `set`
+    // бросает, `patch` предупреждает.
+    if (value == null || typeof value !== 'object') return;
     const v = value as Record<string, unknown>;
     // batch: иначе подписчик агрегата группы (`model.$.<group>`) получит по уведомлению на каждое поле.
     batch(() => {
