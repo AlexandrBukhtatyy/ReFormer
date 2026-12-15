@@ -6,7 +6,7 @@
  * асинхронной — когда её промис выполнился или отклонился. Неперехваченный отказ она не глотает.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildLevel, type LevelContext } from '../../src/levels/context';
 import { defineLevel } from '../../src/levels/define-level';
 import { resolveEnv } from '../../src/levels/env';
@@ -127,5 +127,57 @@ describe('commandTracer — асинхронные команды', () => {
       'step:end',
       'flow:end',
     ]);
+  });
+});
+
+describe('commandTracer — упавший плагин', () => {
+  /** Уровень, сток которого бросает на заданной фазе; ошибки стока — в reportError. */
+  function faulty(phase: CommandEvent['phase']) {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    const plugin = new Error(`плагин: ${phase}`);
+    const level = buildLevel(
+      defineLevel({
+        id: 'test/faulty@1',
+        setup: (ctx) => ({
+          double: ctx.command('double', (n: number) => n * 2),
+          fail: ctx.command('fail', () => {
+            throw new Error('команда');
+          }),
+          load: ctx.command('load', (value: string) => Promise.resolve(value)),
+        }),
+      })(),
+      {
+        env: resolveEnv(),
+        trace: commandTracer((event) => {
+          if (event.phase === phase) throw plugin;
+        }),
+      }
+    );
+    return { face: level.face, report, plugin };
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('исключение стока на start и end не меняет итог синхронной команды', () => {
+    for (const phase of ['start', 'end'] as const) {
+      const { face, report, plugin } = faulty(phase);
+      expect(face.double(2)).toBe(4);
+      expect(report).toHaveBeenCalledWith(plugin);
+    }
+  });
+
+  it('исключение стока на error — вызывающий получает ошибку команды, а не плагина', () => {
+    const { face, report, plugin } = faulty('error');
+    expect(() => face.fail()).toThrow('команда');
+    expect(report).toHaveBeenCalledWith(plugin);
+  });
+
+  it('исключение стока на end асинхронной команды — промис с её значением', async () => {
+    const { face, report, plugin } = faulty('end');
+    await expect(face.load('готово')).resolves.toBe('готово');
+    expect(report).toHaveBeenCalledWith(plugin);
   });
 });

@@ -9,6 +9,8 @@
  * @module levels/storage
  */
 
+import { reportListenerError } from './report-error';
+
 /**
  * Хранилище выбора уровня: `localStorage`, настройки приложения, cookie.
  *
@@ -102,15 +104,6 @@ function onStorageEvent(event: StorageEvent): void {
       }
     }
   }
-}
-
-/** Ошибка подписки — туда же, куда браузер отдаёт ошибку слушателя события: `window.onerror`. */
-function reportListenerError(error: unknown): void {
-  if (typeof reportError === 'function') reportError(error);
-  else
-    setTimeout(() => {
-      throw error;
-    });
 }
 
 /** Подписаться на событие `storage`: слушатель окна ставится с первой подпиской и снимается с последней. */

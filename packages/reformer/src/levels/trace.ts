@@ -10,6 +10,7 @@
  */
 
 import type { CommandCall, CommandTrace } from './context';
+import { reportListenerError } from './report-error';
 import { isThenable } from './thenable';
 
 /**
@@ -52,38 +53,51 @@ let activeCommand: number | undefined;
  * вызывающего — новый, а не тот, что вернуло тело команды: обработчик трассировки на исходном
  * промисе пометил бы отказ перехваченным.
  *
+ * Исключение стока (упавший плагин) итог команды не меняет: команда выполняется, вызывающий
+ * получает её результат или ошибку, а исключение стока уходит в обработчик ошибок страницы
+ * (`reportError`). Друг от друга плагины изолирует сам сток: здесь один вызов `emit` на событие,
+ * и плагин, бросивший внутри него, лишит событие плагинов после себя.
+ *
  * @param emit - Сток событий: плагины приложения.
  * @returns Обёртка вызова команды.
  *
  * @internal
  */
 export function commandTracer(emit: (event: CommandEvent) => void): CommandTrace {
+  /** Сообщить плагинам: их исключение не доходит до вызывающего команду. */
+  const send = (event: CommandEvent): void => {
+    try {
+      emit(event);
+    } catch (error) {
+      reportListenerError(error);
+    }
+  };
   return <R>(call: CommandCall, run: () => R): R => {
     const id = ++commandCount;
     const parent = activeCommand;
     const event = { type: 'command', id, parent, ...call } as const;
-    emit({ ...event, phase: 'start' });
+    send({ ...event, phase: 'start' });
     activeCommand = id;
     let result: R;
     try {
       result = run();
     } catch (error) {
       activeCommand = parent;
-      emit({ ...event, phase: 'error', error });
+      send({ ...event, phase: 'error', error });
       throw error;
     }
     activeCommand = parent;
     if (!isThenable(result)) {
-      emit({ ...event, phase: 'end' });
+      send({ ...event, phase: 'end' });
       return result;
     }
     return Promise.resolve(result).then(
       (value) => {
-        emit({ ...event, phase: 'end' });
+        send({ ...event, phase: 'end' });
         return value;
       },
       (error: unknown) => {
-        emit({ ...event, phase: 'error', error });
+        send({ ...event, phase: 'error', error });
         throw error;
       }
     ) as R;
