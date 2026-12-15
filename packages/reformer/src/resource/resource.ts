@@ -122,13 +122,16 @@ export interface Resource<T, E = unknown> {
  *
  * `resourceLevel(options)` — спецификация для приложения или `createLevel`,
  * `resourceLevel.with(deps, (faces) => options)` — опции по лицам других уровней. Определение —
- * токен зависимости с ключом `reformer/resource@1`.
+ * токен зависимости с ключом `reformer/resource@1`. Лицо уровня — ресурс без `dispose`: его
+ * добавляет хозяин (`createLevel`), а в приложении уровень снимает контейнер.
  *
  * @group Resource
  */
-export interface ResourceLevel extends Token<Resource<unknown, unknown>> {
+export interface ResourceLevel extends Token<Omit<Resource<unknown, unknown>, 'dispose'>> {
   /** Спецификация ресурса с опциями. */
-  <T, K = void, E = unknown>(options: ResourceOptions<T, K, E>): LevelSpec<Resource<T, E>>;
+  <T, K = void, E = unknown>(
+    options: ResourceOptions<T, K, E>
+  ): LevelSpec<Omit<Resource<T, E>, 'dispose'>>;
   /**
    * Спецификация, опции которой зависят от других уровней.
    *
@@ -138,11 +141,11 @@ export interface ResourceLevel extends Token<Resource<unknown, unknown>> {
   with<D extends DepsMap, T, K = void, E = unknown>(
     deps: D,
     options: (deps: ResolvedDeps<D>) => ResourceOptions<T, K, E>
-  ): LevelSpec<Resource<T, E>>;
+  ): LevelSpec<Omit<Resource<T, E>, 'dispose'>>;
   /** Зависимостей у загрузки нет. */
   readonly deps: Readonly<Record<never, never>>;
   /** Абстрактного токена у загрузки нет. */
-  readonly provides?: Token<Resource<unknown, unknown>>;
+  readonly provides?: Token<Omit<Resource<unknown, unknown>, 'dispose'>>;
   /**
    * Сборка лица в контексте уровня: уровень, внутри которого идёт загрузка (серверная таблица),
    * вызывает её в своём `setup`, и загрузка становится частью его жизни и снимка. Несколько

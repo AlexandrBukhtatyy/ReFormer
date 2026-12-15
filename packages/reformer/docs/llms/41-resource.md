@@ -43,8 +43,10 @@ resource<T, K = void, E = unknown>({
   name?: string, // имя загрузки в уровне: префикс состояния в снимке и команд
 }): Resource<T, E>; // + reload, abort, mutate, settled, dispose
 
-resourceLevel<T, K, E>(options): LevelSpec<Resource<T, E>>; // те же опции; id — 'reformer/resource@1'
-resourceLevel.with(deps, (faces) => options): LevelSpec<Resource<T, E>>;
+// Лицо уровня — Resource без dispose: его добавляет createLevel, в приложении уровень
+// снимает контейнер. id — 'reformer/resource@1'.
+resourceLevel<T, K, E>(options): LevelSpec<Omit<Resource<T, E>, 'dispose'>>;
+resourceLevel.with(deps, (faces) => options): LevelSpec<Omit<Resource<T, E>, 'dispose'>>;
 resourceLevel.setup(ctx, options): Omit<Resource<T, E>, 'dispose'>; // внутри setup другого уровня
 ```
 

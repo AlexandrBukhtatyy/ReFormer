@@ -5,7 +5,8 @@
  * - Определение приведено к дженерику: данные, ключ и ошибка выводятся из опций без явных
  *   generic-ов — и у `resourceLevel(options)`, и у `with`, и у `setup` внутри другого уровня.
  * - `resource(options)` возвращает прежний `Resource<T, E>`.
- * - Определение — токен зависимости: зависимый уровень получает лицо ресурса.
+ * - Лицо уровня — ресурс без `dispose`: его добавляет хозяин (`createLevel` или приложение).
+ * - Определение — токен зависимости: зависимый уровень получает лицо ресурса без `dispose`.
  * - Опция `load` обязательна, а ключ в `load` — того же типа, что у `key`.
  */
 
@@ -42,15 +43,17 @@ export function resourceLevelTypeChecks(locale: Locale): void {
       return { id, name: 'Анна' } as User;
     },
   });
-  expectTypeOf(user).toEqualTypeOf<LevelSpec<Resource<User, unknown>>>();
+  // Лицо уровня — без dispose: его добавляет хозяин (createLevel или приложение).
+  expectTypeOf(user).toEqualTypeOf<LevelSpec<Omit<Resource<User, unknown>, 'dispose'>>>();
 
   // Ошибка — из toError.
   const typed = resourceLevel({ load: async () => [1, 2], toError: defaultToError });
-  expectTypeOf(typed).toEqualTypeOf<LevelSpec<Resource<number[], string>>>();
+  expectTypeOf(typed).toEqualTypeOf<LevelSpec<Omit<Resource<number[], string>, 'dispose'>>>();
 
   // Вне приложения — лицо с dispose.
   const face = createLevel(user);
-  expectTypeOf(face).toEqualTypeOf<Store<Resource<User, unknown>>>();
+  expectTypeOf(face).toEqualTypeOf<Store<Omit<Resource<User, unknown>, 'dispose'>>>();
+  expectTypeOf(face).toExtend<Resource<User, unknown>>();
   expectTypeOf(face.state).toEqualTypeOf<ReadonlySignal<AsyncResourceState<User, unknown>>>();
   expectTypeOf(face.pending).toEqualTypeOf<ReadonlySignal<boolean>>();
   expectTypeOf(face.mutate)
@@ -67,7 +70,9 @@ export function resourceLevelTypeChecks(locale: Locale): void {
     expectTypeOf(dep).toEqualTypeOf<Locale>();
     return { key: () => dep.code.value, load: async (code: string) => ({ code }) };
   });
-  expectTypeOf(byLocale).toEqualTypeOf<LevelSpec<Resource<{ code: string }, unknown>>>();
+  expectTypeOf(byLocale).toEqualTypeOf<
+    LevelSpec<Omit<Resource<{ code: string }, unknown>, 'dispose'>>
+  >();
   void createLevel(byLocale, { deps: { locale } });
 
   // Определение — токен зависимости.
@@ -75,7 +80,8 @@ export function resourceLevelTypeChecks(locale: Locale): void {
     id: 'test/page@1',
     deps: { users: resourceLevel },
     setup(ctx) {
-      expectTypeOf(ctx.deps.users).toEqualTypeOf<Resource<unknown, unknown>>();
+      // Лицо зависимости — без dispose: в приложении уровень снимает контейнер.
+      expectTypeOf(ctx.deps.users).toEqualTypeOf<Omit<Resource<unknown, unknown>, 'dispose'>>();
       // Загрузка внутри другого уровня: лицо без dispose, типы — из опций.
       const rows = resourceLevel.setup(ctx, { key: () => 1, load: async () => ['a'] });
       expectTypeOf(rows).toEqualTypeOf<Omit<Resource<string[], unknown>, 'dispose'>>();
