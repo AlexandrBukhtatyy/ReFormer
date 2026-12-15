@@ -95,7 +95,10 @@ export interface Resource<T, E = unknown> {
    * не отменяется: правка видна до ответа (`ready` + `refreshing`), ответ её заменяет.
    */
   mutate(next: T | ((previous: T | undefined) => T)): void;
-  /** Дождаться, пока не останется запланированных и идущих запросов. */
+  /**
+   * Дождаться, пока не останется запланированных и идущих запросов. Смену ключа, сделанную в том
+   * же `batch`, что и вызов, ожидание тоже учитывает.
+   */
   settled(): Promise<void>;
   /** Отменить запрос и перестать следить за ключом. */
   dispose(): void;
@@ -289,15 +292,10 @@ function setupResource<T, K, E>(
   };
 
   const settled = async (): Promise<void> => {
-    for (;;) {
-      if (queued) {
-        await Promise.resolve();
-        continue;
-      }
-      const running = inflight;
-      if (running === undefined) return;
-      await running;
-    }
+    // Первая проверка — после микрозадачи: смена ключа внутри batch доходит до реакции только по
+    // его окончании, и запрос нового ключа ещё не запланирован.
+    do await (queued ? undefined : inflight);
+    while (queued || inflight !== undefined);
   };
 
   // Первая загрузка — и на сервере, и на клиенте. Реакция на ключ живёт до снятия уровня; после

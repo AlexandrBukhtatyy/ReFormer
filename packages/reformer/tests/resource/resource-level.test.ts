@@ -4,7 +4,7 @@
  * Тот же ресурс, что `resource()`, но собранный так, как его собирает приложение: `setup` чистый
  * (ничего не грузит и в модель не пишет), первая загрузка — в `onLoad` и на сервере, и на клиенте,
  * данные и ключ, на который они получены, — в снимке. После гидратации тот же ключ повторно не
- * грузится, новый — грузится. Команды трассируются, ожидание уровня видит идущую загрузку.
+ * грузится, новый — грузится. Команды трассируются, ожидание видит смену ключа внутри `batch`.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -287,6 +287,20 @@ describe('resourceLevel — команды и ожидание', () => {
     );
     expect(level.face.data.value).toBe('правка');
     level.dispose();
+  });
+
+  it('settled внутри batch ждёт загрузки ключа, сменённого в том же batch', async () => {
+    const id = signal(1);
+    const res = resource({ key: () => id.value, load: (key) => Promise.resolve(`№${key}`) });
+    await res.settled();
+    let waiting!: Promise<void>;
+    batch(() => {
+      id.value = 2;
+      waiting = res.settled();
+    });
+    await waiting;
+    expect(res.data.value).toBe('№2');
+    res.dispose();
   });
 
   it('ожидание уровня (ctx.settle) — промис идущей загрузки, без неё — ничего', async () => {
