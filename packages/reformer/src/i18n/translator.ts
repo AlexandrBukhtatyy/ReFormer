@@ -17,6 +17,7 @@
  */
 
 import coreEn from './en.json';
+import { BoundedCache, FORMAT_CACHE_LIMIT, TEMPLATE_CACHE_LIMIT } from './bounded-cache';
 import { hasOwn, type FormLocale, type Messages } from './locale';
 import {
   formatPattern,
@@ -36,9 +37,12 @@ const BUILTIN_CODE = 'en';
  */
 const FORMAT_OPTIONS: MessageFormatOptions = { onMissingArgument: (name) => `{${name}}` };
 
-/** `null` — сообщение не разобралось; повторно его не разбираем и не ругаемся. */
+/**
+ * `null` — сообщение не разобралось; повторно его не разбираем и не ругаемся. Кэш словаря живёт,
+ * пока жив словарь; кэш `defaultMessage` и форматтеров — общий на модуль, поэтому с границей.
+ */
 const patternCache = new WeakMap<Messages, Map<string, MessagePattern | null>>();
-const defaultPatternCache = new Map<string, MessagePattern | null>();
+const defaultPatternCache = new BoundedCache<string, MessagePattern | null>(TEMPLATE_CACHE_LIMIT);
 const warnedMissing = new WeakMap<Messages, Set<string>>();
 
 function isDev(): boolean {
@@ -169,11 +173,11 @@ export interface I18nHandle {
 
 const FILE_SIZE_UNITS = ['b', 'kb', 'mb', 'gb', 'tb'] as const;
 
-const numberFormats = new Map<string, Intl.NumberFormat>();
-const dateFormats = new Map<string, Intl.DateTimeFormat>();
+const numberFormats = new BoundedCache<string, Intl.NumberFormat>(FORMAT_CACHE_LIMIT);
+const dateFormats = new BoundedCache<string, Intl.DateTimeFormat>(FORMAT_CACHE_LIMIT);
 
-function cached<T>(
-  cache: Map<string, T>,
+function cached<T extends object>(
+  cache: BoundedCache<string, T>,
   code: string,
   options: object | undefined,
   make: () => T

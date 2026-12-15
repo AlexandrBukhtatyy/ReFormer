@@ -16,6 +16,7 @@
 
 import type { ValidationIssue } from '../form/types/contracts';
 import coreEn from './en.json';
+import { BoundedCache, LOCALE_CACHE_LIMIT } from './bounded-cache';
 import { hasOwn } from './locale';
 import { toText, intlLocale, type MessageValues } from './message-format';
 import { formatMessage, type I18nHandle } from './translator';
@@ -72,7 +73,8 @@ const SIZE_PARAMS = new Set([
   'actualTotal',
 ]);
 
-const listFormats = new Map<string, Intl.ListFormat | null>();
+/** Форматтеры перечней по коду языка; граница — как у прочих кэшей `Intl`: код может прийти извне. */
+const listFormats = new BoundedCache<string, Intl.ListFormat | null>(LOCALE_CACHE_LIMIT);
 
 /** Перечень через запятую по правилам языка; без `Intl.ListFormat` — простое соединение. */
 function formatList(code: string, items: readonly unknown[]): string {
