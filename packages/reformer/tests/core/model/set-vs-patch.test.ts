@@ -383,6 +383,14 @@ describe('замена массива целиком — группы строк
     expect(model.get().rows).toEqual([null, { name: 'вторая', address: { city: '' } }]);
   });
 
+  it('шаблон-примитив групп не задаёт: строка-объект с ним не сверяется', () => {
+    const model = createModel<{ codes: unknown[] }>({ codes: arrayOf(() => 0) });
+
+    model.codes = [{ value: null }] as never;
+
+    expect(model.get().codes).toEqual([{ value: null }]);
+  });
+
   it('вложенная группа шаблона новой строки проверяется на любой глубине', () => {
     const model = createModel<{ rows: Array<{ contact: { address: { city: string } } }> }>({
       rows: arrayOf(() => ({ contact: { address: { city: '' } } })),

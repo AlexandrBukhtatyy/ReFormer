@@ -917,13 +917,13 @@ export class ModelArrayNode {
  * проверки нет: группа остаётся прежней, остальные поля записываются.
  *
  * @param rows - Куда складывать пути групп строк массивов, которые значение заменяет целиком
- *   ({@link nonObjectRows}); `undefined` — строки не проверяются.
+ *   ({@link nonObjectRows}).
  */
 function nonObjectGroups(
   group: ModelGroupNode,
   value: unknown,
   partial: boolean,
-  rows: string[] | undefined,
+  rows: string[],
   found: string[] = []
 ): string[] {
   if (value == null || typeof value !== 'object') {
@@ -934,7 +934,7 @@ function nonObjectGroups(
   for (const [key, node] of group.children) {
     if (node.kind === 'leaf' || !(key in v) || (partial && v[key] === undefined)) continue;
     if (node.kind === 'group') nonObjectGroups(node, v[key], partial, rows, found);
-    else if (rows) nonObjectRows(node, v[key], rows);
+    else nonObjectRows(node, v[key], rows);
   }
   return found;
 }
