@@ -1,11 +1,12 @@
 /**
  * Контекст `setup` уровня и строитель экземпляра: каждый хелпер набора и правила чистого `setup`.
  *
- * Уровень объявляет всё в `setup`, а платформу трогает только в `onStart`: на сервере `onStart`
- * не вызывается, поэтому `setup` обязан быть чистым — без записи в привязанные поля модели, без
- * хранилища и адаптеров по умолчанию. Строитель отдаёт контейнеру приложения то, на чём он
- * строит снимок, гидратацию, готовность и плагины: объявления `state`, промисы `track`, хуки
- * `settle` и вызовы команд для трассировки.
+ * Уровень объявляет всё в `setup`, первую загрузку ведёт в `onLoad` (и на сервере, и на клиенте),
+ * а платформу трогает только в `onStart`: на сервере `onStart` не вызывается, поэтому `setup`
+ * обязан быть чистым — без записи в привязанные поля модели, без хранилища и адаптеров по
+ * умолчанию. Строитель отдаёт контейнеру приложения то, на чём он строит снимок, гидратацию,
+ * готовность и плагины: объявления `state`, первую загрузку, промисы `track`, хуки `settle` и
+ * вызовы команд для трассировки.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -474,6 +475,178 @@ describe('ctx.onStart — клиентская часть', () => {
     level.dispose();
     level.start()();
     expect(started).not.toHaveBeenCalled();
+  });
+});
+
+describe('ctx.onLoad — первая загрузка на сервере и на клиенте', () => {
+  it('клиент: при первом старте, после onStart; один раз за жизнь — повторный старт не грузит', () => {
+    const order: string[] = [];
+    const level = build((ctx) => {
+      ctx.onLoad(() => void order.push('load'));
+      ctx.onStart(() => {
+        order.push('start');
+        return () => order.push('stop');
+      });
+      return {};
+    });
+    expect(order).toEqual([]); // setup ничего не запускает
+    const stop = level.start();
+    expect(order).toEqual(['start', 'load']);
+    stop();
+    level.start();
+    expect(order).toEqual(['start', 'load', 'stop', 'start']);
+    level.load();
+    expect(order).toEqual(['start', 'load', 'stop', 'start']);
+    level.dispose();
+  });
+
+  it('выбор, восстановленный в onStart, загрузка видит сразу', () => {
+    const requested: string[] = [];
+    const level = build((ctx) => {
+      const lang = signal('en');
+      ctx.onStart(() => void (lang.value = 'ru')); // как восстановление из хранилища
+      ctx.onLoad(() => void requested.push(lang.peek()));
+      return {};
+    });
+    level.start();
+    expect(requested).toEqual(['ru']);
+    level.dispose();
+  });
+
+  it('сервер: start ничего не делает, load хозяина запускает onLoad, onStart — никогда', async () => {
+    const loaded = deferred<string>();
+    const started = vi.fn();
+    const level = build(
+      (ctx) => {
+        const user = ctx.owned<string | null>(null);
+        ctx.state('user', user.view);
+        ctx.onStart(started);
+        ctx.onLoad(() => loaded.promise.then((name) => user.set(name)));
+        return { user: user.view };
+      },
+      { env: { ssr: true } }
+    );
+    level.start();
+    expect(level.snapshot()).toEqual({ user: null });
+    level.load();
+    let ready = false;
+    void level.ready().then(() => (ready = true));
+    await settle();
+    expect(ready).toBe(false); // готовность ждёт промис onLoad
+    loaded.resolve('Анна');
+    await settle();
+    expect(ready).toBe(true);
+    expect(level.snapshot()).toEqual({ user: 'Анна' }); // загруженное — в снимке
+    expect(started).not.toHaveBeenCalled();
+    level.dispose();
+  });
+
+  it('после гидратации hydrated: true — уровень не повторяет готовую загрузку', () => {
+    const fetchUser = vi.fn(() => Promise.resolve('Борис'));
+    const seen: boolean[] = [];
+    const setup = (ctx: LevelContext) => {
+      const status = ctx.owned<'idle' | 'ready'>('idle');
+      ctx.state('status', status.view);
+      ctx.onLoad(({ hydrated }) => {
+        seen.push(hydrated);
+        if (hydrated && status.view.peek() === 'ready') return;
+        return fetchUser().then(() => status.set('ready'));
+      });
+      return { status: status.view };
+    };
+    const hydrated = build(setup, { snapshot: { status: 'ready' } });
+    hydrated.start();
+    expect(fetchUser).not.toHaveBeenCalled();
+    hydrated.dispose();
+
+    const fresh = build(setup);
+    fresh.start();
+    expect(fetchUser).toHaveBeenCalledTimes(1);
+    fresh.dispose();
+    expect(seen).toEqual([true, false]);
+  });
+
+  it('сигнал отмены — один на загрузку уровня, отменяется при снятии', () => {
+    const signals: AbortSignal[] = [];
+    const level = build(
+      (ctx) => {
+        ctx.onLoad(({ signal }) => {
+          signals.push(signal);
+          ctx.onLoad((nested) => void signals.push(nested.signal));
+        });
+        return {};
+      },
+      { env: { ssr: true } }
+    );
+    level.load();
+    expect(signals).toHaveLength(2);
+    expect(signals[1]).toBe(signals[0]);
+    expect(signals[0].aborted).toBe(false);
+    level.dispose();
+    expect(signals[0].aborted).toBe(true);
+  });
+
+  it('реакции onLoad живут до снятия уровня: остановка клиентской части их не снимает', () => {
+    const key = signal(1);
+    const requested: number[] = [];
+    const level = build((ctx) => {
+      ctx.onLoad(() => {
+        watchField(key, (value) => requested.push(value), { immediate: true });
+      });
+      return {};
+    });
+    const stop = level.start();
+    stop();
+    key.value = 2;
+    expect(requested).toEqual([1, 2]);
+    level.dispose();
+    key.value = 3;
+    expect(requested).toEqual([1, 2]);
+  });
+
+  it('onLoad после загрузки выполняется сразу; после снятия load и onLoad ничего не делают', () => {
+    const calls: string[] = [];
+    let context!: LevelContext;
+    const level = build(
+      (ctx) => {
+        context = ctx;
+        ctx.onLoad(() => {
+          calls.push('outer');
+          ctx.onLoad(() => void calls.push('nested'));
+        });
+        return {};
+      },
+      { env: { ssr: true } }
+    );
+    level.load();
+    expect(calls).toEqual(['outer', 'nested']);
+    context.onLoad(() => void calls.push('late'));
+    expect(calls).toEqual(['outer', 'nested', 'late']);
+    level.dispose();
+    context.onLoad(() => void calls.push('disposed'));
+    expect(calls).toEqual(['outer', 'nested', 'late']);
+
+    const never = build((ctx) => {
+      ctx.onLoad(() => void calls.push('never'));
+      return {};
+    });
+    never.dispose();
+    never.load();
+    expect(calls).not.toContain('never');
+  });
+
+  it('onLoad бросил — ошибка всплывает из start, запуск откатывается', () => {
+    const cleaned = vi.fn();
+    const level = build((ctx) => {
+      ctx.onStart(() => cleaned);
+      ctx.onLoad(() => {
+        throw new Error('загрузка');
+      });
+      return {};
+    });
+    expect(() => level.start()).toThrow('загрузка');
+    expect(cleaned).toHaveBeenCalledTimes(1);
+    level.dispose();
   });
 });
 

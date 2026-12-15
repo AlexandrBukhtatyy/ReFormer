@@ -197,6 +197,23 @@ describe('createLevel — уровень вне приложения', () => {
     createLevel(level(), { env: { ssr: true } }).dispose();
     expect(started).not.toHaveBeenCalled();
   });
+
+  it('первая загрузка: на клиенте — после onStart, с ssr: true — без onStart', () => {
+    const order: string[] = [];
+    const level = defineLevel({
+      id: 'test/load@1',
+      setup(ctx) {
+        ctx.onStart(() => void order.push('start'));
+        ctx.onLoad(() => void order.push('load'));
+        return {};
+      },
+    });
+    createLevel(level()).dispose();
+    expect(order).toEqual(['start', 'load']);
+    order.length = 0;
+    createLevel(level(), { env: { ssr: true } }).dispose();
+    expect(order).toEqual(['load']);
+  });
 });
 
 describe('сборка — зависимости и ошибки setup', () => {

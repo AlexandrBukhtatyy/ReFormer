@@ -7,7 +7,8 @@
  *   `optional(…)` — лицо или `undefined`.
  * - `with` типизирует лица зависимостей опций, а опции сверяются с опциями `setup`.
  * - Опции, все поля которых необязательны, можно не передавать; обязательные — нельзя.
- * - Хелперы контекста сохраняют тип значения.
+ * - Хелперы контекста сохраняют тип значения; первая загрузка получает сигнал отмены и признак
+ *   гидратации.
  * - Асинхронный `setup` — ошибка типов.
  */
 
@@ -42,6 +43,11 @@ const counterLevel = defineLevel({
     });
     const status = ctx.owned<'idle' | 'busy'>('idle');
     ctx.state('status', status.view);
+    ctx.onLoad((load) => {
+      expectTypeOf(load.signal).toEqualTypeOf<AbortSignal>();
+      expectTypeOf(load.hydrated).toEqualTypeOf<boolean>();
+      return load.hydrated ? undefined : Promise.resolve();
+    });
     return {
       count: count.view,
       status: status.view,

@@ -97,6 +97,7 @@ describe('persistSignal — хранилище уровня', () => {
       { env: { ssr: true, storage } }
     );
     level.start();
+    level.load();
     expect(level.face.color.value).toBe('red');
     level.face.color.value = 'blue';
     expect(storage.writes).toEqual([]);

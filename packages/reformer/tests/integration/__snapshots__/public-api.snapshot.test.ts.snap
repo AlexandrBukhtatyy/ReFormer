@@ -115,6 +115,7 @@ exports[`public API — входы сабпатов > PA-02 · ./app — име�
   "LevelDef": "тип",
   "LevelError": "тип",
   "LevelErrorCode": "тип",
+  "LevelLoad": "тип",
   "LevelSpec": "тип",
   "Optional": "тип",
   "PersistSignalOptions": "тип",

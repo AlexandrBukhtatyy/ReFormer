@@ -69,12 +69,15 @@ export interface LevelSpec<F = object> {
 /**
  * Определить уровень.
  *
- * `setup` объявляет лицо уровня: сигналы, `computed`, команды, состояние для снимка и клиентскую
- * часть (`ctx.onStart`). Он синхронный и чистый — безопасен на сервере и при двойном вызове:
+ * `setup` объявляет лицо уровня: сигналы, `computed`, команды, состояние для снимка, первую
+ * загрузку (`ctx.onLoad`) и клиентскую часть (`ctx.onStart`). Он синхронный и чистый —
+ * безопасен на сервере и при двойном вызове:
  *
  * - не пишет в привязанные поля модели (значение из хранилища или определения — в `onStart`);
- * - не трогает DOM, хранилище, `matchMedia`, `navigator` и не запускает загрузку — это делает
- *   `ctx.onStart`, а загрузку отдаёт в `ctx.track`.
+ * - не трогает DOM, хранилище, `matchMedia`, `navigator` — это делает `ctx.onStart`, только
+ *   на клиенте;
+ * - не запускает загрузку — это делает `ctx.onLoad`: на сервере до готовности приложения, на
+ *   клиенте при первом старте.
  *
  * @typeParam F - Лицо уровня — то, что вернул `setup`.
  * @typeParam O - Опции уровня — второй параметр `setup`.
@@ -140,7 +143,8 @@ export function defineLevel<F extends object, O = void, const D extends DepsMap 
  * Уровень вне приложения: собирается и сразу стартует, снимается `dispose()`.
  *
  * Так живут прежние фабрики уровней (`createTheme = (o) => createLevel(themeLevel(o))`):
- * клиентская часть запускается сразу, поэтому их наблюдаемое поведение не меняется. Внутри
+ * клиентская часть и первая загрузка запускаются сразу, поэтому их наблюдаемое поведение не
+ * меняется. С `env: { ssr: true }` — только первая загрузка (`ctx.onLoad`), без `onStart`. Внутри
  * `createStore` или `scope.run` уровень снимается вместе с областью. Хранилище по умолчанию вне
  * приложения — `null`: уровень помнит выбор, только если хранилище передано опцией.
  *
@@ -168,7 +172,8 @@ export function createLevel<F extends object>(
   spec: LevelSpec<F>,
   options: { deps?: Readonly<Record<string, unknown>>; env?: Partial<AppEnv> } = {}
 ): Store<F> {
-  const level = buildLevel(spec, { deps: options.deps, env: resolveEnv(options.env) });
+  const env = resolveEnv(options.env);
+  const level = buildLevel(spec, { deps: options.deps, env });
   const { face } = level;
   const own = (face as { dispose?: unknown }).dispose;
   try {
@@ -185,7 +190,9 @@ export function createLevel<F extends object>(
         }
       },
     });
-    level.start();
+    // На сервере start() ничего не делает: там идёт только первая загрузка.
+    if (env.ssr) level.load();
+    else level.start();
   } catch (error) {
     level.dispose();
     throw error;

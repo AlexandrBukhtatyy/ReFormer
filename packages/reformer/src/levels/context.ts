@@ -1,17 +1,22 @@
 /**
  * Контекст `setup` уровня и строитель экземпляра уровня.
  *
- * Уровень живёт в два этапа:
+ * Уровень живёт в три этапа:
  *
  * 1. **`setup`** — синхронный и чистый: объявляет сигналы, `computed`, команды, состояние для
- *    снимка и то, что сделать на клиенте. Он безопасен на сервере и при двойном вызове фабрики:
- *    не пишет в привязанные поля модели, не трогает DOM, хранилище, `matchMedia` и `navigator`,
- *    не запускает загрузку.
+ *    снимка, первую загрузку и то, что сделать на клиенте. Он безопасен на сервере и при двойном
+ *    вызове фабрики: не пишет в привязанные поля модели, не трогает DOM, хранилище, `matchMedia`
+ *    и `navigator`, не запускает загрузку.
  * 2. **`onStart`** — только на клиенте, после монтирования: восстановление из хранилища,
- *    определение языка, подписки на систему, применение к документу, первые загрузки.
+ *    определение языка, подписки на систему, применение к документу.
+ * 3. **`onLoad`** — первая загрузка, один раз за жизнь уровня, и на сервере, и на клиенте. На
+ *    сервере её запускает хозяин сразу после сборки — загруженное уходит в снимок; на клиенте —
+ *    первый старт, после `onStart`, — так восстановленный из хранилища выбор (язык) успевает
+ *    повлиять на загрузку. Платформу `onLoad` не трогает: только загрузчики и `env.fetch`.
  *
  * {@link buildLevel} собирает экземпляр: выполняет `setup` в своей области и отдаёт лицо,
- * `start()`/`dispose()`, состояние для снимка и гидратации, промисы `track` и хуки `settle`.
+ * `load()`, `start()`/`dispose()`, состояние для снимка и гидратации, промисы `track` и хуки
+ * `settle`.
  * Вызовы команд он отдаёт трассировке хозяина (`trace`) — так к ним подключаются плагины
  * приложения (модуль `levels/trace`). Вне приложения им пользуется `createLevel`, в приложении —
  * контейнер.
@@ -40,8 +45,9 @@ import { isThenable } from './thenable';
 /**
  * Контекст `setup` уровня: зависимости, окружение и хелперы объявления.
  *
- * Всё, что трогает платформу (DOM, хранилище, таймеры, сеть), объявляется в `setup`, а
- * выполняется в {@link LevelContext.onStart}: только на клиенте и после монтирования. Сохранение
+ * Всё, что трогает платформу (DOM, хранилище, таймеры, `matchMedia`, `navigator`), объявляется в
+ * `setup`, а выполняется в {@link LevelContext.onStart}: только на клиенте и после монтирования.
+ * Первая загрузка — в {@link LevelContext.onLoad}: она идёт и на сервере. Сохранение
  * в хранилище — `persistSignal(ctx, …)` из `@reformer/core/app`: отдельная функция, а не метод
  * контекста, чтобы её код грузили только уровни, которые что-то помнят.
  *
@@ -146,12 +152,48 @@ export interface LevelContext<Deps = Record<string, never>> {
    * созданные внутри, снимаются при остановке.
    */
   onStart(fn: () => void | (() => void)): void;
-  /** Промис первой загрузки: вклад в готовность приложения (`app.ready`). Ошибки не всплывают. */
+  /**
+   * Первая загрузка уровня — один раз за его жизнь, и на сервере, и на клиенте.
+   *
+   * - На сервере её запускает хозяин сразу после сборки: контейнер — до `app.ready`,
+   *   `createLevel` с `env: { ssr: true }` — сразу. Загруженное уходит в снимок.
+   * - На клиенте — первый старт (вне приложения — сразу), после `onStart`: выбор, восстановленный
+   *   из хранилища или определённый на клиенте, загружается без лишнего запроса.
+   * - После гидратации `load.hydrated` — `true`: состояние уровня уже из снимка, и уровень сам
+   *   решает, нужна ли загрузка (ресурс с данными из снимка тот же ключ не грузит).
+   *
+   * Только загрузки — через загрузчики из опций уровня или `env.fetch`. DOM, хранилище,
+   * `matchMedia` и `navigator` здесь недоступны (на сервере их нет) — это работа `onStart`.
+   * Возвращённый промис — вклад в готовность, как {@link LevelContext.track}. Реакции, созданные
+   * внутри, живут до снятия уровня: остановка клиентской части загрузку не прерывает.
+   *
+   * @param fn - Загрузка: получает сигнал отмены (снятие уровня) и признак гидратации.
+   */
+  onLoad(fn: (load: LevelLoad) => PromiseLike<unknown> | void): void;
+  /**
+   * Промис загрузки, начатой вне `onLoad`: вклад в готовность приложения (`app.ready`). Ошибки
+   * не всплывают. Промис из `onLoad` учитывается сам.
+   */
   track(promise: PromiseLike<unknown>): void;
   /** Хук ожидания: промис идущей работы или `undefined` — вклад в `app.settled()`. */
   settle(fn: () => PromiseLike<unknown> | undefined): void;
   /** Очистка при снятии уровня. */
   onDispose(fn: () => void): void;
+}
+
+/**
+ * Что получает первая загрузка уровня ({@link LevelContext.onLoad}).
+ *
+ * @group Levels
+ */
+export interface LevelLoad {
+  /** Отменяется при снятии уровня: передайте его загрузчику или `env.fetch`. */
+  readonly signal: AbortSignal;
+  /**
+   * Уровень собран со снимком (гидратация после SSR): его `ctx.state` уже записаны из снимка.
+   * Загружать ли ещё раз, решает уровень — по своему состоянию из снимка.
+   */
+  readonly hydrated: boolean;
 }
 
 /**
@@ -208,8 +250,15 @@ export interface LevelInstance<F> {
   /** Область уровня. */
   readonly scope: Scope;
   /**
+   * Первая загрузка: `onLoad` один раз за жизнь уровня. На сервере её зовёт хозяин сразу после
+   * сборки, на клиенте — первый {@link LevelInstance.start}. Повторный вызов и вызов после снятия
+   * ничего не делают.
+   */
+  load(): void;
+  /**
    * Запустить клиентскую часть. Счётчик: `onStart` вызываются при первом запуске, их очистки —
-   * при последней остановке. На сервере (`env.ssr`) ничего не делает.
+   * при последней остановке; первый запуск затем вызывает {@link LevelInstance.load}. На сервере
+   * (`env.ssr`) ничего не делает.
    *
    * @returns Остановка; повторный вызов ничего не делает.
    */
@@ -266,7 +315,7 @@ function writeState(entry: StateEntry, raw: unknown): void {
 }
 
 /**
- * Собрать уровень: `setup` в своей области, без клиентской части.
+ * Собрать уровень: `setup` в своей области, без загрузки и клиентской части.
  *
  * - Зависимости проверяются до `setup`: обязательной нет в `host.deps` — `MISSING_DEP`.
  * - Опции из `with` вычисляются по зависимостям в области уровня.
@@ -297,17 +346,35 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
   /** Привязанные поля и их значения на момент привязки: проверка записи во время `setup`. */
   const bound = new Map<Signal<unknown>, unknown>();
   const starts: Array<() => void | (() => void)> = [];
+  const loads: Array<(load: LevelLoad) => PromiseLike<unknown> | void> = [];
   const tracked: PromiseLike<unknown>[] = [];
   const settlers: Array<() => PromiseLike<unknown> | undefined> = [];
   let inSetup = true;
   let running = 0;
   let startScope: Scope | undefined;
+  /** Первая загрузка уже запущена: её сигнал отмены и признак гидратации. */
+  let loading: LevelLoad | undefined;
 
   /** Выполнить `onStart` в области запуска; очистку — в неё же. */
   const runStart = (fn: () => void | (() => void)): void => {
     const active = startScope as Scope;
     const cleanup = active.run(fn);
     if (typeof cleanup === 'function') active.add(cleanup);
+  };
+  /** Выполнить `onLoad` в области уровня; промис — в готовность. */
+  const runLoad = (fn: (load: LevelLoad) => PromiseLike<unknown> | void): void => {
+    let result: PromiseLike<unknown> | void = undefined;
+    // Промис выносится из области: scope.run в режиме разработки отвергает асинхронный колбэк.
+    scope.run(() => void (result = fn(loading as LevelLoad)));
+    if (isThenable(result)) tracked.push(result);
+  };
+  const load = (): void => {
+    if (loading || scope.disposed) return;
+    const controller = new AbortController();
+    scope.add(() => controller.abort());
+    loading = { signal: controller.signal, hydrated: host.snapshot !== undefined };
+    // onLoad, объявленный внутри другого, выполняется сразу (loading уже задан), а не в цикле.
+    for (const fn of loads) runLoad(fn);
   };
 
   const context: LevelContext<Readonly<Record<string, unknown>>> = {
@@ -376,6 +443,10 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
       starts.push(fn);
       if (startScope) runStart(fn);
     },
+    onLoad(fn) {
+      if (!loading) loads.push(fn);
+      else if (!scope.disposed) runLoad(fn);
+    },
     track(promise) {
       tracked.push(promise);
     },
@@ -405,7 +476,7 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
       throw levelError(
         'ASYNC_SETUP',
         `setup уровня «${key}» вернул промис. setup синхронный: верните лицо сразу, а загрузку ` +
-          'запускайте в ctx.onStart и отдавайте в ctx.track.'
+          'объявите в ctx.onLoad.'
       );
     }
     for (const [field, before] of bound) {
@@ -428,12 +499,14 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
     key,
     face,
     scope,
+    load,
     start() {
       if (running++ === 0 && !env.ssr && !scope.disposed) {
         startScope = scope.run(createScope);
         try {
           // Копия: onStart, объявленный внутри другого, уже выполнен сразу и второй раз не нужен.
           for (const fn of [...starts]) runStart(fn);
+          load();
         } catch (error) {
           running = 0;
           stopStart();
