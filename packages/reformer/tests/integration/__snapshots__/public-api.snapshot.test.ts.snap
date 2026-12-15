@@ -226,6 +226,7 @@ exports[`public API — входы сабпатов > PA-02 · ./language — и
   "browserLanguage": "функция",
   "createLanguage": "функция",
   "documentLang": "функция",
+  "languageLevel": "функция",
   "textDirection": "функция",
   "webStorage": "функция",
 }

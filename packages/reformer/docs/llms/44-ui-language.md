@@ -1,9 +1,9 @@
-# Уровень языка — createLanguage
+# Уровень языка — createLanguage, languageLevel
 
 ## Purpose
 
 `createLanguage` из `@reformer/core/language` — уровень UI над моделью: запрошенный язык (`lang`),
-язык на экране (`code`), локаль, перевод (`t`, `i18n`), загрузка (`pending`, `error`) и
+язык на экране (`code`), локаль, перевод (`t`, `i18n`), загрузка (`pending`, `error`, `status`) и
 направление письма (`dir`) — сигналами. Загрузку делает тот же `createLocaleStore`, что у
 `I18nProvider`: прежний язык остаётся на экране, пока новый не загрузится, а применяется только
 последний запрос.
@@ -13,6 +13,9 @@
 - Показанный язык попадает на `<html lang dir>` и в хранилище; язык, загрузка которого упала,
   не сохраняется.
 - В React — `<I18nProvider language={language}>`: компоненты cdk и ui-kit говорят этим языком.
+- `languageLevel(options)` — тот же уровень определением (`@reformer/core/app`, рецепт
+  `47-custom-level.md`): для приложения и зависимостей других уровней. `createLanguage(options)` —
+  это `createLevel(languageLevel(options))`: уровень вне приложения, собран и сразу запущен.
 
 ## API
 
@@ -24,20 +27,46 @@ createLanguage({
   fallback?: string, // 'en'
   supported?: readonly string[],
   detect?: (() => string | undefined) | null, // browserLanguage({ supported })
-  storage?: StorageAdapter | null, // webStorage()
+  storage?: StorageAdapter | null, // webStorage(); не задано — хранилище окружения приложения
   storageKey?: string, // 'reformer.lang'
-  document?: LanguageTarget | null, // documentLang()
+  document?: LanguageTarget | null, // documentLang() документа окружения
   onError?: (error: unknown, lang: string) => void,
-}): Language; // lang, code, locale, i18n, pending, error, dir, t, set, retry, dispose
+}): Language;
+// lang, code, locale, i18n, pending, error, status, dir, t, set, retry, dispose
+
+languageLevel(options): LevelSpec; // то же для createLevel и приложения; id 'reformer/language@1'
 ```
 
-Начальный язык: хранилище → поле модели → `initial` → `detect()` → `fallback`.
+`status` — `'loading'` (первой локали ещё нет), `'ready'` (локаль на экране; смена языка идёт поверх
+неё с `pending`) или `'error'` (последняя загрузка упала, прежняя локаль остаётся). `error` по-прежнему
+`undefined`, когда ошибки нет.
+
+Начальный язык: хранилище → поле модели → `initial` → `detect()` → `fallback`. Выбирается при
+старте уровня и записывается в поле командой `restore`; первая загрузка идёт после старта и грузит
+уже выбранный язык — лишнего запроса за языком по умолчанию нет.
 
 `supported` ограничивает и смену языка: `set` языка вне списка отклоняется `RangeError`, а запись
 такого языка в поле модели язык не меняет (в режиме разработки — предупреждение); `fallback`
 принимается всегда. Так код языка из адреса или запроса не запускает загрузку чужого словаря.
 Промис `set` ждёт загрузки и внутри `batch`; если поле в том же `batch` переписали (сброс формы
-настроек, отмена), язык следует за полем. После `dispose` `set` и `retry` ничего не запрашивают.
+настроек, отмена), язык следует за полем. После `dispose` `set` и `retry` ничего не запрашивают, а
+идущая загрузка отменяется: загрузчик получает `signal`, а её поздний отказ `onError` не вызывает.
+
+## Жизненный цикл: сервер и клиент
+
+Уровень собран на наборе уровня, поэтому его `setup` чистый: он не пишет в привязанное поле, не
+читает хранилище и `navigator`, не трогает документ и не грузит словарь.
+
+| Где              | Что происходит                                                                                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| сервер (`ssr`)   | только первая загрузка — языка из поля модели, `initial` или `fallback`; хранилище, язык браузера и документ не трогаются                                              |
+| клиент, старт    | язык уточняется: хранилище, затем поле модели или снимок сервера, `initial`, язык браузера; выбор пишется в поле; затем первая загрузка этого языка                    |
+| клиент, документ | `<html lang dir>` ставится, только когда пришёл словарь: до этого на корне остаётся язык, с которым страницу отдал сервер (`lang="ar" dir="rtl"` не сбивается на `en`) |
+
+Язык без привязки к модели попадает в снимок приложения: клиент начинает с языка, который выбрал
+сервер. Привязанный язык берётся из модели. Чтобы первый рендер на клиенте совпал с HTML сервера,
+загрузите словарь до гидратации — `await load.preload(code)`: локаль из кэша загрузчика
+показывается синхронно.
 
 ## Examples
 
@@ -72,6 +101,23 @@ const title = computed(() => app.language.t('app.title')); // пересчита
 await app.language.set('en'); // промис — язык показан
 ```
 
+### Другой уровень говорит языком приложения
+
+```typescript
+import { computed } from '@reformer/core/signals';
+import { createLevel, defineLevel } from '@reformer/core/app';
+import { languageLevel } from '@reformer/core/language';
+
+const greetingLevel = defineLevel({
+  id: 'acme/greeting@1',
+  deps: { language: languageLevel }, // определение уровня — токен зависимости
+  setup: (ctx) => ({ text: computed(() => ctx.deps.language.t('greeting')) }),
+});
+
+const language = createLevel(languageLevel({ load, supported: ['ru', 'en'] }));
+const greeting = createLevel(greetingLevel(), { deps: { language } });
+```
+
 ## Anti-patterns
 
 ### Язык в useState корня приложения
@@ -81,6 +127,13 @@ await app.language.set('en'); // промис — язык показан
 // ✅ createLanguage в сторе: язык меняют полем модели или set(), дерево сверху не перерисовывается
 ```
 
+### Запись в поле в setup своего уровня
+
+```typescript
+// ❌ setup: options.lang.value = storage.get('lang') — запись в привязанное поле до гидратации
+// ✅ languageLevel сам восстанавливает язык при старте; своё — persistSignal(ctx, ...) в setup
+```
+
 ## See also
 
-- `43-ui-theme.md`, `46-cross-level-rules.md`.
+- `43-ui-theme.md`, `46-cross-level-rules.md`, `47-custom-level.md`, `34-i18n.md`.

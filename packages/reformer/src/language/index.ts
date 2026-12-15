@@ -2,8 +2,11 @@
  * `@reformer/core/language` — уровень языка над моделью приложения.
  *
  * - `createLanguage({ load, lang?, supported?, storage?, … })` — запрошенный и показанный язык,
- *   локаль, перевод (`t`, `i18n`), `pending`/`error`, направление письма — сигналами; команды
- *   `set`/`retry`. Загрузка — та же, что у `I18nProvider` (`createLocaleStore` из `/i18n`).
+ *   локаль, перевод (`t`, `i18n`), `pending`/`error`/`status`, направление письма — сигналами;
+ *   команды `set`/`retry`. Загрузка — та же, что у `I18nProvider` (`createLocaleStore`
+ *   из `/i18n`).
+ * - `languageLevel(options)` — то же определением уровня (`@reformer/core/app`): для приложения
+ *   и зависимостей других уровней; `createLanguage` — оно же вне приложения.
  * - Адаптеры: `browserLanguage` (язык браузера), `documentLang` (`<html lang dir>`),
  *   `textDirection`.
  * - Хранилище выбора: `webStorage()` и тип `StorageAdapter`.
@@ -15,7 +18,7 @@
  * @module language
  */
 
-export { createLanguage } from './create-language';
+export { createLanguage, languageLevel } from './create-language';
 export type { Language, LanguageOptions } from './create-language';
 export { browserLanguage, documentLang, textDirection } from './adapters';
 export type { LanguageTarget, TextDirection } from './adapters';
