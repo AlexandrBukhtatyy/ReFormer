@@ -424,6 +424,7 @@ exports[`public API — входы сабпатов > PA-02 · ./table — им�
   "TableColumnFace": "тип",
   "TableCommonOptions": "тип",
   "TableFilters": "тип",
+  "TableLevel": "тип",
   "TableOptions": "тип",
   "TablePage": "тип",
   "TableQuery": "тип",
@@ -431,6 +432,7 @@ exports[`public API — входы сабпатов > PA-02 · ./table — им�
   "TableSelection": "тип",
   "TableStateBindings": "тип",
   "createTable": "функция",
+  "tableLevel": "функция",
 }
 `;
 

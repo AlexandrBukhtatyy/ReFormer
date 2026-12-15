@@ -11581,11 +11581,12 @@ _Source: src/form/submission.ts_
 Команды держат инварианты сами: новый фильтр и новый размер страницы возвращают на первую
 страницу в той же записи, поэтому одно действие даёт один запрос. Те же правила следят и за
 внешними записями в привязанные поля (`state` и `filter` колонки): фильтр сменился — первая
-страница; строк стало меньше — номер страницы не дальше последней; строки пропали — их ключи
-уходят из выбора.
+страница (если страница не записана в том же `batch`); строк стало меньше — номер страницы не
+дальше последней; строки пропали — их ключи уходят из выбора.
 Номер страницы ограничивается, только когда число строк известно: в серверном режиме — после
 ответа, в клиентском — на непустом массиве. Страница из адреса переживает загрузку данных.
 
+Это {@link tableLevel} вне приложения (`createLevel`): уровень собирается и сразу стартует.
 Таблица принадлежит текущей области (`createStore`) и снимается вместе с ней.
 
 **Signature:**
@@ -11634,6 +11635,7 @@ fetch(`/api/orders?${toSearchParams(query)}`, { signal }).then((r) => r.json()),
 columns: [{ id: 'number', sortable: true }, { id: 'customer', filterable: true }],
 getRowKey: (order: Order) => order.id,
 });
+await orders.settled(); // первая страница пришла
 ```
 
 _Source: src/table/create-table.ts_
@@ -18811,6 +18813,7 @@ export interface Table<Row, Id extends string = string> {
   /**
    * Номер страницы, с нуля. Пока число строк неизвестно, может быть дальше последней страницы
    * (см. `setPage`): вид, который показывает «страница N из M», сверяет его с `pageCount` сам.
+   * Только чтение: страницу меняют команды или запись в привязанное поле `state.pageIndex`.
    */
   readonly pageIndex: ReadonlySignal<number>;
   readonly pageSize: ReadonlySignal<number>;
@@ -18820,9 +18823,11 @@ export interface Table<Row, Id extends string = string> {
   readonly total: ReadonlySignal<number>;
   /** Запрос страницы: ключ загрузки, источник для адресной строки. */
   readonly query: ReadonlySignal<TableQuery>;
+  /** Состояние загрузки; в клиентском режиме — всегда `'ready'`. Только чтение. */
   readonly status: ReadonlySignal<AsyncStatus>;
-  /** Идёт загрузка поверх показанной страницы. */
+  /** Идёт загрузка поверх показанной страницы. Только чтение. */
   readonly refreshing: ReadonlySignal<boolean>;
+  /** Ошибка последней загрузки; `null` — ошибки нет. Только чтение. */
   readonly error: ReadonlySignal<unknown>;
   readonly selection: TableSelection<Row>;
   /**
@@ -18844,6 +18849,11 @@ export interface Table<Row, Id extends string = string> {
   clearFilters(): void;
   /** Перезапросить страницу (серверный режим). */
   reload(): void;
+  /**
+   * Дождаться страницы: в серверном режиме — пока не останется запланированных и идущих запросов,
+   * в клиентском — сразу. Не отклоняется: ошибка загрузки — в `error`.
+   */
+  settled(): Promise<void>;
   dispose(): void;
 }
 ```
@@ -18929,6 +18939,82 @@ export type TableFilters = Record<string, unknown>;
 ```
 
 _Source: src/table/types.ts_
+
+### tableLevel
+
+**Kind:** `const`
+
+Уровень таблицы на наборе уровня: `tableLevel(options)` — спецификация для приложения или
+`createLevel`.
+
+- `setup` чистый: объявляет состояние вида и правила, в привязанные поля модели не пишет и
+  запросов не шлёт.
+- Серверный режим запрашивает первую страницу в `ctx.onLoad`: на сервере до снимка, на клиенте
+  при первом старте. Готовность приложения ждёт ответа.
+- Привязанная страница за последней на старте становится последней в `ctx.onStart`.
+- Сортировка, фильтры, страница, размер страницы, выбор и скрытые колонки — состояние для снимка
+  SSR (`ctx.state`). Состояние, привязанное к полю модели, в снимок уровня не попадает: его
+  источник — модель.
+- Правила таблицы гидратацию (`ctx.replaying`) пропускают. Фильтр и страница, записанные в одном
+  `batch` (восстановление из адреса), страницу не сбрасывают.
+- Команды лица — команды уровня (`ctx.command`): в приложении их видит трассировка.
+
+**Signature:**
+```typescript
+export const tableLevel
+```
+
+**Examples:**
+
+```typescript
+import { createLevel } from '@reformer/core/app';
+import { tableLevel } from '@reformer/core/table';
+
+const users = createLevel(
+  tableLevel({
+    data: model.$.users,
+    columns: [{ id: 'name', sortable: true }],
+    getRowKey: (u) => u.id,
+    locale: () => 'ru', // одна коллация на сервере и в браузере
+  })
+);
+await users.settled();
+```
+
+_Source: src/table/create-table.ts_
+
+### TableLevel
+
+**Kind:** `interface`
+
+Определение уровня таблицы — для приложения и своих уровней. Generic, как {@link createTable}:
+тип строки и id колонок выводятся из опций.
+
+**Signature:**
+```typescript
+export interface TableLevel extends Omit<
+  LevelDef<TableFace<unknown, string>, TableOptions<unknown, string>>,
+  'with'
+> {
+  /** Спецификация уровня с опциями — см. {@link TableOptions}. */
+  <Row, const Id extends string = string>(
+    options: TableOptions<Row, Id>
+  ): LevelSpec<TableFace<Row, Id>>;
+  /**
+   * Спецификация, опции которой зависят от других уровней: например, язык коллации — от уровня
+   * языка приложения.
+   *
+   * @param deps - Зависимости опций: имя → токен.
+   * @param options - Опции по лицам зависимостей.
+   */
+  with<E extends DepsMap, Row, const Id extends string = string>(
+    deps: E,
+    options: (deps: ResolvedDeps<E>) => TableOptions<Row, Id>
+  ): LevelSpec<TableFace<Row, Id>>;
+}
+```
+
+_Source: src/table/create-table.ts_
 
 ### TableOptions
 

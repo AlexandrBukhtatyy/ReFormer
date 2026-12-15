@@ -293,6 +293,7 @@ export interface Table<Row, Id extends string = string> {
   /**
    * Номер страницы, с нуля. Пока число строк неизвестно, может быть дальше последней страницы
    * (см. `setPage`): вид, который показывает «страница N из M», сверяет его с `pageCount` сам.
+   * Только чтение: страницу меняют команды или запись в привязанное поле `state.pageIndex`.
    */
   readonly pageIndex: ReadonlySignal<number>;
   readonly pageSize: ReadonlySignal<number>;
@@ -302,9 +303,11 @@ export interface Table<Row, Id extends string = string> {
   readonly total: ReadonlySignal<number>;
   /** Запрос страницы: ключ загрузки, источник для адресной строки. */
   readonly query: ReadonlySignal<TableQuery>;
+  /** Состояние загрузки; в клиентском режиме — всегда `'ready'`. Только чтение. */
   readonly status: ReadonlySignal<AsyncStatus>;
-  /** Идёт загрузка поверх показанной страницы. */
+  /** Идёт загрузка поверх показанной страницы. Только чтение. */
   readonly refreshing: ReadonlySignal<boolean>;
+  /** Ошибка последней загрузки; `null` — ошибки нет. Только чтение. */
   readonly error: ReadonlySignal<unknown>;
   readonly selection: TableSelection<Row>;
   /**
@@ -326,5 +329,10 @@ export interface Table<Row, Id extends string = string> {
   clearFilters(): void;
   /** Перезапросить страницу (серверный режим). */
   reload(): void;
+  /**
+   * Дождаться страницы: в серверном режиме — пока не останется запланированных и идущих запросов,
+   * в клиентском — сразу. Не отклоняется: ошибка загрузки — в `error`.
+   */
+  settled(): Promise<void>;
   dispose(): void;
 }

@@ -3,17 +3,31 @@
  * сигналами. Строками владеет модель (клиентский режим) или провайдер (серверный); таблица
  * владеет только состоянием вида.
  *
+ * Определение — {@link tableLevel} на наборе уровня: чистый `setup` (состояние вида, правила,
+ * лица колонок и строк), первая загрузка серверного режима — в `ctx.onLoad`, поправка привязанной
+ * страницы на старте — в `ctx.onStart`. {@link createTable} — тот же уровень вне приложения.
+ *
  * @module table/create-table
  */
 
-import { batch, computed, signal, type ReadonlySignal, type Signal } from '@preact/signals-core';
+import {
+  batch,
+  computed,
+  signal,
+  untracked,
+  type ReadonlySignal,
+  type Signal,
+} from '@preact/signals-core';
 import { canReadNodeEnvironment } from '../runtime-environment';
 import { isSignal } from '../signals';
 import { watchField } from '../model/behaviors-value';
 import { isModelArraySignal } from '../model/model-signals-proxy';
 import { modelOf } from '../model/model-value-proxy';
 import { rowKeyOf } from '../model/row-key';
-import { createStore, shallowEqual, type Scope } from '../model/scope';
+import { shallowEqual } from '../model/scope';
+import type { LevelContext } from '../levels/context';
+import { createLevel, defineLevel, type LevelDef, type LevelSpec } from '../levels/define-level';
+import type { DepsMap, ResolvedDeps } from '../levels/token';
 import { resource } from '../resource/resource';
 import type { AsyncStatus } from '../resource/machine';
 import {
@@ -38,6 +52,7 @@ import type {
   TableColumnFace,
   TableFilters,
   TableOptions,
+  TablePage,
   TableQuery,
   TableRow,
   TableSelection,
@@ -61,27 +76,40 @@ interface Source<Row> {
   readonly refreshing: ReadonlySignal<boolean>;
   readonly error: ReadonlySignal<unknown>;
   /**
-   * Число строк известно: можно ограничивать номер страницы сверху. Серверный режим — после
-   * ответа, клиентский — когда в массиве есть строки (пустой массив — данные ещё не пришли).
+   * Число строк известно и не устарело — по нему ограничивается номер страницы. Серверный
+   * режим — после ответа, пока нет перезагрузки; клиентский — когда в массиве есть строки (пустой
+   * массив — данные ещё не пришли).
    */
-  readonly settled: ReadonlySignal<boolean>;
+  readonly sized: ReadonlySignal<boolean>;
   reload(): void;
+  /** Дождаться загрузки страницы; клиентский режим — сразу. */
+  settled(): Promise<void>;
 }
 
-/** Состояние вида: свои сигналы или привязанные поля модели. */
+/** Состояние вида: записываемые источники и то, что видно снаружи. */
 interface ViewState {
   readonly sorting: Signal<readonly SortEntry[]>;
   /** Карта фильтров колонок без своей привязки: поле `state.filters` или свой сигнал. */
   readonly filterMap: Signal<TableFilters>;
   /** Сигналы фильтров колонок с привязкой `ColumnDef.filter`: id колонки → сигнал. */
   readonly columnFilters: ReadonlyMap<string, Signal<unknown>>;
-  /** Активные фильтры: карта плюс непустые привязанные фильтры колонок. */
+  /** Активные фильтры: карта плюс непустые привязанные фильтры колонок. Только чтение. */
   readonly filters: ReadonlySignal<TableFilters>;
   readonly pageIndex: Signal<number>;
   readonly pageSize: Signal<number>;
   readonly selected: Signal<ReadonlySet<RowKey>>;
   readonly hidden: Signal<ReadonlySet<string>>;
+  /** Только чтение для лица: привязанное поле модели наружу не уходит. */
+  readonly views: {
+    readonly sorting: ReadonlySignal<readonly SortEntry[]>;
+    readonly pageIndex: ReadonlySignal<number>;
+    readonly pageSize: ReadonlySignal<number>;
+    readonly selected: ReadonlySignal<ReadonlySet<RowKey>>;
+  };
 }
+
+/** Лицо уровня таблицы: `dispose` добавляет хозяин (`createLevel` или приложение). */
+type TableFace<Row, Id extends string> = Omit<Table<Row, Id>, 'dispose'>;
 
 /**
  * Пустой выбор — каждый раз новый `Set`. Общий на модуль экземпляр не годится: `Object.freeze`
@@ -89,6 +117,79 @@ interface ViewState {
  * запросах).
  */
 const emptyKeys = (): ReadonlySet<RowKey> => new Set<RowKey>();
+
+/** Множество в снимке — массивом строк: снимок SSR и devtools — JSON. */
+const SET_STATE = {
+  serialize: (value: ReadonlySet<string>): string[] => [...value],
+  parse: (raw: unknown): ReadonlySet<string> | undefined =>
+    Array.isArray(raw) && raw.every((item) => typeof item === 'string') ? new Set(raw) : undefined,
+};
+
+/**
+ * Определение уровня таблицы — для приложения и своих уровней. Generic, как {@link createTable}:
+ * тип строки и id колонок выводятся из опций.
+ *
+ * @group Table
+ */
+export interface TableLevel extends Omit<
+  LevelDef<TableFace<unknown, string>, TableOptions<unknown, string>>,
+  'with'
+> {
+  /** Спецификация уровня с опциями — см. {@link TableOptions}. */
+  <Row, const Id extends string = string>(
+    options: TableOptions<Row, Id>
+  ): LevelSpec<TableFace<Row, Id>>;
+  /**
+   * Спецификация, опции которой зависят от других уровней: например, язык коллации — от уровня
+   * языка приложения.
+   *
+   * @param deps - Зависимости опций: имя → токен.
+   * @param options - Опции по лицам зависимостей.
+   */
+  with<E extends DepsMap, Row, const Id extends string = string>(
+    deps: E,
+    options: (deps: ResolvedDeps<E>) => TableOptions<Row, Id>
+  ): LevelSpec<TableFace<Row, Id>>;
+}
+
+/**
+ * Уровень таблицы на наборе уровня: `tableLevel(options)` — спецификация для приложения или
+ * `createLevel`.
+ *
+ * - `setup` чистый: объявляет состояние вида и правила, в привязанные поля модели не пишет и
+ *   запросов не шлёт.
+ * - Серверный режим запрашивает первую страницу в `ctx.onLoad`: на сервере до снимка, на клиенте
+ *   при первом старте. Готовность приложения ждёт ответа.
+ * - Привязанная страница за последней на старте становится последней в `ctx.onStart`.
+ * - Сортировка, фильтры, страница, размер страницы, выбор и скрытые колонки — состояние для снимка
+ *   SSR (`ctx.state`). Состояние, привязанное к полю модели, в снимок уровня не попадает: его
+ *   источник — модель.
+ * - Правила таблицы гидратацию (`ctx.replaying`) пропускают. Фильтр и страница, записанные в одном
+ *   `batch` (восстановление из адреса), страницу не сбрасывают.
+ * - Команды лица — команды уровня (`ctx.command`): в приложении их видит трассировка.
+ *
+ * @example
+ * ```typescript
+ * import { createLevel } from '@reformer/core/app';
+ * import { tableLevel } from '@reformer/core/table';
+ *
+ * const users = createLevel(
+ *   tableLevel({
+ *     data: model.$.users,
+ *     columns: [{ id: 'name', sortable: true }],
+ *     getRowKey: (u) => u.id,
+ *     locale: () => 'ru', // одна коллация на сервере и в браузере
+ *   })
+ * );
+ * await users.settled();
+ * ```
+ *
+ * @group Table
+ */
+export const tableLevel = defineLevel<TableFace<unknown, string>, TableOptions<unknown, string>>({
+  id: 'reformer/table@1',
+  setup: setupTable,
+}) as unknown as TableLevel;
 
 /**
  * Создать уровень таблицы.
@@ -100,11 +201,12 @@ const emptyKeys = (): ReadonlySet<RowKey> => new Set<RowKey>();
  * Команды держат инварианты сами: новый фильтр и новый размер страницы возвращают на первую
  * страницу в той же записи, поэтому одно действие даёт один запрос. Те же правила следят и за
  * внешними записями в привязанные поля (`state` и `filter` колонки): фильтр сменился — первая
- * страница; строк стало меньше — номер страницы не дальше последней; строки пропали — их ключи
- * уходят из выбора.
+ * страница (если страница не записана в том же `batch`); строк стало меньше — номер страницы не
+ * дальше последней; строки пропали — их ключи уходят из выбора.
  * Номер страницы ограничивается, только когда число строк известно: в серверном режиме — после
  * ответа, в клиентском — на непустом массиве. Страница из адреса переживает загрузку данных.
  *
+ * Это {@link tableLevel} вне приложения (`createLevel`): уровень собирается и сразу стартует.
  * Таблица принадлежит текущей области (`createStore`) и снимается вместе с ней.
  *
  * @param options - См. {@link TableOptions}.
@@ -142,6 +244,7 @@ const emptyKeys = (): ReadonlySet<RowKey> => new Set<RowKey>();
  *   columns: [{ id: 'number', sortable: true }, { id: 'customer', filterable: true }],
  *   getRowKey: (order: Order) => order.id,
  * });
+ * await orders.settled(); // первая страница пришла
  * ```
  *
  * @group Table
@@ -149,222 +252,256 @@ const emptyKeys = (): ReadonlySet<RowKey> => new Set<RowKey>();
 export function createTable<Row, const Id extends string = string>(
   options: TableOptions<Row, Id>
 ): Table<Row, Id> {
-  let tableScope!: Scope;
-  const table = createStore((scope) => {
-    tableScope = scope;
-    const columns = options.columns;
-    const byId = new Map<string, ColumnDef<Row, Id>>(columns.map((c) => [c.id, c]));
-    const selectionMode = options.selection ?? 'none';
-    const multiSort = options.multiSort ?? true;
-    const state = createViewState(options);
-    const server = 'dataProvider' in options;
-
-    const query = computed<TableQuery>(() => ({
-      filters: state.filters.value,
-      pagination: { pageIndex: state.pageIndex.value, pageSize: state.pageSize.value },
-      sorting: state.sorting.value.map((entry) => ({ id: entry.id, desc: entry.desc })),
-    }));
-
-    // Ключ строки — индекс: выбор по нему ненадёжен. Без выбора индекс ничему не мешает.
-    const onIndexKey = selectionMode === 'none' ? undefined : indexKeyWarning(server);
-    const source: Source<Row> = server
-      ? serverSource(options as ServerTableOptions<Row, Id>, query, onIndexKey)
-      : clientSource(options as ClientTableOptions<Row, Id>, state, byId, onIndexKey);
-
-    const pageCount = computed(() =>
-      Math.max(1, Math.ceil(source.total.value / Math.max(1, state.pageSize.value)))
-    );
-
-    // ── Правила: внешние записи в привязанные поля ─────────────────────────────────────────
-    // Каждое правило читает один сигнал и пишет другой, поэтому пишет сразу, в том же проходе
-    // эффектов: смена ключа загрузки и поправка страницы дают один запрос.
-    // R1. Сменились фильтры — первая страница.
-    watchField(state.filters, () => {
-      if (state.pageIndex.peek() !== 0) state.pageIndex.value = 0;
-    });
-    // R2. Строк стало меньше — номер страницы не дальше последней. Только когда число строк
-    // известно: серверный режим — после ответа, клиентский — на непустом массиве. Иначе страница
-    // из адреса обрезалась бы до первой, пока массив модели ещё пуст и данные не загружены.
-    const lastPage = computed(() => (source.settled.value ? pageCount.value - 1 : Infinity));
-    watchField(
-      lastPage,
-      (last) => {
-        if (state.pageIndex.peek() > last) state.pageIndex.value = last;
-      },
-      { immediate: true }
-    );
-    /** Значения выбранных строк в момент выбора: строка с другой страницы в `page` уже не лежит. */
-    const remembered = new Map<RowKey, Row>();
-    // R3. Строки пропали — их ключи уходят из выбора, а запомненные значения — из `remembered`:
-    // иначе ключ, снова записанный в выбор извне, показал бы в `selection.rows` удалённую строку.
-    // Без стабильного ключа серверного режима ключ — индекс на странице: в новых строках он
-    // указывает на другую строку, выбор и запомненные значения сбрасываются целиком. Со
-    // стабильным ключом строки других страниц остаются выбранными — правило их не трогает.
-    watchField(source.all, (entries) => {
-      if (server && options.getRowKey) return;
-      const selected = state.selected.peek();
-      if (selected.size === 0 && remembered.size === 0) return;
-      const alive = new Set(server ? [] : entries.map((entry) => entry.key));
-      for (const key of [...remembered.keys()]) if (!alive.has(key)) remembered.delete(key);
-      const kept = [...selected].filter((key) => alive.has(key));
-      if (kept.length !== selected.size) state.selected.value = new Set(kept);
-    });
-
-    // ── Колонки ─────────────────────────────────────────────────────────────────────────────
-    const faces = {} as { [K in Id]: TableColumnFace<K> };
-    for (const column of columns) {
-      (faces as Record<string, TableColumnFace>)[column.id] = columnFace(column, state, multiSort);
-    }
-    Object.freeze(faces);
-    const visibleColumns = computed(() =>
-      columns.filter((column) => !state.hidden.value.has(column.id)).map((column) => column.id)
-    );
-
-    // ── Выбор и строки ──────────────────────────────────────────────────────────────────────
-    const rowFaces = new Map<RowKey, TableRow<Row>>();
-
-    const write = (next: ReadonlySet<RowKey>): void => {
-      for (const key of [...remembered.keys()]) if (!next.has(key)) remembered.delete(key);
-      state.selected.value = next;
-    };
-    const select = (entry: Entry<Row>, on: boolean): void => {
-      if (selectionMode === 'none') return;
-      const current = state.selected.peek();
-      if (
-        current.has(entry.key) === on &&
-        (selectionMode === 'multiple' || !on || current.size === 1)
-      )
-        return;
-      remembered.set(entry.key, entry.value);
-      if (selectionMode === 'single') {
-        write(on ? new Set([entry.key]) : emptyKeys());
-        return;
-      }
-      const next = new Set(current);
-      if (on) next.add(entry.key);
-      else next.delete(entry.key);
-      write(next);
-    };
-
-    const rows = computed(() => {
-      const page = source.page.value;
-      const next = page.map((entry) => {
-        const cached = rowFaces.get(entry.key);
-        if (cached && cached.value === entry.value && cached.model === entry.model) return cached;
-        const face = rowFace(entry, state.selected, select);
-        rowFaces.set(entry.key, face);
-        return face;
-      });
-      // Кэш — только строки этой страницы: лица ушедших строк не держим.
-      const onPage = new Set(page.map((entry) => entry.key));
-      for (const key of [...rowFaces.keys()]) if (!onPage.has(key)) rowFaces.delete(key);
-      return next;
-    });
-
-    const pageKeys = computed(() => rows.value.map((row) => row.key));
-    const selection: TableSelection<Row> = {
-      mode: selectionMode,
-      keys: state.selected,
-      rows: computed(() => {
-        const known = new Map<RowKey, Row>();
-        for (const entry of source.all.value) known.set(entry.key, entry.value);
-        const result: Row[] = [];
-        for (const key of state.selected.value) {
-          if (known.has(key)) result.push(known.get(key)!);
-          else if (remembered.has(key)) result.push(remembered.get(key)!);
-        }
-        return result;
-      }),
-      allOnPage: computed(() => {
-        const keys = pageKeys.value;
-        const selected = state.selected.value;
-        return keys.length > 0 && keys.every((key) => selected.has(key));
-      }),
-      someOnPage: computed(() => {
-        const keys = pageKeys.value;
-        const selected = state.selected.value;
-        const count = keys.filter((key) => selected.has(key)).length;
-        return count > 0 && count < keys.length;
-      }),
-      toggleAllOnPage(): void {
-        if (selectionMode !== 'multiple') return;
-        const page = rows.peek();
-        if (page.length === 0) return;
-        const selected = state.selected.peek();
-        const all = page.every((row) => selected.has(row.key));
-        const next = new Set(selected);
-        for (const row of page) {
-          if (all) next.delete(row.key);
-          else {
-            next.add(row.key);
-            remembered.set(row.key, row.value);
-          }
-        }
-        write(next);
-      },
-      clear(): void {
-        if (state.selected.peek().size > 0) write(emptyKeys());
-      },
-    };
-
-    const setPage = (index: number): void => {
-      const last = lastPage.peek();
-      state.pageIndex.value = Math.max(0, Math.min(Math.trunc(index), last));
-    };
-
-    return {
-      mode: (server ? 'server' : 'client') as 'client' | 'server',
-      columns: faces,
-      visibleColumns,
-      rows,
-      row: (key: RowKey) => rows.peek().find((row) => row.key === key),
-      sorting: state.sorting,
-      filters: state.filters,
-      pageIndex: state.pageIndex,
-      pageSize: state.pageSize,
-      pageCount,
-      total: source.total,
-      query,
-      status: source.status,
-      refreshing: source.refreshing,
-      error: source.error,
-      selection,
-      setPage,
-      nextPage(): void {
-        if (state.pageIndex.peek() < lastPage.peek()) state.pageIndex.value += 1;
-      },
-      prevPage(): void {
-        if (state.pageIndex.peek() > 0) state.pageIndex.value -= 1;
-      },
-      setPageSize(size: number): void {
-        batch(() => {
-          state.pageSize.value = Math.max(1, Math.trunc(size));
-          state.pageIndex.value = 0;
-        });
-      },
-      setSorting(sorting: readonly SortEntry[]): void {
-        state.sorting.value = sorting.map((entry) => ({ id: entry.id, desc: entry.desc }));
-      },
-      clearFilters(): void {
-        batch(() => {
-          if (Object.keys(state.filterMap.peek()).length > 0) state.filterMap.value = {};
-          for (const bound of state.columnFilters.values()) {
-            const current = bound.peek();
-            if (!isEmptyBoundFilter(current)) bound.value = clearedFilter(current);
-          }
-          state.pageIndex.value = 0;
-        });
-      },
-      reload: () => source.reload(),
-    };
-  });
-  // Шов для слоёв поверх таблицы (редактирование строк): их состояние — в реестре расширений.
-  registerTable(table, tableScope);
-  return table;
+  return createLevel(tableLevel(options));
 }
 
-/** Состояние вида: привязанные поля из `state` или свои сигналы с начальными значениями. */
-function createViewState<Row, Id extends string>(options: TableOptions<Row, Id>): ViewState {
+/** `setup` уровня таблицы. */
+function setupTable<Row, Id extends string>(
+  ctx: LevelContext<unknown>,
+  options: TableOptions<Row, Id>
+): TableFace<Row, Id> {
+  const columns = options.columns;
+  const byId = new Map<string, ColumnDef<Row, Id>>(columns.map((c) => [c.id, c]));
+  const selectionMode = options.selection ?? 'none';
+  const multiSort = options.multiSort ?? true;
+  // Состояние и его объявления для снимка — до правил: значения из снимка их не будят.
+  const state = createViewState(ctx, options);
+  const server = 'dataProvider' in options;
+
+  const query = computed<TableQuery>(() => ({
+    filters: state.filters.value,
+    pagination: { pageIndex: state.pageIndex.value, pageSize: state.pageSize.value },
+    sorting: state.sorting.value.map((entry) => ({ id: entry.id, desc: entry.desc })),
+  }));
+
+  // Ключ строки — индекс: выбор по нему ненадёжен. Без выбора индекс ничему не мешает.
+  const onIndexKey = selectionMode === 'none' ? undefined : indexKeyWarning(server);
+  const source: Source<Row> = server
+    ? serverSource(ctx, options as ServerTableOptions<Row, Id>, query, onIndexKey)
+    : clientSource(ctx, options as ClientTableOptions<Row, Id>, state, byId, onIndexKey);
+
+  const pageCount = computed(() =>
+    Math.max(1, Math.ceil(source.total.value / Math.max(1, state.pageSize.value)))
+  );
+
+  // ── Правила: внешние записи в привязанные поля ─────────────────────────────────────────
+  // Каждое правило читает один сигнал и пишет другой, поэтому пишет сразу, в том же проходе
+  // эффектов: смена ключа загрузки и поправка страницы дают один запрос. Гидратацию
+  // (ctx.replaying) правила пропускают: снимок согласован сам с собой.
+  // R1. Сменились фильтры — первая страница. Страница, сменившаяся в той же записи (`batch`:
+  // восстановление из адреса или снимка), остаётся: она пришла из того же источника, что и фильтр.
+  let seenFilters = state.filters.peek();
+  let seenPage = state.pageIndex.peek();
+  ctx.scope.effect(() => {
+    const filters = state.filters.value;
+    let page = state.pageIndex.value;
+    untracked(() => {
+      if (filters !== seenFilters && page === seenPage && page !== 0 && !ctx.replaying) {
+        state.pageIndex.value = page = 0;
+      }
+    });
+    seenFilters = filters;
+    seenPage = page;
+  });
+  // R2. Строк стало меньше — номер страницы не дальше последней. Только когда число строк
+  // известно: серверный режим — после ответа, клиентский — на непустом массиве. Иначе страница
+  // из адреса обрезалась бы до первой, пока массив модели ещё пуст и данные не загружены.
+  const lastPage = computed(() => (source.sized.value ? pageCount.value - 1 : Infinity));
+  const trimPage = (last: number): void => {
+    if (state.pageIndex.peek() > last) state.pageIndex.value = last;
+  };
+  watchField(lastPage, (last) => {
+    if (!ctx.replaying) trimPage(last);
+  });
+  // Привязанная страница за последней уже на старте — на последнюю. В onStart: setup в
+  // привязанные поля не пишет, иначе сервер и гидратация увидели бы разные значения.
+  ctx.onStart(() => trimPage(lastPage.peek()));
+  /** Значения выбранных строк в момент выбора: строка с другой страницы в `page` уже не лежит. */
+  const remembered = new Map<RowKey, Row>();
+  // R3. Строки пропали — их ключи уходят из выбора, а запомненные значения — из `remembered`:
+  // иначе ключ, снова записанный в выбор извне, показал бы в `selection.rows` удалённую строку.
+  // Без стабильного ключа серверного режима ключ — индекс на странице: в новых строках он
+  // указывает на другую строку, выбор и запомненные значения сбрасываются целиком. Со
+  // стабильным ключом строки других страниц остаются выбранными — правило их не трогает.
+  watchField(source.all, (entries) => {
+    if (ctx.replaying || (server && options.getRowKey)) return;
+    const selected = state.selected.peek();
+    if (selected.size === 0 && remembered.size === 0) return;
+    const alive = new Set(server ? [] : entries.map((entry) => entry.key));
+    for (const key of [...remembered.keys()]) if (!alive.has(key)) remembered.delete(key);
+    const kept = [...selected].filter((key) => alive.has(key));
+    if (kept.length !== selected.size) state.selected.value = new Set(kept);
+  });
+
+  // ── Колонки ─────────────────────────────────────────────────────────────────────────────
+  const faces = {} as { [K in Id]: TableColumnFace<K> };
+  for (const column of columns) {
+    (faces as Record<string, TableColumnFace>)[column.id] = columnFace(
+      ctx,
+      column,
+      state,
+      multiSort
+    );
+  }
+  Object.freeze(faces);
+  const visibleColumns = computed(() =>
+    columns.filter((column) => !state.hidden.value.has(column.id)).map((column) => column.id)
+  );
+
+  // ── Выбор и строки ──────────────────────────────────────────────────────────────────────
+  const rowFaces = new Map<RowKey, TableRow<Row>>();
+
+  const write = (next: ReadonlySet<RowKey>): void => {
+    for (const key of [...remembered.keys()]) if (!next.has(key)) remembered.delete(key);
+    state.selected.value = next;
+  };
+  /**
+   * Выбор строки по ключу. Выбрать можно только известную строку — строку страницы или, в
+   * клиентском режиме, любую строку данных: её значение помнит `selection.rows`. Снять — любую.
+   */
+  const selectRow = ctx.command('select', (key: RowKey, on: boolean): void => {
+    if (selectionMode === 'none') return;
+    const current = state.selected.peek();
+    if (current.has(key) === on && (selectionMode === 'multiple' || !on || current.size === 1))
+      return;
+    if (on) {
+      const entry: Entry<Row> | undefined =
+        rowFaces.get(key) ?? source.all.peek().find((candidate) => candidate.key === key);
+      if (!entry) return;
+      remembered.set(key, entry.value);
+    }
+    if (selectionMode === 'single') {
+      write(on ? new Set([key]) : emptyKeys());
+      return;
+    }
+    const next = new Set(current);
+    if (on) next.add(key);
+    else next.delete(key);
+    write(next);
+  });
+
+  const rows = computed(() => {
+    const page = source.page.value;
+    const next = page.map((entry) => {
+      const cached = rowFaces.get(entry.key);
+      if (cached && cached.value === entry.value && cached.model === entry.model) return cached;
+      const face = rowFace(entry, state.selected, selectRow);
+      rowFaces.set(entry.key, face);
+      return face;
+    });
+    // Кэш — только строки этой страницы: лица ушедших строк не держим.
+    const onPage = new Set(page.map((entry) => entry.key));
+    for (const key of [...rowFaces.keys()]) if (!onPage.has(key)) rowFaces.delete(key);
+    return next;
+  });
+
+  const pageKeys = computed(() => rows.value.map((row) => row.key));
+  const selection: TableSelection<Row> = {
+    mode: selectionMode,
+    keys: state.views.selected,
+    rows: computed(() => {
+      const known = new Map<RowKey, Row>();
+      for (const entry of source.all.value) known.set(entry.key, entry.value);
+      const result: Row[] = [];
+      for (const key of state.selected.value) {
+        if (known.has(key)) result.push(known.get(key)!);
+        else if (remembered.has(key)) result.push(remembered.get(key)!);
+      }
+      return result;
+    }),
+    allOnPage: computed(() => {
+      const keys = pageKeys.value;
+      const selected = state.selected.value;
+      return keys.length > 0 && keys.every((key) => selected.has(key));
+    }),
+    someOnPage: computed(() => {
+      const keys = pageKeys.value;
+      const selected = state.selected.value;
+      const count = keys.filter((key) => selected.has(key)).length;
+      return count > 0 && count < keys.length;
+    }),
+    toggleAllOnPage: ctx.command('toggleAllOnPage', (): void => {
+      if (selectionMode !== 'multiple') return;
+      const page = rows.peek();
+      if (page.length === 0) return;
+      const selected = state.selected.peek();
+      const all = page.every((row) => selected.has(row.key));
+      const next = new Set(selected);
+      for (const row of page) {
+        if (all) next.delete(row.key);
+        else {
+          next.add(row.key);
+          remembered.set(row.key, row.value);
+        }
+      }
+      write(next);
+    }),
+    clear: ctx.command('clearSelection', (): void => {
+      if (state.selected.peek().size > 0) write(emptyKeys());
+    }),
+  };
+
+  const face: TableFace<Row, Id> = {
+    mode: server ? 'server' : 'client',
+    columns: faces,
+    visibleColumns,
+    rows,
+    row: (key: RowKey) => rows.peek().find((row) => row.key === key),
+    sorting: state.views.sorting,
+    filters: state.filters,
+    pageIndex: state.views.pageIndex,
+    pageSize: state.views.pageSize,
+    pageCount,
+    total: source.total,
+    query,
+    status: source.status,
+    refreshing: source.refreshing,
+    error: source.error,
+    selection,
+    setPage: ctx.command('setPage', (index: number): void => {
+      state.pageIndex.value = Math.max(0, Math.min(Math.trunc(index), lastPage.peek()));
+    }),
+    nextPage: ctx.command('nextPage', (): void => {
+      if (state.pageIndex.peek() < lastPage.peek()) state.pageIndex.value += 1;
+    }),
+    prevPage: ctx.command('prevPage', (): void => {
+      if (state.pageIndex.peek() > 0) state.pageIndex.value -= 1;
+    }),
+    setPageSize: ctx.command('setPageSize', (size: number): void => {
+      batch(() => {
+        state.pageSize.value = Math.max(1, Math.trunc(size));
+        state.pageIndex.value = 0;
+      });
+    }),
+    setSorting: ctx.command('setSorting', (sorting: readonly SortEntry[]): void => {
+      state.sorting.value = sorting.map((entry) => ({ id: entry.id, desc: entry.desc }));
+    }),
+    clearFilters: ctx.command('clearFilters', (): void => {
+      batch(() => {
+        if (Object.keys(state.filterMap.peek()).length > 0) state.filterMap.value = {};
+        for (const bound of state.columnFilters.values()) {
+          const current = bound.peek();
+          if (!isEmptyBoundFilter(current)) bound.value = clearedFilter(current);
+        }
+        state.pageIndex.value = 0;
+      });
+    }),
+    reload: ctx.command('reload', (): void => source.reload()),
+    settled: () => source.settled(),
+  };
+  // Шов для слоёв поверх таблицы (редактирование строк): их состояние — в реестре расширений.
+  registerTable(face, ctx.scope);
+  return face;
+}
+
+/**
+ * Состояние вида: привязанные поля из `state` или свои сигналы с начальными значениями, и его
+ * объявления для снимка (`ctx.state`). Привязанное к полю модели в снимок уровня не попадает.
+ */
+function createViewState<Row, Id extends string>(
+  ctx: LevelContext<unknown>,
+  options: TableOptions<Row, Id>
+): ViewState {
   const bound = options.state ?? {};
   const columnFilters = new Map<string, Signal<unknown>>();
   const initialFilters: TableFilters = {};
@@ -375,16 +512,34 @@ function createViewState<Row, Id extends string>(options: TableOptions<Row, Id>)
   const initialHidden = new Set(
     options.columns.filter((column) => column.visible === false).map((column) => column.id)
   );
-  const filterMap = bound.filters ?? signal<TableFilters>(initialFilters);
+  const sorting = ctx.bind<readonly SortEntry[]>(bound.sorting, []);
+  const filterMap = ctx.bind<TableFilters>(bound.filters, initialFilters);
+  const pageIndex = ctx.bind(bound.pageIndex, 0);
+  const pageSize = ctx.bind(bound.pageSize, options.pageSize ?? 10);
+  const selected = ctx.bind<ReadonlySet<RowKey>>(bound.selected, emptyKeys());
+  const hidden = ctx.bind<ReadonlySet<string>>(bound.hidden, initialHidden);
+  ctx.state('sorting', sorting.write);
+  ctx.state('filters', filterMap.write);
+  ctx.state('pageIndex', pageIndex.write);
+  ctx.state('pageSize', pageSize.write);
+  ctx.state('selected', selected.write, SET_STATE);
+  ctx.state('hidden', hidden.write, SET_STATE);
   return {
-    sorting: bound.sorting ?? signal<readonly SortEntry[]>([]),
-    filterMap,
+    sorting: sorting.write,
+    filterMap: filterMap.write,
     columnFilters,
-    filters: columnFilters.size === 0 ? filterMap : mergeFilters(filterMap, columnFilters),
-    pageIndex: bound.pageIndex ?? signal(0),
-    pageSize: bound.pageSize ?? signal(options.pageSize ?? 10),
-    selected: bound.selected ?? signal<ReadonlySet<RowKey>>(emptyKeys()),
-    hidden: bound.hidden ?? signal<ReadonlySet<string>>(initialHidden),
+    filters:
+      columnFilters.size === 0 ? filterMap.view : mergeFilters(filterMap.write, columnFilters),
+    pageIndex: pageIndex.write,
+    pageSize: pageSize.write,
+    selected: selected.write,
+    hidden: hidden.write,
+    views: {
+      sorting: sorting.view,
+      pageIndex: pageIndex.view,
+      pageSize: pageSize.view,
+      selected: selected.view,
+    },
   };
 }
 
@@ -415,8 +570,12 @@ function mergeFilters(
   });
 }
 
-/** Лицо колонки: сигналы её состояния и команды. */
+/**
+ * Лицо колонки: сигналы её состояния и команды. Команды — команды уровня с именем
+ * `columns.<id>.<команда>`.
+ */
 function columnFace<Row, Id extends string>(
+  ctx: LevelContext<unknown>,
   column: ColumnDef<Row, Id>,
   state: ViewState,
   multiSort: boolean
@@ -424,12 +583,14 @@ function columnFace<Row, Id extends string>(
   const { id } = column;
   const sortable = column.sortable ?? false;
   const filterable = column.filterable ?? false;
+  const command = <A extends unknown[]>(name: string, fn: (...args: A) => void) =>
+    ctx.command(`columns.${id}.${name}`, fn);
   const sortIndex = computed(() => state.sorting.value.findIndex((entry) => entry.id === id));
   const sort = computed<SortDirection | null>(() => {
     const entry = state.sorting.value[sortIndex.value];
     return entry === undefined ? null : entry.desc ? 'desc' : 'asc';
   });
-  const setSort = (direction: SortDirection | null, options?: { multi?: boolean }): void => {
+  const applySort = (direction: SortDirection | null, options?: { multi?: boolean }): void => {
     if (!sortable) return;
     state.sorting.value = withSort(
       state.sorting.peek(),
@@ -439,7 +600,7 @@ function columnFace<Row, Id extends string>(
     );
   };
   const bound = state.columnFilters.get(id);
-  const setFilter = (value: unknown): void => {
+  const applyFilter = (value: unknown): void => {
     if (!filterable) return;
     if (bound) {
       // Привязка: фильтр — значение сигнала, сброс пишет пустое значение того же вида.
@@ -472,28 +633,28 @@ function columnFace<Row, Id extends string>(
     sortIndex,
     filter: computed(() => state.filters.value[id]),
     visible: computed(() => !state.hidden.value.has(id)),
-    toggleSort(options?: { multi?: boolean }): void {
-      setSort(nextDirection(sort.peek()), options);
-    },
-    setSort,
-    setFilter,
-    clearFilter: () => setFilter(undefined),
-    setVisible(visible: boolean): void {
+    toggleSort: command('toggleSort', (options?: { multi?: boolean }) =>
+      applySort(nextDirection(sort.peek()), options)
+    ),
+    setSort: command('setSort', applySort),
+    setFilter: command('setFilter', applyFilter),
+    clearFilter: command('clearFilter', () => applyFilter(undefined)),
+    setVisible: command('setVisible', (visible: boolean) => {
       const hidden = state.hidden.peek();
       if (hidden.has(id) !== visible) return;
       const next = new Set(hidden);
       if (visible) next.delete(id);
       else next.add(id);
       state.hidden.value = next;
-    },
+    }),
   });
 }
 
-/** Лицо строки. */
+/** Лицо строки. Выбор — команда уровня `select(key, on)`. */
 function rowFace<Row>(
   entry: Entry<Row>,
   selected: ReadonlySignal<ReadonlySet<RowKey>>,
-  select: (entry: Entry<Row>, on: boolean) => void
+  select: (key: RowKey, on: boolean) => void
 ): TableRow<Row> {
   const isSelected = computed(() => selected.value.has(entry.key));
   return Object.freeze({
@@ -501,10 +662,14 @@ function rowFace<Row>(
     value: entry.value,
     model: entry.model,
     selected: isSelected,
-    select: (on = true) => select(entry, on),
-    toggle: () => select(entry, !isSelected.peek()),
+    select: (on = true) => select(entry.key, on),
+    toggle: () => select(entry.key, !isSelected.peek()),
   });
 }
+
+/** Ветки предупреждений разработки: бандлер потребителя вырезает их по `NODE_ENV`. */
+const inDevelopment = (): boolean =>
+  /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production';
 
 /**
  * Предупреждение о ключе-индексе — одно на таблицу, в режиме разработки. Ключ строки — индекс,
@@ -518,7 +683,7 @@ function indexKeyWarning(server: boolean): () => void {
   return () => {
     if (warned) return;
     warned = true;
-    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+    if (inDevelopment()) {
       console.warn(
         server
           ? '[@reformer/core/table] у строк нет ключа: ключ строки — её индекс на странице, и ' +
@@ -534,6 +699,7 @@ function indexKeyWarning(server: boolean): () => void {
 
 /** Клиентский режим: фильтр → сортировка → страница на `computed`. */
 function clientSource<Row, Id extends string>(
+  ctx: LevelContext<unknown>,
   options: ClientTableOptions<Row, Id>,
   state: ViewState,
   byId: ReadonlyMap<string, ColumnDef<Row, Id>>,
@@ -607,32 +773,48 @@ function clientSource<Row, Id extends string>(
     return sorted.value.slice(start, start + size);
   });
 
+  // Пустой массив — данных ещё нет (массив модели до загрузки): номер страницы не ограничиваем.
+  const known = computed(() => entries.value.length > 0);
   return {
     all: entries,
     page,
     total: computed(() => filtered.value.length),
-    status: signal<AsyncStatus>('ready'),
-    refreshing: signal(false),
-    error: signal<unknown>(null),
-    // Пустой массив — данных ещё нет (массив модели до загрузки): номер страницы не ограничиваем.
-    settled: computed(() => entries.value.length > 0),
+    // Только чтение снаружи: строки в памяти, загрузки нет.
+    status: ctx.owned<AsyncStatus>('ready').view,
+    refreshing: ctx.owned(false).view,
+    error: ctx.owned<unknown>(null).view,
+    sized: known,
     reload: () => {},
+    settled: () => Promise.resolve(),
   };
 }
 
-/** Серверный режим: страница — ответ провайдера на запрос; поверх `resource()`. */
+/**
+ * Серверный режим: страница — ответ провайдера на запрос; поверх `resource()`. Первый запрос —
+ * первая загрузка уровня (`ctx.onLoad`): `setup` запросов не шлёт.
+ */
 function serverSource<Row, Id extends string>(
+  ctx: LevelContext<unknown>,
   options: ServerTableOptions<Row, Id>,
   query: ReadonlySignal<TableQuery>,
   onIndexKey: (() => void) | undefined
 ): Source<Row> {
   const { getRowKey } = options;
-  const page = resource<{ rows: Row[]; total: number }, TableQuery>({
+  /** Первая загрузка уровня началась: до неё ресурс выключен. */
+  const loading = signal(false);
+  const page = resource<TablePage<Row>, TableQuery>({
     key: () => query.value,
     load: (q, { signal: abort }) => options.dataProvider(q, { signal: abort }),
-    enabled: options.enabled,
+    enabled: () => loading.value && (options.enabled?.() ?? true),
     keepPrevious: true, // перезагрузка не размонтирует таблицу: фокус не улетает
   });
+  // Ответ ждут готовность приложения (первая загрузка) и `app.settled()` (идущий запрос). Промис
+  // — после микрозадачи: внутри `batch` запрос ставится в очередь уже после onLoad.
+  ctx.onLoad(() => {
+    loading.value = true;
+    return Promise.resolve().then(() => page.settled());
+  });
+  ctx.settle(() => (page.isFetching.peek() ? page.settled() : undefined));
   const keyOf = (value: Row, index: number): RowKey => {
     if (getRowKey) return String(getRowKey(value));
     onIndexKey?.();
@@ -652,7 +834,8 @@ function serverSource<Row, Id extends string>(
     status: page.status,
     refreshing: page.refreshing,
     error: page.error,
-    settled: computed(() => page.status.value === 'ready' && !page.refreshing.value),
+    sized: computed(() => page.status.value === 'ready' && !page.refreshing.value),
     reload: () => page.reload(),
+    settled: () => page.settled(),
   };
 }
