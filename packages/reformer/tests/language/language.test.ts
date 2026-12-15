@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computed } from '@preact/signals-core';
+import { batch, computed } from '@preact/signals-core';
 import { createModel, createStore } from '../../src/model/index';
 import { createLocaleLoader } from '../../src/i18n/loader';
 import type { FormLocale } from '../../src/i18n/locale';
@@ -155,6 +155,142 @@ describe('createLanguage — загрузка и показанный язык',
     const language = createLanguage({ load, initial: 'en', detect: null });
     expect(language.code.value).toBe('en');
     expect(language.pending.value).toBe(false);
+    language.dispose();
+  });
+});
+
+describe('createLanguage — set внутри batch', () => {
+  it('промис ждёт загрузки, а не выполняется сразу как вытесненный', async () => {
+    const { load, resolve } = controlledLoad();
+    const language = createLanguage({ load, initial: 'ru', detect: null });
+    await resolve('ru', RU);
+    let done!: Promise<void>;
+    batch(() => {
+      done = language.set('en');
+    });
+    let settled = false;
+    void done.then(() => {
+      settled = true;
+    });
+    await settle();
+    expect(settled).toBe(false);
+    expect(language.pending.value).toBe(true);
+    expect(load).toHaveBeenCalledWith('en');
+    await resolve('en', EN);
+    await done;
+    expect(language.code.value).toBe('en');
+    language.dispose();
+  });
+
+  it('промис отклоняется ошибкой загрузки', async () => {
+    const { load, resolve, reject } = controlledLoad();
+    const language = createLanguage({ load, initial: 'ru', detect: null });
+    await resolve('ru', RU);
+    let done!: Promise<void>;
+    batch(() => {
+      done = language.set('en');
+    });
+    const failed = expect(done).rejects.toThrow('сеть');
+    await reject('en', new Error('сеть'));
+    await failed;
+    expect(language.code.value).toBe('ru');
+    language.dispose();
+  });
+
+  it('запись поля другим языком в том же batch вытесняет запрос set', async () => {
+    const { load, resolve } = controlledLoad();
+    const model = createModel({ lang: 'ru' });
+    const language = createLanguage({ lang: model.$.lang, load, detect: null });
+    await resolve('ru', RU);
+    let done!: Promise<void>;
+    batch(() => {
+      done = language.set('en');
+      model.lang = 'ar';
+    });
+    await expect(done).resolves.toBeUndefined();
+    expect(language.lang.value).toBe('ar');
+    expect(language.pending.value).toBe(true);
+    await resolve('ar', AR);
+    expect(language.code.value).toBe('ar');
+    language.dispose();
+  });
+});
+
+describe('createLanguage — только языки из supported', () => {
+  it('set языка вне списка отклоняется RangeError; поле и язык на экране не меняются', async () => {
+    const { load, resolve } = controlledLoad();
+    const model = createModel({ lang: 'ru' });
+    const language = createLanguage({
+      lang: model.$.lang,
+      load,
+      supported: ['ru', 'en'],
+      detect: null,
+    });
+    await resolve('ru', RU);
+    await expect(language.set('de')).rejects.toThrow(RangeError);
+    expect(model.lang).toBe('ru');
+    expect(language.code.value).toBe('ru');
+    expect(language.pending.value).toBe(false);
+    expect(load).not.toHaveBeenCalledWith('de');
+    language.dispose();
+
+    // Без списка негоден только пустой код.
+    const open = createLanguage({ load: instant({ ru: RU }), initial: 'ru', detect: null });
+    await expect(open.set('')).rejects.toThrow(RangeError);
+    expect(open.lang.value).toBe('ru');
+    open.dispose();
+  });
+
+  it('запись языка вне списка в поле не запрашивает его; в режиме разработки — предупреждение', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { load, resolve } = controlledLoad();
+    const model = createModel({ lang: 'ru' });
+    const language = createLanguage({
+      lang: model.$.lang,
+      load,
+      supported: ['ru', 'en'],
+      detect: null,
+    });
+    await resolve('ru', RU);
+    model.lang = 'de';
+    await settle();
+    expect(load).not.toHaveBeenCalledWith('de');
+    expect(language.code.value).toBe('ru');
+    expect(language.pending.value).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('«de»'));
+
+    model.lang = 'en'; // язык из списка — запрашивается как обычно
+    await resolve('en', EN);
+    expect(language.code.value).toBe('en');
+    language.dispose();
+  });
+
+  it('в production запись языка вне списка пропускается молча', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = createModel({ lang: 'ru' });
+    const language = createLanguage({
+      lang: model.$.lang,
+      load: instant({ ru: RU }),
+      supported: ['ru'],
+      detect: null,
+    });
+    await settle();
+    model.lang = 'de';
+    await settle();
+    expect(language.code.value).toBe('ru');
+    expect(warn).not.toHaveBeenCalled();
+    language.dispose();
+  });
+
+  it('fallback вне списка принимается: уровень показывает его и сам', async () => {
+    const load = instant({ ru: RU, en: EN });
+    const language = createLanguage({ load, supported: ['ru'], detect: null });
+    await settle();
+    expect(language.code.value).toBe('en');
+    await language.set('ru');
+    await expect(language.set('en')).resolves.toBeUndefined();
+    expect(language.code.value).toBe('en');
     language.dispose();
   });
 });

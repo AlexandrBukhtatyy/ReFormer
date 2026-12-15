@@ -7,7 +7,7 @@
  * @module language/create-language
  */
 
-import { computed, signal, type ReadonlySignal, type Signal } from '@preact/signals-core';
+import { batch, computed, signal, type ReadonlySignal, type Signal } from '@preact/signals-core';
 import { watchField } from '../model/behaviors-value';
 import { createStore, onScopeDispose } from '../model/scope';
 import { signalFrom } from '../model/signal-from';
@@ -41,7 +41,11 @@ export interface LanguageOptions {
   initial?: string;
   /** Язык, если ничего не подошло. По умолчанию `'en'`. */
   fallback?: string;
-  /** Языки приложения: сохранённый, привязанный и определённый язык вне списка пропускается. */
+  /**
+   * Языки приложения. Сохранённый, привязанный и определённый язык вне списка пропускается.
+   * `set` языка вне списка отклоняется, а запись такого языка в привязанное поле язык не меняет
+   * (в режиме разработки — предупреждение). `fallback` принимается всегда.
+   */
   supported?: readonly string[];
   /** Определение языка пользователя. По умолчанию {@link browserLanguage}; `null` — не определять. */
   detect?: (() => string | undefined) | null;
@@ -80,6 +84,8 @@ export interface Language {
   /**
    * Запросить язык. Промис выполняется, когда язык показан или вытеснен новым запросом, и
    * отклоняется ошибкой загрузки. Повтор языка, загрузка которого упала, — повторная попытка.
+   * Внутри `batch` промис так же ждёт загрузки. Язык вне `supported` не запрашивается: промис
+   * отклоняется `RangeError`, поле и язык на экране не меняются.
    */
   set(lang: string): Promise<void>;
   /** Повторить упавшую загрузку. */
@@ -93,7 +99,8 @@ export interface Language {
  *
  * Начальный язык — первый подходящий из: хранилища, привязанного поля, `initial`, `detect()`,
  * иначе `fallback`; он записывается и в привязанное поле. Дальше каждая запись в поле (формой,
- * кодом, `set`) запрашивает язык, а показанный язык попадает на `<html lang dir>` и в хранилище.
+ * кодом, `set`) запрашивает язык, если он из `supported`, а показанный язык попадает на
+ * `<html lang dir>` и в хранилище.
  *
  * Уровень принадлежит текущей области (`createStore`) и снимается вместе с ней. В React — провайдер
  * `I18nProvider({ language })` из `@reformer/core/react`: компоненты cdk и ui-kit говорят этим языком.
@@ -131,6 +138,8 @@ export function createLanguage(options: LanguageOptions): Language {
     const { storage, supported } = options;
     const usable = (code: unknown): code is string =>
       typeof code === 'string' && code !== '' && (!supported || supported.includes(code));
+    /** Язык, который можно запросить: из `supported` или `fallback` — его уровень показывает и сам. */
+    const accepted = (code: unknown): code is string => code === fallback || usable(code);
     const detect = options.detect === undefined ? browserLanguage({ supported }) : options.detect;
 
     const initial =
@@ -142,7 +151,16 @@ export function createLanguage(options: LanguageOptions): Language {
 
     const store = createLocaleStore(options.load, initial, { onError: options.onError });
     const state = signalFrom(store.getState, store.subscribe);
-    watchField(lang, (code) => store.setLang(code), { immediate: true });
+    // Язык вне `supported` не запрашивается: на сервере код языка может прийти из запроса, и каждый
+    // чужой код раздувал бы кэши загрузчика и форматтеров.
+    watchField(
+      lang,
+      (code) => {
+        if (accepted(code)) store.setLang(code);
+        else warnUnsupported(code);
+      },
+      { immediate: true }
+    );
 
     const locale = computed(() => state.value.locale);
     const code = computed(() => state.value.locale?.code ?? DEFAULT_LOCALE.code);
@@ -183,11 +201,18 @@ export function createLanguage(options: LanguageOptions): Language {
         return i18n.value.t(key, values, defaultMessage);
       },
       set(next: string): Promise<void> {
-        const before = store.getState();
-        if (lang.peek() === next && before.lang === next && before.error !== undefined) {
-          store.retry();
+        if (!accepted(next)) {
+          return Promise.reject(
+            new RangeError(`[@reformer/core/language] язык «${String(next)}» не входит в supported`)
+          );
         }
-        lang.value = next;
+        // Запрос уходит в хранилище сразу, а не через реакцию на поле: внутри внешнего `batch` она
+        // отложена до его конца, и промис ниже принял бы прежний язык за вытеснение. Язык, загрузка
+        // которого упала, хранилище запрашивает заново само.
+        batch(() => {
+          lang.value = next;
+          store.setLang(next);
+        });
         return new Promise<void>((resolve, reject) => {
           const settle = (): boolean => {
             const s = store.getState();
@@ -209,4 +234,14 @@ export function createLanguage(options: LanguageOptions): Language {
       },
     };
   });
+}
+
+/** Запись языка вне `supported` в привязанное поле пропущена — в режиме разработки сказать об этом. */
+function warnUnsupported(code: unknown): void {
+  if (process.env.NODE_ENV !== 'production') {
+    console.warn(
+      `[@reformer/core/language] язык «${String(code)}» не входит в supported — запрос ` +
+        'пропущен, на экране прежний язык.'
+    );
+  }
 }
