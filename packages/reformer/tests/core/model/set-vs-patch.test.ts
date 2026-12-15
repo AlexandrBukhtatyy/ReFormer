@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createModel } from '../../../src/model/index';
+import { arrayOf, createModel } from '../../../src/model/index';
 import { markDerived } from '../../../src/model/derived-registry';
 
 interface Profile {
@@ -279,5 +279,90 @@ describe('model.set — полная установка', () => {
 
     expect(model.name).toBe('Борис');
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('замена массива целиком — группы строк', () => {
+  interface Order {
+    title: string;
+    rows: Array<{ name: string; address: { city: string } }>;
+  }
+
+  const createOrder = (template = false) => {
+    const rows = [{ name: 'первая', address: { city: 'Казань' } }];
+    return createModel<Order>({
+      title: 'заказ',
+      rows: template ? arrayOf(() => ({ name: '', address: { city: '' } }), rows) : rows,
+    });
+  };
+
+  const withNullGroup = () => [{ name: 'новая', address: null }] as never;
+
+  it('не объект на месте группы строки в dev — ошибка при любом способе записи, ничего не записано', () => {
+    const model = createOrder();
+    const before = model.get();
+
+    expect(() => {
+      model.rows = withNullGroup();
+    }).toThrow(
+      /^\[@reformer\/core\] model\.rows: в группу model\.rows\.0\.address передан не объект/
+    );
+    expect(() => {
+      model.$.rows.value = withNullGroup();
+    }).toThrow(/ничего не записано/);
+    expect(() => model.set({ title: 'другой', rows: withNullGroup() })).toThrow(
+      /model\.set\(\.\.\.\): в группу model\.rows\.0\.address передан не объект/
+    );
+    expect(model.get()).toEqual(before);
+  });
+
+  it('patch с такой строкой в dev — та же ошибка от массива', () => {
+    const model = createOrder();
+
+    expect(() => model.patch({ rows: withNullGroup() })).toThrow(
+      /в группу model\.rows\.0\.address передан не объект/
+    );
+    expect(model.rows.at(0)?.address.city).toBe('Казань');
+  });
+
+  it('строка null, новая строка за концом прежних и полный объект — не ошибка', () => {
+    const model = createOrder();
+
+    model.rows = [null, { name: 'вторая', address: null }] as never;
+    expect(model.get().rows).toEqual([null, { name: 'вторая', address: null }]);
+
+    model.rows = [{ name: 'третья', address: { city: 'Москва' } }] as never;
+    expect(model.rows.at(0)?.address.city).toBe('Москва');
+  });
+
+  it('с шаблоном undefined на месте группы берётся из шаблона, null — ошибка', () => {
+    const model = createOrder(true);
+
+    model.rows = [{ name: 'из шаблона', address: undefined }] as never;
+    expect(model.get().rows).toEqual([{ name: 'из шаблона', address: { city: '' } }]);
+
+    expect(() => {
+      model.rows = withNullGroup();
+    }).toThrow(/в группу model\.rows\.0\.address передан не объект/);
+  });
+
+  it('сброс к снимку, в котором группа строки была листом, проходит без ошибки', () => {
+    const model = createModel<{ rows: Array<{ address: { city: string } | null }> }>({
+      rows: [{ address: null }],
+    });
+    model.rows = [{ address: { city: 'Казань' } }] as never;
+
+    model.reset();
+
+    expect(model.get()).toEqual({ rows: [{ address: null }] });
+  });
+
+  it('в production группа строки молча становится листом, как прежде', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const model = createOrder();
+
+    model.rows = withNullGroup();
+
+    expect(model.get().rows).toEqual([{ name: 'новая', address: null }]);
   });
 });
