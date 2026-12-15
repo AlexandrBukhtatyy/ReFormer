@@ -71,7 +71,9 @@ function reportDeferError(error: unknown, context: string): void {
  * `console.error` только в разработке, а в production молчит. С обработчиком консоль молчит в
  * любом режиме: сбой получает обработчик (телеметрия, показ ошибки). Отмена загрузки
  * (`AbortError`) — не сбой, о ней не сообщается. Если обработчик сам бросил, в `console.error`
- * уходят и исходный сбой, и ошибка обработчика.
+ * уходят и исходный сбой, и ошибка обработчика. Ошибка обрыва цепочки в разработке называет
+ * поля-участники, а в production короткая — «Цикл отложенных записей», одна на все циклы до
+ * затишья.
  *
  * Обработчики общие для рантайма: отложенные записи моделей не различают, поэтому обработчик
  * получает сбои всех моделей страницы.
@@ -306,49 +308,65 @@ function scheduleWrite(fn: () => void | Promise<void>, target: object | undefine
   };
 }
 
-/** Путь поля по его ручке (`__path` сигнала модели); `undefined` — ручка не из модели. */
-function fieldPath(target: object | undefined): string | undefined {
-  const path = (target as { __path?: unknown } | undefined)?.__path;
-  return typeof path === 'string' && path !== '' ? path : undefined;
-}
+/** Начало сообщения об обрыве цепочки — в production оно и есть всё сообщение. */
+const LOOP_MESSAGE = '[@reformer/core] Цикл отложенных записей';
 
 /**
  * Оборвать цепочку, упёршуюся в предел раундов или в бюджет записей: её записи больше не ставятся,
- * а об обрыве сообщается один раз на цикл — с полями, в которые писали последние звенья цепочки.
+ * а об обрыве сообщается один раз на цикл.
+ *
+ * Поля-участники и подробности — сообщение разработчику: в production ошибка короткая, а все
+ * циклы до затишья дают одно сообщение — состав полей там не собирается.
  */
 function breakChain(cause: DeferredWrite, target: object | undefined): void {
-  if (cause.chain.broken) return;
-  cause.chain.broken = true;
+  const { chain } = cause;
+  if (chain.broken) return;
+  chain.broken = true;
+  let loop = '';
+  let message = `${LOOP_MESSAGE}.`;
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+    const fields = loopFields(cause, target);
+    loop = [...fields].sort().join('\n');
+    message = describeLoop(cause, fields);
+  }
+  if (reportedLoops.has(loop)) return;
+  reportedLoops.add(loop);
+  reportDeferError(new Error(message), DEFER_CONTEXT);
+}
+
+/**
+ * Поля, в которые писали последние звенья цепочки, — от ранних звеньев к поздним, в порядке, в
+ * котором их писали. Поле называет `__path` ручки (сигнала модели).
+ */
+function loopFields(cause: DeferredWrite, target: object | undefined): string[] {
   const recent: (object | undefined)[] = [target];
   let link: DeferredWrite | undefined = cause;
   for (let seen = 0; link !== undefined && seen < LOOP_TAIL; seen++, link = link.cause) {
     recent.push(link.target);
   }
-  // От ранних звеньев к поздним — в порядке, в котором поля писали.
   const fields = new Set<string>();
   for (const handle of recent.reverse()) {
-    const path = fieldPath(handle);
-    if (path !== undefined) fields.add(path);
+    const path = (handle as { __path?: unknown } | undefined)?.__path;
+    if (typeof path === 'string' && path !== '') fields.add(path);
   }
-  const loop = [...fields].sort().join('\n');
-  if (reportedLoops.has(loop)) return;
-  reportedLoops.add(loop);
+  return [...fields];
+}
+
+/** Сообщение разработчику об обрыве: что упёрлось в предел, какие поля и как это бывает. */
+function describeLoop(cause: DeferredWrite, fields: readonly string[]): string {
   const participants =
-    fields.size > 0
-      ? `Поля-участники: ${[...fields].map((path) => `«${path}»`).join(', ')}.`
+    fields.length > 0
+      ? `Поля-участники: ${fields.map((path) => `«${path}»`).join(', ')}.`
       : 'Поля-участники неизвестны: записи цепочки поставлены без поля (runOutsideEffect, defer).';
   const reason =
     cause.round >= DEFERRED_CHAIN_LIMIT
       ? `не затихла за ${DEFERRED_CHAIN_LIMIT} раундов подряд`
       : `поставила ${DEFERRED_CHAIN_BUDGET} записей и не затихла`;
-  reportDeferError(
-    new Error(
-      `[@reformer/core] Отложенные записи пишут друг другу по кругу: цепочка ${reason} и ` +
-        'оборвана, её следующие записи не выполнены. ' +
-        `${participants} Так бывает, когда правила приводят поле к несовместимым значениям — ` +
-        'например, два transformValue одного поля с противоположной нормализацией.'
-    ),
-    DEFER_CONTEXT
+  return (
+    `${LOOP_MESSAGE}: правила пишут друг другу по кругу — цепочка ${reason} и оборвана, её ` +
+    'следующие записи не выполнены. ' +
+    `${participants} Так бывает, когда правила приводят поле к несовместимым значениям — ` +
+    'например, два transformValue одного поля с противоположной нормализацией.'
   );
 }
 

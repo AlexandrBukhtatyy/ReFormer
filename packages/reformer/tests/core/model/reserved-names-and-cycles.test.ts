@@ -12,6 +12,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createModel, deepEqual } from '../../../src/model/index';
+import { forgetRuntimeStamps } from '../../test-utils/runtime-realm';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -243,5 +244,28 @@ describe('циклические структуры — что ошибкой о
     };
 
     expect(() => createModel({ broken })).toThrow(new Error('геттер сломан'));
+  });
+});
+
+describe('циклические структуры — в production без поиска пути', () => {
+  it('создание модели, снимок и deepEqual бросают исходное переполнение стека', async () => {
+    // Обёртки с поиском цикла выбираются при загрузке модуля — модель загружается заново.
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.resetModules();
+    forgetRuntimeStamps();
+    const fresh = await import('../../../src/model/index');
+
+    expect(() => fresh.createModel(selfReferencing())).toThrow(RangeError);
+    expect(() => fresh.deepEqual(selfReferencing(), selfReferencing())).toThrow(RangeError);
+    const model = fresh.createModel<{ anchor: unknown }>({ anchor: null });
+    model.anchor = selfReferencing();
+    expect(() => model.captureInitial()).toThrow(RangeError);
+
+    // Данные без цикла — как в разработке.
+    const plain = fresh.createModel({ rows: [{ city: 'Казань' }] });
+    plain.rows.push({ city: 'Москва' });
+    expect(fresh.deepEqual(plain.get(), { rows: [{ city: 'Казань' }, { city: 'Москва' }] })).toBe(
+      true
+    );
   });
 });

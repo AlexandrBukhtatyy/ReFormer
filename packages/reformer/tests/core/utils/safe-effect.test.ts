@@ -523,6 +523,30 @@ describe('onDeferredWriteError', () => {
     expect((received[0] as Error).message).toContain('пишут друг другу по кругу');
   });
 
+  it('в production обработчик получает короткую ошибку обрыва — одну на все циклы до затишья', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const model = createModel({ left: 0, right: 0 });
+    const received: unknown[] = [];
+    const stop = onDeferredWriteError((error) => received.push(error));
+    try {
+      // Два разных цикла в одном тике: в разработке это два сообщения с разными полями.
+      for (const handle of [model.$.left, model.$.right]) {
+        let runs = 0;
+        const loop = (): void => {
+          runs++;
+          if (runs < 5000) deferredWrites().schedule(loop, handle);
+        };
+        deferredWrites().schedule(loop, handle);
+      }
+      await deferredWritesSettled();
+    } finally {
+      stop();
+    }
+
+    expect(received).toHaveLength(1);
+    expect((received[0] as Error).message).toBe('[@reformer/core] Цикл отложенных записей.');
+  });
+
   it('обработчик упал — в консоль уходят и исходный сбой, и его ошибка', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const original = new Error('сбой записи');

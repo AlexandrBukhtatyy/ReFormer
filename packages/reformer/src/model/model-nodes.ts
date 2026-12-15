@@ -131,21 +131,19 @@ export const MODEL_METHODS: ReadonlySet<string> = new Set([
 const HANDLE_PROPERTIES = ['value', 'peek', 'subscribe', 'valueOf', 'toString', 'toJSON', 'brand'];
 
 /**
- * Имена из API модели. Поле главнее одноимённого члена API и затеняет его: `model.get` — значение
+ * Имя из API модели. Поле главнее одноимённого члена API и затеняет его: `model.get` — значение
  * поля, а не метод; подписки и хуки читают `value`, `peek()` и `brand` ручки `$`. Само ядро идёт к
- * модели через её узел, а не через фасад, — сборке, проверке и отправке формы такое поле не мешает. Служебные `__path` и `__kind` фасад и ручка отдают раньше
- * полей — поле с таким именем недоступно.
+ * модели через её узел, а не через фасад, — сборке, проверке и отправке формы такое поле не
+ * мешает. Служебные `__path` и `__kind` фасад и ручка отдают раньше полей — поле с таким именем
+ * недоступно.
  *
  * Затенение — разрешённый, хоть и рискованный, случай: форма отдаёт такое поле через `form.$`, а
  * поле `value` встречается в обычных данных (`{ label, value }`). Поэтому в dev о нём сообщает
- * предупреждение, а не ошибка.
+ * предупреждение, а не ошибка. Проверка нужна только этому предупреждению — функция, а не
+ * множество модуля, чтобы production-сборка её выбросила.
  */
-const RESERVED_FIELD_NAMES: ReadonlySet<string> = new Set([
-  ...MODEL_METHODS,
-  ...HANDLE_PROPERTIES,
-  '__path',
-  '__kind',
-]);
+const isReservedFieldName = (key: string): boolean =>
+  MODEL_METHODS.has(key) || HANDLE_PROPERTIES.includes(key) || key === '__path' || key === '__kind';
 
 /** Имена, о которых уже предупредили: одно предупреждение на имя, а не на каждую строку массива. */
 const warnedFieldNames = new Set<string>();
@@ -212,6 +210,10 @@ function findCycle(value: unknown, path: string): Cycle | undefined {
  * значениях нашёлся цикл, возвращается `TypeError` с его путями, иначе — исходная ошибка (в том
  * числе переполнение на очень глубоком значении без цикла).
  *
+ * Поиск цикла и его путей — только сообщение разработчику: зовут его обёртки копии, сравнения и
+ * сборки узлов, а они есть только в разработке ({@link clone}). В production ошибка остаётся
+ * исходным переполнением, а сам поиск сборщик выбрасывает вместе с обёртками.
+ *
  * @param path - Путь значения в модели; без него пути в сообщении — от «значение».
  */
 function cycleErrorOr(error: unknown, values: readonly unknown[], path?: string): unknown {
@@ -254,44 +256,25 @@ const copy = <T>(v: T): T => {
 };
 
 /**
- * Глубокая копия значения модели. Цикл в значении — понятная ошибка с путём, а не переполнение
- * стека.
+ * Глубокая копия значения модели. В разработке цикл в значении — понятная ошибка с путём, а не
+ * переполнение стека; `path` — путь значения в модели для этого сообщения.
  *
- * @param path - Путь значения в модели — для сообщения о цикле.
+ * Обёртка с поиском цикла выбирается один раз, при загрузке модуля, а не на каждый вызов: копия —
+ * горячий путь, и проверка режима на каждый вызов заметно стоила бы в Node без сборщика. В
+ * production-сборке сборщик оставляет голую рекурсию {@link copy}.
  */
-const clone = <T>(value: T, path?: string): T => {
-  try {
-    return copy(value);
-  } catch (error) {
-    throw cycleErrorOr(error, [value], path);
-  }
-};
+const clone: <T>(value: T, path?: string) => T =
+  /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
+    ? (value, path) => {
+        try {
+          return copy(value);
+        } catch (error) {
+          throw cycleErrorOr(error, [value], path);
+        }
+      }
+    : copy;
 
-/**
- * Глубокое сравнение значений модели: объекты и массивы — по содержимому, даты — по времени,
- * Map — по ключам и значениям, Set — по элементам, `NaN` равен себе, остальное (включая файлы и
- * экземпляры других встроенных классов) — по ссылке.
- *
- * То же сравнение стоит за `isDirty` модели и за сверкой «модель изменилась, пока шла проверка»
- * при отправке и переходе шага: значение, изменённое и возвращённое, изменением не считается.
- *
- * @example
- * ```typescript
- * deepEqual({ date: new Date(0), tags: ['a'] }, { date: new Date(0), tags: ['a'] }); // true
- * ```
- *
- * Значения с циклом (объект, который ссылается сам на себя) сравнение не принимает: оба
- * циклических значения дают ошибку с путём цикла, а не переполнение стека.
- */
-export const deepEqual = (a: unknown, b: unknown): boolean => {
-  try {
-    return equal(a, b);
-  } catch (error) {
-    throw cycleErrorOr(error, [a, b]);
-  }
-};
-
-/** Рекурсия {@link deepEqual}. */
+/** Сравнение значений модели; рекурсия {@link deepEqual}. */
 const equal = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   // NaN не равен самому себе: без этой ветки число-NaN считалось бы изменённым всегда.
@@ -323,6 +306,34 @@ const equal = (a: unknown, b: unknown): boolean => {
   }
   return false;
 };
+
+/**
+ * Глубокое сравнение значений модели: объекты и массивы — по содержимому, даты — по времени,
+ * Map — по ключам и значениям, Set — по элементам, `NaN` равен себе, остальное (включая файлы и
+ * экземпляры других встроенных классов) — по ссылке.
+ *
+ * То же сравнение стоит за `isDirty` модели и за сверкой «модель изменилась, пока шла проверка»
+ * при отправке и переходе шага: значение, изменённое и возвращённое, изменением не считается.
+ *
+ * @example
+ * ```typescript
+ * deepEqual({ date: new Date(0), tags: ['a'] }, { date: new Date(0), tags: ['a'] }); // true
+ * ```
+ *
+ * Значения с циклом (объект, который ссылается сам на себя) сравнение не принимает: оба
+ * циклических значения в dev дают ошибку с путём цикла, а не переполнение стека. Обёртка с поиском
+ * цикла выбирается при загрузке модуля, как у копии: в production её нет.
+ */
+export const deepEqual: (a: unknown, b: unknown) => boolean =
+  /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
+    ? (a, b) => {
+        try {
+          return equal(a, b);
+        } catch (error) {
+          throw cycleErrorOr(error, [a, b]);
+        }
+      }
+    : equal;
 
 // ============================================================================
 // Шаблон нового элемента массива
@@ -528,7 +539,7 @@ export class ModelGroupNode {
 
   /**
    * О поле с именем из API модели (`get`, `value`, `$`, …) в dev предупреждает: оно затеняет член
-   * API (см. {@link RESERVED_FIELD_NAMES}).
+   * API (см. {@link isReservedFieldName}).
    *
    * @param shape Образец той же группы из шаблона родительского массива: из него вложенные
    *   массивы берут шаблоны, если значение пришло обычными данными (см. {@link ModelArrayNode}).
@@ -542,7 +553,7 @@ export class ModelGroupNode {
       if (
         /* @__PURE__ */ canReadNodeEnvironment() &&
         process.env.NODE_ENV !== 'production' &&
-        RESERVED_FIELD_NAMES.has(key)
+        isReservedFieldName(key)
       ) {
         warnReservedField(key, path);
       }
@@ -951,18 +962,23 @@ function guardBuild<N extends ModelNode>(value: unknown, path: string, build: ()
 }
 
 /**
- * Корень модели для `createModel`: группа из начального значения. Корень проверяется всегда —
- * даже модель, созданная посреди сборки другой (в геттере данных), сообщает о цикле своим путём.
+ * Корень модели для `createModel`: группа из начального значения. В разработке корень проверяется
+ * всегда — даже модель, созданная посреди сборки другой (в геттере данных), сообщает о цикле своим
+ * путём. Проверка выбирается при загрузке модуля, как у `clone`; в production её нет.
  */
-export function buildRootNode(initial: Record<string, unknown>): ModelGroupNode {
-  return guardBuild(initial, '', () => new ModelGroupNode(initial, ''));
-}
+export const buildRootNode: (initial: Record<string, unknown>) => ModelGroupNode =
+  /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
+    ? (initial) => guardBuild(initial, '', () => new ModelGroupNode(initial, ''))
+    : (initial) => new ModelGroupNode(initial, '');
 
-function buildNode(value: unknown, path: string, shape?: Shape): ModelNode {
-  return building
-    ? makeNode(value, path, shape)
-    : guardBuild(value, path, () => makeNode(value, path, shape));
-}
+/** Собрать узел значения; в разработке внешний вызов сборки проверяется на цикл ({@link guardBuild}). */
+const buildNode: (value: unknown, path: string, shape?: Shape) => ModelNode =
+  /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
+    ? (value, path, shape) =>
+        building
+          ? makeNode(value, path, shape)
+          : guardBuild(value, path, () => makeNode(value, path, shape))
+    : makeNode;
 
 function makeNode(value: unknown, path: string, shape?: Shape): ModelNode {
   if (Array.isArray(value)) return new ModelArrayNode(value, path, shape);

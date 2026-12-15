@@ -188,7 +188,7 @@ export function makeFormModel(group: ModelGroupNode): any {
         if (key === '__path') return group.path;
         if (typeof key !== 'string') return undefined;
         // Поле главнее одноимённого метода API и затеняет его; в dev о таком поле предупреждает
-        // создание группы (см. `RESERVED_FIELD_NAMES` в model-nodes).
+        // создание группы (см. `isReservedFieldName` в model-nodes).
         const child = group.children.get(key);
         if (child) return nodeValue(child);
         if (MODEL_METHODS.has(key)) return api[key];

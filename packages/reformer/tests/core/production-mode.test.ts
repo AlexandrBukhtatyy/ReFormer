@@ -252,7 +252,7 @@ describe('production — обработчик сбоев отложенных з
     const development = await observe('development', scene);
     const production = await observe('production', scene);
 
-    expect(production.outcome).toEqual(['сбой записи', '[@reformer/core] Отложенные записи пишут']);
+    expect(production.outcome).toEqual(['сбой записи', '[@reformer/core] Цикл отложенных записей']);
     expect(production.outcome).toEqual(development.outcome);
     expect([development.error, production.error, production.unhandled]).toEqual([0, 0, 0]);
   });

@@ -122,7 +122,17 @@ describe('runtime-realm — штамп ядра при загрузке', () => 
     runtimeRealm()!.strict = true;
     coreStamps()!.add({ runtime: 'reformer-core', v: 1 });
 
-    expect(() => stampCoreRuntime()).toThrow(/копий "@reformer\/core": 2/);
+    expect(() => stampCoreRuntime()).toThrow(/копий "@reformer\/core": 2\. Копии не видят/);
+  });
+
+  it('строгий режим в production: исключение называет пакет и число копий, без объяснения', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    runtimeRealm()!.strict = true;
+    coreStamps()!.add({ runtime: 'reformer-core', v: 1 });
+
+    expect(() => stampCoreRuntime()).toThrow(
+      new Error('[@reformer/core] копий "@reformer/core": 2')
+    );
   });
 });
 

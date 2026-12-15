@@ -86,12 +86,13 @@ export function eachValueSignal<T>(
  * `reset`, `captureInitial`, `signalAt`, `toString`, на ручке `$` группы — `value`, `peek`,
  * `subscribe`, `valueOf`, `toJSON`, `brand`, а также служебные `__path` и `__kind`. Поле с таким
  * именем затеняет член API — в dev об этом предупреждает консоль. Данные с циклом (объект, который
- * ссылается сам на себя, DOM-элемент) модель не принимает: ошибка называет путь цикла.
+ * ссылается сам на себя, DOM-элемент) модель не принимает: в dev ошибка называет путь цикла, в
+ * production остаётся переполнение стека.
  *
  * @group Model
  * @param initial Начальные значения (объект). Определяют форму данных и initial-снимок.
  * @returns {@link FormModel} с value-доступом, `$`-сигналами и API (get/set/patch/isDirty/reset/signalAt).
- * @throws TypeError если в начальном значении есть цикл.
+ * @throws TypeError если в начальном значении есть цикл (в production — RangeError переполнения).
  *
  * @example
  * ```typescript

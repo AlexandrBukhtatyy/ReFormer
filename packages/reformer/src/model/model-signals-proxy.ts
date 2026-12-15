@@ -101,7 +101,7 @@ function freezeSnapshot(value: unknown, node: ModelNode): unknown {
  * API). Поэтому имена `value`/`peek`/`subscribe`/`valueOf`/`toString`/`toJSON`/`brand`
  * зарезервированы: одноимённое поле затеняет свойство сигнала (`subscribe` при этом продолжает
  * работать — он замкнут на агрегат), и в dev о нём предупреждает создание группы
- * (`RESERVED_FIELD_NAMES` в model-nodes).
+ * (`isReservedFieldName` в model-nodes).
  *
  * `has`/`ownKeys` намеренно НЕ показывают свойства сигнала — ровно как `__path`, доступный через
  * `get`, но невидимый для `in`/`Object.keys`. Так `Object.keys(model.$.<group>)` остаётся списком

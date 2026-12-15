@@ -55,12 +55,17 @@ function realm(): RuntimeRealmSlot {
   return (shared[RUNTIME_REALM_KEY] ??= { runtimes: new Map(), strict: false });
 }
 
+/**
+ * Сообщение о дубле. Объяснение, чем дубль опасен и как его убрать, — только в разработке: в
+ * production (исключение строгого режима) остаётся сам факт — пакет и число копий.
+ */
 function describeDuplicate(pkg: string, copies: number): string {
-  return (
-    `[@reformer/core] на странице загружено копий "${pkg}": ${copies}. Копии не видят друг ` +
-    'друга: реактивность и реестры ядра раздваиваются, вычисляемые поля затираются, enableWhen ' +
-    'молчит. Оставьте одну копию: общий модуль в Module Federation, import map либо externals.'
-  );
+  const found = `копий "${pkg}": ${copies}`;
+  return /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
+    ? `[@reformer/core] на странице загружено ${found}. Копии не видят друг друга: реактивность и ` +
+        'реестры ядра раздваиваются, вычисляемые поля затираются, enableWhen молчит. Оставьте одну ' +
+        'копию: общий модуль в Module Federation, import map либо externals.'
+    : `[@reformer/core] ${found}`;
 }
 
 /**
@@ -111,16 +116,16 @@ export function checkRuntime(): RuntimeCheck {
  */
 export function stampCoreRuntime(): void {
   stampRuntime(CORE_PACKAGE, CORE_RUNTIME_TOKEN);
-  const copies = realm().runtimes.get(CORE_PACKAGE)!.size;
   // Штамп ставится при загрузке модуля: в голом ESM без `process` проверка режима не должна
-  // ронять импорт — без `process` режим считается production (см. runtime-environment).
+  // ронять импорт — без `process` режим считается production (см. runtime-environment). Счёт копий
+  // — внутри ветки разработки: в production сборщик выбрасывает его вместе с ней.
   if (
-    copies > 1 &&
-    typeof document !== 'undefined' &&
     /* @__PURE__ */ canReadNodeEnvironment() &&
     process.env.NODE_ENV !== 'production' &&
-    process.env.NODE_ENV !== 'test'
+    process.env.NODE_ENV !== 'test' &&
+    typeof document !== 'undefined'
   ) {
-    console.warn(describeDuplicate(CORE_PACKAGE, copies));
+    const copies = realm().runtimes.get(CORE_PACKAGE)!.size;
+    if (copies > 1) console.warn(describeDuplicate(CORE_PACKAGE, copies));
   }
 }
