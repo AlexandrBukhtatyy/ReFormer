@@ -229,7 +229,7 @@ describe('кодек снимка — что в снимок не перенос
       /model — экземпляр класса \(без имени\)/
     );
     expect(() => encodeSnapshot((() => 1) as never)).toThrow(
-      /SNAPSHOT_UNSERIALIZABLE: снимок — функция/
+      /SNAPSHOT_UNSERIALIZABLE: snapshot — функция/
     );
   });
 

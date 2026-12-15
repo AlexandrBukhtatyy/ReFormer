@@ -52,8 +52,11 @@ function snapshotError(code: SnapshotErrorCode, message: string): TypeError {
   return Object.assign(new TypeError(`[@reformer/core] ${code}: ${message}`), { code });
 }
 
-/** Путь значения в снимке так, как его пишут в коде: `model.user.birthDate`. */
-const pathOf = (keys: readonly (string | number)[]): string => keys.join('.') || 'снимок';
+/**
+ * Путь значения в снимке так, как его пишут в коде: `model.user.birthDate`; корень — `snapshot`,
+ * как параметр кодека.
+ */
+const pathOf = (keys: readonly (string | number)[]): string => keys.join('.') || 'snapshot';
 
 /**
  * Снимок в значение, которое переживает `JSON.stringify`: `Date`, `Map`, `Set`, `BigInt`,
@@ -87,10 +90,20 @@ export function encodeSnapshot(snapshot: AppSnapshot): unknown {
   /** Объекты на текущей ветке обхода и глубина пути, на которой их встретили. */
   const ancestors = new Map<object, number>();
 
-  /** Ошибка значения, которое снимок не переносит; `kind` — что это, для сообщения. */
-  function unserializable(kind: string): TypeError {
+  /**
+   * Ошибка значения, которое снимок не переносит: функции, символа или экземпляра класса. Что это
+   * за значение, сообщение называет только в режиме разработки — в production его текста нет.
+   */
+  function unserializable(value: unknown): TypeError {
     let message = pathOf(keys);
     if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      const prototype = typeof value === 'object' ? (Object.getPrototypeOf(value) as object) : null;
+      const kind =
+        typeof value === 'function'
+          ? 'функция'
+          : prototype
+            ? `экземпляр класса ${prototype.constructor?.name || '(без имени)'}`
+            : 'символ';
       message =
         `${pathOf(keys)} — ${kind} не переносится в снимок. Снимок — данные: строки, числа, ` +
         'boolean, null, undefined, Date, Map, Set, BigInt, Error, массивы и plain-объекты. ' +
@@ -122,7 +135,7 @@ export function encodeSnapshot(snapshot: AppSnapshot): unknown {
         return { [TAG]: 'undefined' };
       case 'function':
       case 'symbol':
-        throw unserializable(typeof value === 'function' ? 'функция' : 'символ');
+        throw unserializable(value);
     }
     if (value === null) return null;
     const object = value as object;
@@ -160,7 +173,7 @@ export function encodeSnapshot(snapshot: AppSnapshot): unknown {
       // Прототип прототипа есть только у экземпляра класса: у plain-объекта (и из другого realm)
       // прототип — Object.prototype, а у Object.create(null) прототипа нет.
       if (prototype !== null && Object.getPrototypeOf(prototype) !== null) {
-        throw unserializable(`экземпляр класса ${prototype.constructor?.name || '(без имени)'}`);
+        throw unserializable(object);
       }
       const record = object as Record<string, unknown>;
       // fromEntries, а не присваивание: ключ «__proto__» остаётся своим ключом объекта.
