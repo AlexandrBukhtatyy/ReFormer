@@ -225,6 +225,16 @@ function setupResource<T, K, E>(
   /** Запрос запланирован или идёт. */
   const busy = (): boolean => scheduled !== NONE || inflight !== undefined;
 
+  /**
+   * Состояние показывает загрузку (`loading` или `refreshing`). Без запроса в пути так бывает
+   * только после гидратации: снимок снят посреди запроса — сервер не дождался ответа или
+   * перезапрашивал ключ, — а в этом экземпляре запроса нет.
+   */
+  const showsLoading = (): boolean => {
+    const shown = state.view.peek();
+    return shown.status === 'loading' || shown.refreshing;
+  };
+
   const cancel = (): void => {
     scheduled = NONE;
     loader.abort();
@@ -289,17 +299,25 @@ function setupResource<T, K, E>(
         return;
       }
       if (!enabled) {
-        // Выключенная загрузка отменяет запрос, а показанное оставляет.
-        if (current === null) return;
-        request.value = null;
-        if (busy()) {
+        // Выключенная загрузка отменяет запрос, а показанное оставляет. Загрузка из снимка,
+        // которую никто не ведёт, тоже опускается — иначе `loading` остался бы навсегда.
+        if (busy() || showsLoading()) {
           cancel();
           dispatch({ kind: 'abort' });
         }
+        if (current !== null) request.value = null;
         return;
       }
-      // Равный ключ нового запроса не даёт, пока на него есть ответ или запрос в пути.
-      if (current !== null && equals(current.key, key as K) && (current.answered || busy())) return;
+      // Равный ключ нового запроса не даёт, пока запрос в пути или на ключ есть ответ. Ответ из
+      // снимка, снятого посреди перезапроса, не считается: состояние ждёт загрузки, и без нового
+      // запроса `refreshing` (или `loading`) не опустился бы никогда.
+      if (
+        current !== null &&
+        equals(current.key, key as K) &&
+        (busy() || (current.answered && !showsLoading()))
+      ) {
+        return;
+      }
       request.value = { key: key as K, answered: false };
       schedule(key as K, true);
     });
@@ -375,7 +393,8 @@ function setupResource<T, K, E>(
  *   старте. Готовность приложения (`app.ready`) ждёт первую загрузку, ожидание (`app.settled()`)
  *   — любую идущую.
  * - В снимке — состояние загрузки и ключ, на который получен ответ. После гидратации тот же ключ
- *   повторно не загружается, новый — загружается. Ключ и данные должны переживать сериализацию
+ *   повторно не загружается, новый — загружается. Снимок, снятый посреди запроса (`loading` или
+ *   `refreshing`), догружается на клиенте. Ключ и данные должны переживать сериализацию
  *   снимка; ошибку, которой это не под силу, приводит к данным `toError`.
  * - Команды `reload`, `abort`, `mutate` трассируются приложением и выполняются без `batch`.
  * - Снятие уровня отменяет идущую загрузку через `AbortSignal`.

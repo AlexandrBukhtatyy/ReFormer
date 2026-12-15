@@ -197,6 +197,92 @@ describe('resourceLevel — гидратация', () => {
     level.dispose();
   });
 
+  it('снимок посреди перезапроса загруженного ключа — клиент догружает ключ', async () => {
+    // Сервер загрузил ключ, перезапросил его (reload) и снял снимок, не дождавшись ответа.
+    const server = controlledLoad<number, string>();
+    const onServer = build({ key: () => 1, load: server.load }, { env: { ssr: true } });
+    onServer.load();
+    await flushMicrotasks();
+    server.calls[0]!.answer.resolve('старое');
+    await levelReady(onServer);
+    onServer.face.reload();
+    const snapshot = snapshotLevel(onServer);
+    expect(snapshot).toEqual({
+      state: { status: 'ready', data: 'старое', error: null, refreshing: true },
+      request: { key: 1, answered: true },
+    });
+    onServer.dispose();
+
+    const { load, calls } = controlledLoad<number, string>();
+    const level = build({ key: () => 1, load }, { snapshot });
+    expect(level.face.refreshing.value).toBe(true); // как на сервере: разметка совпадёт
+    level.start();
+    expect(level.tracked).toHaveLength(1);
+    await flushMicrotasks();
+    expect(calls.map((c) => c.key)).toEqual([1]);
+    calls[0]!.answer.resolve('новое');
+    await levelReady(level);
+    expect(level.face.state.value).toEqual({
+      status: 'ready',
+      data: 'новое',
+      error: null,
+      refreshing: false,
+    });
+    expect(level.face.pending.value).toBe(false);
+    level.dispose();
+  });
+
+  it('снимок посреди перезапроса после ошибки (loading с ответом) — ключ догружается', async () => {
+    const { load, calls } = controlledLoad<number, string>();
+    const level = build(
+      { key: () => 1, load },
+      {
+        snapshot: {
+          state: { status: 'loading', error: null, refreshing: false },
+          request: { key: 1, answered: true },
+        },
+      }
+    );
+    level.start();
+    await flushMicrotasks();
+    expect(calls.map((c) => c.key)).toEqual([1]);
+    calls[0]!.answer.resolve('данные');
+    await levelReady(level);
+    expect(level.face.status.value).toBe('ready');
+    level.dispose();
+  });
+
+  it('загрузка из снимка при выключенной на клиенте загрузке опускается: не loading навсегда', async () => {
+    const { load, calls } = controlledLoad<number, string>();
+    const level = build(
+      { key: () => 1, load, enabled: () => false },
+      {
+        snapshot: {
+          state: { status: 'ready', data: 'старое', error: null, refreshing: true },
+          request: { key: 1, answered: true },
+        },
+      }
+    );
+    level.start();
+    await flushMicrotasks();
+    expect(calls).toHaveLength(0);
+    expect(level.face.state.value).toEqual({
+      status: 'ready',
+      data: 'старое',
+      error: null,
+      refreshing: false,
+    });
+    const empty = build(
+      { key: () => 1, load, enabled: () => false },
+      { snapshot: { state: { status: 'loading' }, request: null } }
+    );
+    empty.start();
+    expect(empty.face.status.value).toBe('idle');
+    expect(empty.face.pending.value).toBe(false);
+    level.dispose();
+    empty.dispose();
+  });
+
   it('непонятное значение снимка отвергается: ресурс грузит как без снимка', async () => {
     const { load, calls } = controlledLoad<number, string>();
     const level = build(
