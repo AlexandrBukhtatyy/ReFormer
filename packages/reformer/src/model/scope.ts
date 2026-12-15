@@ -89,6 +89,7 @@ class ScopeImpl implements Scope {
       process.env.NODE_ENV !== 'production' &&
       isThenable(result)
     ) {
+      silenceRejection(result);
       throw new TypeError(
         '[@reformer/core] scope.run(fn): fn вернула промис (async-функция?). Область захватывает ' +
           'только созданное синхронно: реакции после await ей не принадлежат, и dispose() их не ' +
@@ -150,6 +151,19 @@ const isThenable = (value: unknown): boolean =>
   value !== null &&
   (typeof value === 'object' || typeof value === 'function') &&
   typeof (value as { then?: unknown }).then === 'function';
+
+/**
+ * Погасить отказ промиса, который область отбросила: об этом промисе уже сообщает ошибка, и его
+ * поздний отказ не должен всплыть вторым сбоем — `unhandledRejection` без связи с причиной. Если
+ * `then` чужого thenable бросит сам, сообщение о промисе важнее — исключение `then` глотается.
+ */
+function silenceRejection(thenable: unknown): void {
+  try {
+    (thenable as PromiseLike<unknown>).then(undefined, noop);
+  } catch {
+    // См. выше: ошибка о промисе уже летит вызывающему.
+  }
+}
 
 /**
  * Создать область жизни реакций. Созданная внутри другой области становится её дочерней и
@@ -316,6 +330,7 @@ export function createStore<T extends object>(setup: (scope: Scope) => T): Store
     process.env.NODE_ENV !== 'production' &&
     isThenable(api)
   ) {
+    silenceRejection(api);
     scope.dispose();
     throw new TypeError(
       '[@reformer/core] createStore: setup вернул промис (async-функция?). setup должен быть ' +

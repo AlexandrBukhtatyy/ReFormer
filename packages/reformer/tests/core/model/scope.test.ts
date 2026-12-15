@@ -290,6 +290,41 @@ describe('createStore', () => {
     expect(late).toHaveBeenCalledTimes(2);
   });
 
+  it('отказ отброшенного промиса не всплывает unhandled rejection — ошибка о промисе остаётся', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      expect(() =>
+        createStore(async () => {
+          await Promise.resolve();
+          throw new Error('поздний сбой setup');
+        })
+      ).toThrow(/createStore: setup вернул промис/);
+      expect(() =>
+        createScope().run(async () => {
+          throw new Error('сбой fn');
+        })
+      ).toThrow(/scope\.run\(fn\): fn вернула промис/);
+      // Отказ, у которого нет обработчика, Node замечает после микрозадач — ждём макрозадачу.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it('then чужого thenable бросил — сообщение о промисе не теряется', () => {
+    const hostile = {
+      then: () => {
+        throw new Error('then упал');
+      },
+    };
+
+    expect(() => createStore(() => hostile)).toThrow(/createStore: setup вернул промис/);
+    expect(() => createScope().run(() => hostile)).toThrow(/fn вернула промис/);
+  });
+
   it('thenable без async-функции — тоже промис', () => {
     const thenable = { then: (resolve: (value: unknown) => void) => resolve({}) };
     expect(() => createStore(() => thenable)).toThrow(/setup вернул промис/);
