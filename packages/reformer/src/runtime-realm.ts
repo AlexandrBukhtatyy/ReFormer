@@ -8,7 +8,7 @@
  *
  * Поэтому ядро штампует себя при загрузке ({@link stampCoreRuntime}): каждая копия кладёт в слот
  * свой {@link CORE_RUNTIME_TOKEN} — объект, уникальный в пределах копии модуля. Вторая копия видит
- * чужой штамп и предупреждает в разработке.
+ * чужой штамп и на странице браузера предупреждает в разработке.
  *
  * Слот — протокол, общий с guard'ом `@reformer/form-registry/guard`: ключ
  * `Symbol.for('reformer.runtime.v1')` в `globalThis` и форма `{ runtimes, strict }`. `Symbol.for`
@@ -101,6 +101,12 @@ export function checkRuntime(): RuntimeCheck {
  * Штамп ядра: вызывается при загрузке модуля, который входит в общий чанк рантайма, — так любой
  * сабпат штампует копию один раз. Вторая копия ядра на странице даёт предупреждение в разработке.
  *
+ * Предупреждает только страница браузера (есть `document`) и не тестовое окружение. Вне браузера
+ * две копии в одном процессе законны: SSR и React Server Components держат два графа модулей —
+ * серверный и клиентский, — а тесты приложения с `vi.resetModules()` загружают ядро заново. Штамп
+ * при этом ставится всегда: `checkRuntime()` guard'а видит обе копии, а его строгий режим делает
+ * вторую копию исключением где угодно.
+ *
  * @internal
  */
 export function stampCoreRuntime(): void {
@@ -110,8 +116,10 @@ export function stampCoreRuntime(): void {
   // ронять импорт — без `process` режим считается production (см. runtime-environment).
   if (
     copies > 1 &&
+    typeof document !== 'undefined' &&
     /* @__PURE__ */ canReadNodeEnvironment() &&
-    process.env.NODE_ENV !== 'production'
+    process.env.NODE_ENV !== 'production' &&
+    process.env.NODE_ENV !== 'test'
   ) {
     console.warn(describeDuplicate(CORE_PACKAGE, copies));
   }

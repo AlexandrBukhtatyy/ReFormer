@@ -193,9 +193,14 @@ function codeOf(source: string): string {
     .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 }
 
-/** Идиома ветки разработки: хелпер с пометкой, затем статически заменяемое сравнение. */
+/**
+ * Идиома ветки разработки: хелпер с пометкой, затем статически заменяемое сравнение. Сразу за ним
+ * может идти второе сравнение — «и не тестовое окружение»: оно исполняется, только если первое
+ * чтение уже удалось, и сборщик заменяет его так же.
+ */
 const GUARDED_READ = new RegExp(
-  `${PURE_MARK}\\s+canReadNodeEnvironment\\(\\)\\s+&&\\s+process\\.env\\.NODE_ENV\\s+!==\\s+'production'`,
+  `${PURE_MARK}\\s+canReadNodeEnvironment\\(\\)\\s+&&\\s+process\\.env\\.NODE_ENV\\s+!==\\s+'production'` +
+    `(\\s+&&\\s+process\\.env\\.NODE_ENV\\s+!==\\s+'test')?`,
   'g'
 );
 
@@ -209,7 +214,11 @@ describe('runtime-environment — контракт исходников', () => 
       if (name === 'runtime-environment.ts') continue;
       const code = codeOf(readFileSync(file, 'utf8'));
       const reads = [...code.matchAll(/process\.env\.NODE_ENV/g)].length;
-      const safe = [...code.matchAll(GUARDED_READ)].length;
+      // Идиома с проверкой тестового окружения читает выражение дважды.
+      const safe = [...code.matchAll(GUARDED_READ)].reduce(
+        (count, match) => count + (match[1] === undefined ? 1 : 2),
+        0
+      );
       guarded += safe;
       if (reads !== safe) unguarded.push(`${name}: ${reads - safe} из ${reads}`);
     }

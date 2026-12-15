@@ -2,8 +2,8 @@
  * Страж единственности рантайма в самом ядре (`src/runtime-realm.ts`).
  *
  * Ядро штампует себя при загрузке: каждая копия кладёт свой `CORE_RUNTIME_TOKEN` в слот
- * `globalThis[Symbol.for('reformer.runtime.v1')]`, вторая копия на странице предупреждает в
- * разработке. Слот — протокол, общий с guard'ом `@reformer/form-registry/guard`: ключ и форма
+ * `globalThis[Symbol.for('reformer.runtime.v1')]`, вторая копия на странице браузера предупреждает в
+ * разработке; вне браузера (SSR) и в тестовом окружении — молчит. Слот — протокол, общий с guard'ом `@reformer/form-registry/guard`: ключ и форма
  * `{ runtimes, strict }` совпадают, поэтому guard видит штампы ядра, а его строгий режим делает
  * штамп второй копии исключением.
  *
@@ -55,7 +55,9 @@ describe('runtime-realm — штамп ядра при загрузке', () => 
     expect(coreStamps()?.size).toBe(1);
   });
 
-  it('вторая копия ядра на странице — предупреждение в разработке', async () => {
+  it('вторая копия ядра на странице браузера — предупреждение в разработке', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubGlobal('document', {});
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     await loadSecondCopy();
@@ -64,6 +66,29 @@ describe('runtime-realm — штамп ядра при загрузке', () => 
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]![0])).toMatch(/копий "@reformer\/core": 2/);
     expect(checkRuntime().duplicates.map((duplicate) => duplicate.pkg)).toEqual(['@reformer/core']);
+  });
+
+  it('вне браузера (SSR, React Server Components) вторая копия законна и молчит', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await loadSecondCopy();
+
+    expect(typeof document).toBe('undefined');
+    expect(warn).not.toHaveBeenCalled();
+    // Штамп есть: guard реестра форм видит обе копии.
+    expect(coreStamps()?.size).toBe(2);
+  });
+
+  it('в тестах приложения (NODE_ENV=test, vi.resetModules) вторая копия молчит и в браузере', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubGlobal('document', {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await loadSecondCopy();
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(coreStamps()?.size).toBe(2);
   });
 
   it('в production вторая копия не предупреждает, но штамп в слоте есть', async () => {
