@@ -12,8 +12,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { effect } from '@preact/signals-core';
-import { arrayOf, createModel } from '../../../src/model/index';
+import { effect, signal } from '@preact/signals-core';
+import { arrayOf, computeFrom, createModel } from '../../../src/model/index';
 import type { FormModel } from '../../../src/model/types';
 import { markDerived, unmarkDerived } from '../../../src/model/derived-registry';
 import { createFormFromModel } from '../../../src/form/create-form';
@@ -399,6 +399,27 @@ describe('form-group-node — запись и сброс одной транза
     expect(runs).toEqual({ form: 1, model: 1 });
     expect(model.get()).toEqual(filled);
     expect(form.dirty.value).toBe(true);
+  });
+
+  it('синхронный эффект модели (computeFrom) срабатывает после всей записи, а не между полями', () => {
+    const model = createModel({ first: 'Анна', last: 'Иванова' });
+    const form = createFormFromModel({ model });
+    const full = signal('');
+    const written: string[] = [];
+    const stops = [
+      computeFrom([model.$.first, model.$.last], full, (first: string, last: string) =>
+        [first, last].join(' ')
+      ),
+      effect(() => void written.push(full.value)),
+    ];
+    written.length = 0;
+
+    form.setValue({ first: 'Борис', last: 'Петров' });
+    form.reset();
+    stops.forEach((stop) => stop());
+
+    // Ни «Борис Иванова», ни «Анна Петров»: промежуточного состояния эффект не застаёт.
+    expect(written).toEqual(['Борис Петров', 'Анна Иванова']);
   });
 
   it('reset() — одно уведомление: значения, замечания, touched и dirty вместе', () => {
