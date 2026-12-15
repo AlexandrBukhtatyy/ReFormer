@@ -13,7 +13,7 @@ import { watchField } from '../model/behaviors-value';
 import { isModelArraySignal } from '../model/model-signals-proxy';
 import { modelOf } from '../model/model-value-proxy';
 import { rowKeyOf } from '../model/row-key';
-import { createStore, shallowEqual } from '../model/scope';
+import { createStore, shallowEqual, type Scope } from '../model/scope';
 import { resource } from '../resource/resource';
 import type { AsyncStatus } from '../resource/machine';
 import {
@@ -24,6 +24,7 @@ import {
   nextDirection,
   withSort,
 } from './pipeline';
+import { registerTable } from './extensions';
 import type {
   ClientTableOptions,
   ColumnDef,
@@ -147,7 +148,9 @@ const emptyKeys = (): ReadonlySet<RowKey> => new Set<RowKey>();
 export function createTable<Row, const Id extends string = string>(
   options: TableOptions<Row, Id>
 ): Table<Row, Id> {
-  const table = createStore(() => {
+  let tableScope!: Scope;
+  const table = createStore((scope) => {
+    tableScope = scope;
     const columns = options.columns;
     const byId = new Map<string, ColumnDef<Row, Id>>(columns.map((c) => [c.id, c]));
     const selectionMode = options.selection ?? 'none';
@@ -354,6 +357,8 @@ export function createTable<Row, const Id extends string = string>(
       reload: () => source.reload(),
     };
   });
+  // Шов для слоёв поверх таблицы (редактирование строк): их состояние — в реестре расширений.
+  registerTable(table, tableScope);
   return table;
 }
 
