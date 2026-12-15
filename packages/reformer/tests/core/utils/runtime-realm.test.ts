@@ -68,6 +68,17 @@ describe('runtime-realm — штамп ядра при загрузке', () => 
     expect(checkRuntime().duplicates.map((duplicate) => duplicate.pkg)).toEqual(['@reformer/core']);
   });
 
+  it('на странице браузера одна копия — без предупреждения', () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubGlobal('document', {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    stampCoreRuntime();
+
+    expect(coreStamps()?.size).toBe(1);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('вне браузера (SSR, React Server Components) вторая копия законна и молчит', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
