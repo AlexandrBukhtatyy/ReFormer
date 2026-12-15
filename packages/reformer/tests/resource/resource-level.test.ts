@@ -476,6 +476,40 @@ describe('resourceLevel — команды, ожидание, выключени
     empty.dispose();
   });
 
+  it('выключение после ошибки сбрасывает ошибку: без данных — idle, с данными — ready', async () => {
+    const on = signal(true);
+    const { load, calls } = controlledLoad<void, string>();
+    const res = resource({ load, enabled: () => on.value });
+    await flushMicrotasks();
+    calls[0]!.answer.reject('нет сети');
+    await res.settled();
+    expect(res.status.value).toBe('error');
+    on.value = false;
+    expect(res.state.value).toEqual({
+      status: 'idle',
+      data: undefined,
+      error: null,
+      refreshing: false,
+    });
+    on.value = true; // включение грузит ключ заново
+    await flushMicrotasks();
+    calls[1]!.answer.resolve('данные');
+    await res.settled();
+    res.reload();
+    await flushMicrotasks();
+    calls[2]!.answer.reject('снова нет сети');
+    await res.settled();
+    expect(res.status.value).toBe('error');
+    on.value = false;
+    expect(res.state.value).toEqual({
+      status: 'ready',
+      data: 'данные',
+      error: null,
+      refreshing: false,
+    });
+    res.dispose();
+  });
+
   it('выключенная с начала загрузка оставляет initialData', async () => {
     const { load, calls } = controlledLoad<void, string>();
     const res = resource({ load, enabled: () => false, initialData: 'кэш' });
