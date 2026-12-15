@@ -4,7 +4,8 @@
  * `setValue` с неизвестным ключом и с целями `compute` (их пропускают: значением владеет
  * поведение), `reset(partial)` — незаданные поля возвращаются к начальным, рекурсивный
  * `clearIssues`, `getValue` без подписки, идемпотентный `dispose` (`disposeForm` из test-utils —
- * `dispose` в контракт `FormGroup` не входит).
+ * `dispose` в контракт `FormGroup` не входит). `setValue` и `reset` — одна транзакция: одно
+ * уведомление подписчикам на всю запись.
  *
  * Зонды: `disable()` → `enable()` против поля, созданного с `disabled: true`; собственные
  * замечания выключенной группы; `setValue` с `null` на месте вложенной группы.
@@ -356,5 +357,77 @@ describe('form-group-node — ожидание проверки', () => {
     form.disable();
 
     expect(form.pending.value).toBe(false);
+  });
+});
+
+describe('form-group-node — запись и сброс одной транзакцией', () => {
+  interface Wide {
+    a: string;
+    b: string;
+    c: string;
+    d: string;
+    e: string;
+  }
+  const createWide = () => {
+    const model = createModel<Wide>({ a: '', b: '', c: '', d: '', e: '' });
+    const form = createFormFromModel<Wide>({ model });
+    const runs = { form: 0, model: 0 };
+    const stops = [
+      effect(() => {
+        void form.value.value;
+        void form.dirty.value;
+        void form.touched.value;
+        void form.issues.value;
+        runs.form++;
+      }),
+      effect(() => {
+        void model.$.value;
+        runs.model++;
+      }),
+    ];
+    runs.form = runs.model = 0;
+    return { model, form, runs, stop: () => stops.forEach((stop) => stop()) };
+  };
+  const filled: Wide = { a: '1', b: '2', c: '3', d: '4', e: '5' };
+
+  it('setValue из N полей — одно уведомление подписчикам формы и модели, а не N', () => {
+    const { model, form, runs, stop } = createWide();
+
+    form.setValue(filled);
+    stop();
+
+    expect(runs).toEqual({ form: 1, model: 1 });
+    expect(model.get()).toEqual(filled);
+    expect(form.dirty.value).toBe(true);
+  });
+
+  it('reset() — одно уведомление: значения, замечания, touched и dirty вместе', () => {
+    const { model, form, runs, stop } = createWide();
+    form.setValue(filled);
+    form.markAsTouched();
+    form.a.setIssues([{ code: 'taken' }]);
+    form.setIssues([{ code: 'server' }]);
+    runs.form = runs.model = 0;
+
+    form.reset();
+    stop();
+
+    expect(runs).toEqual({ form: 1, model: 1 });
+    expect(model.get()).toEqual({ a: '', b: '', c: '', d: '', e: '' });
+    expect({
+      dirty: form.dirty.value,
+      touched: form.touched.value,
+      issues: form.issues.value,
+    }).toEqual({ dirty: false, touched: false, issues: [] });
+  });
+
+  it('reset(values) — тоже одно уведомление', () => {
+    const { model, form, runs, stop } = createWide();
+
+    form.reset(filled);
+    stop();
+
+    expect(runs).toEqual({ form: 1, model: 1 });
+    expect(model.get()).toEqual(filled);
   });
 });

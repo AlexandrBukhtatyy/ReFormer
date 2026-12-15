@@ -6,7 +6,7 @@
  * @module form/nodes/form-group-node
  */
 
-import { computed, type ReadonlySignal, type Signal } from '@preact/signals-core';
+import { batch, computed, type ReadonlySignal, type Signal } from '@preact/signals-core';
 import type { ValidationIssue } from '../types/contracts';
 import type { FormGroup, FormNode } from '../types/nodes';
 import { createAggregateSignals } from '../aggregate-signals';
@@ -118,17 +118,22 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
     return this.leafSignals.get(child) ?? child.value;
   }
 
-  /** Записать значения полей; цели `compute` пропускаются — ими владеет поведение. */
+  /**
+   * Записать значения полей; цели `compute` пропускаются — ими владеет поведение. Одной
+   * транзакцией (`batch`): подписчики группы и модели узнают о записи один раз, а не на каждое поле.
+   */
   setValue(value: T): void {
     // Не объект (`null` на месте вложенной группы `{…} | null`) — группа остаётся прежней, как
     // при `model.patch`: обход ключей не начинается, частичной записи нет.
     if (value === null || typeof value !== 'object') return;
-    for (const [key, fieldValue] of Object.entries(value as Record<string, unknown>)) {
-      const child = this.children.get(key);
-      if (!child) continue;
-      if (isDerived(this.sourceOf(child) as Signal<unknown>)) continue;
-      (nodeOf(child) as FormNode<unknown>).setValue(fieldValue);
-    }
+    batch(() => {
+      for (const [key, fieldValue] of Object.entries(value as Record<string, unknown>)) {
+        const child = this.children.get(key);
+        if (!child) continue;
+        if (isDerived(this.sourceOf(child) as Signal<unknown>)) continue;
+        (nodeOf(child) as FormNode<unknown>).setValue(fieldValue);
+      }
+    });
   }
 
   /**
@@ -139,22 +144,28 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
    *
    * Корень сборки `createForm` сначала возвращает живую проверку в исходную фазу — до записи
    * значений: иначе каждая запись разбудила бы прогон `afterFirstSubmit` по сброшенной форме.
+   * Сам сброс — одна транзакция (`batch`): подписчики видят сброшенную группу целиком, а не каждое
+   * поле по очереди.
    */
   reset(value?: T): void {
     this.beforeReset?.();
-    this.own.clear();
-    this.children.forEach((child, key) => {
-      const next = isDerived(this.sourceOf(child) as Signal<unknown>)
-        ? undefined
-        : (value as Record<string, unknown> | undefined)?.[key];
-      nodeOf(child).reset(next);
+    batch(() => {
+      this.own.clear();
+      this.children.forEach((child, key) => {
+        const next = isDerived(this.sourceOf(child) as Signal<unknown>)
+          ? undefined
+          : (value as Record<string, unknown> | undefined)?.[key];
+        nodeOf(child).reset(next);
+      });
     });
   }
 
   /** Сброс всех полей группы к значениям создания, у целей `compute` тоже. @internal */
   resetToCreation(): void {
-    this.own.clear();
-    this.children.forEach((child) => rawNode(nodeOf(child)).resetToCreation());
+    batch(() => {
+      this.own.clear();
+      this.children.forEach((child) => rawNode(nodeOf(child)).resetToCreation());
+    });
   }
 
   markAsTouched(): void {

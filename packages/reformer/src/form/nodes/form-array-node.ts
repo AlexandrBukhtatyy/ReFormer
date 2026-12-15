@@ -13,7 +13,14 @@
  * @module form/nodes/form-array-node
  */
 
-import { computed, effect, signal, untracked, type ReadonlySignal } from '@preact/signals-core';
+import {
+  batch,
+  computed,
+  effect,
+  signal,
+  untracked,
+  type ReadonlySignal,
+} from '@preact/signals-core';
 import type { ValidationIssue } from '../types/contracts';
 import type { FormArray, FormGroup } from '../types/nodes';
 import type { FormModel } from '../../model/types';
@@ -203,6 +210,10 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
     return this.control.toArray();
   }
 
+  /**
+   * Записать строки: очистка и добавление каждой строки — одна транзакция (см. `reshape`), поэтому
+   * синхронизация строк и подписчики значения срабатывают один раз, а не на каждую строку.
+   */
   setValue(values: T[]): void {
     this.reshape(() => {
       this.control.clear();
@@ -213,19 +224,24 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
   /**
    * Сбросить массив: строки, замечания и `dirty`. Без аргумента — к точке отсчёта модели, той же, к
    * которой возвращает `model.reset()`: элементам создания модели либо последнего
-   * `captureInitial()`.
+   * `captureInitial()`. Одной транзакцией: подписчики видят сброшенный массив целиком, без
+   * промежуточных состояний.
    */
   reset(values?: T[]): void {
-    this.own.clear();
-    this.setValue(values ?? this.referenceItems());
-    this.reshaped.value = false;
+    batch(() => {
+      this.own.clear();
+      this.setValue(values ?? this.referenceItems());
+      this.reshaped.value = false;
+    });
   }
 
   /** Строки пересобираются из значений создания — их поведение считает заново. @internal */
   resetToCreation(): void {
-    this.own.clear();
-    this.setValue(this.initial);
-    this.reshaped.value = false;
+    batch(() => {
+      this.own.clear();
+      this.setValue(this.initial);
+      this.reshaped.value = false;
+    });
   }
 
   /** Точка отсчёта модели за массивом; без модели — элементы создания. */
@@ -274,14 +290,21 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
     this.ownPending.mark(pending);
   }
 
-  /** Выполнить мутацию массива модели и отметить `dirty`, если состав строк изменился. */
+  /**
+   * Выполнить мутацию массива модели и отметить `dirty`, если состав строк изменился. Одной
+   * транзакцией (`batch`): синхронизация строк и подписчики срабатывают после мутации один раз —
+   * и когда она пишет в модель несколько раз (`setValue` — очистка и добавление каждой строки), и
+   * вместе с отметкой `dirty`. Состав сверяется по модели: внутри транзакции она уже записана.
+   */
   private reshape(mutate: () => void): void {
-    const before = this.composition();
-    mutate();
-    const after = this.composition();
-    if (after.length !== before.length || after.some((row, index) => row !== before[index])) {
-      this.reshaped.value = true;
-    }
+    batch(() => {
+      const before = this.composition();
+      mutate();
+      const after = this.composition();
+      if (after.length !== before.length || after.some((row, index) => row !== before[index])) {
+        this.reshaped.value = true;
+      }
+    });
   }
 
   /**
