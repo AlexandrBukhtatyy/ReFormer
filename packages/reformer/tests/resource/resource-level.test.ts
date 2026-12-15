@@ -232,6 +232,38 @@ describe('resourceLevel — гидратация', () => {
     level.dispose();
   });
 
+  it('перезапрос из снимка продолжается как reload: данные ключа остаются и без keepPrevious', async () => {
+    const { load, calls } = controlledLoad<number, string>();
+    const level = build(
+      { key: () => 1, load, keepPrevious: false },
+      {
+        snapshot: {
+          state: { status: 'ready', data: 'старое', error: null, refreshing: true },
+          request: { key: 1, answered: true },
+        },
+      }
+    );
+    level.start();
+    const refreshing = { status: 'ready', data: 'старое', error: null, refreshing: true };
+    expect(level.face.state.value).toEqual(refreshing);
+    await flushMicrotasks();
+    expect(calls.map((c) => c.key)).toEqual([1]);
+    expect(level.face.state.value).toEqual(refreshing);
+    // Ответ на ключ уже есть: правка — последнее слово, перезапрос отменяется, как после reload.
+    level.face.mutate('правка');
+    expect(calls[0]!.signal.aborted).toBe(true);
+    expect(level.face.state.value).toEqual({
+      status: 'ready',
+      data: 'правка',
+      error: null,
+      refreshing: false,
+    });
+    expect(snapshotLevel(level).request).toEqual({ key: 1, answered: true });
+    await flushMicrotasks();
+    expect(calls).toHaveLength(1);
+    level.dispose();
+  });
+
   it('снимок посреди перезапроса после ошибки (loading с ответом) — ключ догружается', async () => {
     const { load, calls } = controlledLoad<number, string>();
     const level = build(
