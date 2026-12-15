@@ -9123,10 +9123,16 @@ const table = createTable({ dataProvider, columns, state: { pageIndex } });
 
 ```typescript
 const app = createStore(() => {
-  const model = createModel({ search: { name: '' }, users: arrayOf(blankUser, users) });
+  const model = createModel({
+    search: { name: '', roles: [] as string[] },
+    users: arrayOf(blankUser, users),
+  });
   const table = createTable({
     data: model.$.users,
-    columns: [{ id: 'name', filterable: true, filter: model.$.search.name }],
+    columns: [
+      { id: 'name', filterable: true, filter: model.$.search.name },
+      { id: 'role', filterable: true, filter: model.$.search.roles }, // список: значение из него
+    ],
     getRowKey: (u) => u.id,
   });
   return { model, table };
@@ -9134,11 +9140,14 @@ const app = createStore(() => {
 
 app.model.search.name = 'ив'; // поле поиска формы или адрес: фильтр и первая страница
 app.table.columns.name.setFilter('ан'); // пишет в model.search.name
-app.table.columns.name.clearFilter(); // '' — строковое поле остаётся строкой, иначе null
+app.table.columns.name.clearFilter(); // '' — строковое поле остаётся строкой
+app.table.columns.role.setFilter(['admin']); // пишет в model.search.roles
+app.table.clearFilters(); // roles — [], список остаётся списком; прочим значениям — null
 ```
 
 Фильтр привязанной колонки — значение сигнала: `initialFilter` и ключ колонки в `state.filters`
 не читаются, `table.filters` и `table.query.filters` объединяют карту и привязанные колонки.
+Пустое значение привязки (`''`, `null`, `[]`) — фильтра нет: пустой список строк не прячет.
 
 ## 150. Anti-patterns
 
@@ -10407,11 +10416,12 @@ export interface ColumnDef<Row, Id extends string = string> {
   match?: (value: unknown, filter: unknown) => boolean;
   /**
    * Привязка фильтра колонки к сигналу — обычно к полю модели (`model.$.filters.name`), как поля
-   * `state`. Фильтр колонки — значение сигнала; пустое (`''`, `null`, `undefined`) — фильтра нет.
+   * `state`. Фильтр колонки — значение сигнала; пустое (`''`, `null`, `undefined`, `[]`) —
+   * фильтра нет: поле-список без выбранных значений (`roles: [] as string[]`) строк не прячет.
    * `setFilter` пишет в сигнал; сброс (`clearFilter`, `clearFilters`, пустое значение) пишет `''`
-   * в строку и `null` в значение другого вида. Внешняя запись в сигнал, как и `setFilter`,
-   * возвращает на первую страницу. С привязкой `initialFilter` и ключ колонки в `state.filters`
-   * не читаются: значение фильтра — в сигнале.
+   * в строку, `[]` в список и `null` в значение другого вида. Внешняя запись в сигнал, как и
+   * `setFilter`, возвращает на первую страницу. С привязкой `initialFilter` и ключ колонки в
+   * `state.filters` не читаются: значение фильтра — в сигнале.
    */
   filter?: Signal<unknown>;
   /** Фильтр на старте. С привязкой `filter` не читается. */

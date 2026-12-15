@@ -13,12 +13,22 @@ export function isEmptyFilter(value: unknown): boolean {
 }
 
 /**
- * Пустое значение для сброса привязанного фильтра колонки — того же вида, что текущее: строковому
- * полю модели `''`, остальным `null`. `undefined` в поле модели не пишем: строковое поле с ним
- * перестало бы быть строкой.
+ * Пустой фильтр колонки с привязкой к сигналу: пустой фильтр карты или пустой массив. Пустой
+ * массив поля модели — список, в котором ничего не выбрано, а не фильтр, которому не подходит ни
+ * одна строка: поле-список сбросить в `null` нельзя, оно хранит `[]`.
  */
-export function clearedFilter(current: unknown): '' | null {
-  return typeof current === 'string' ? '' : null;
+export function isEmptyBoundFilter(value: unknown): boolean {
+  return isEmptyFilter(value) || (Array.isArray(value) && value.length === 0);
+}
+
+/**
+ * Пустое значение для сброса привязанного фильтра колонки — того же вида, что текущее: строковому
+ * полю модели `''`, полю-списку `[]`, остальным `null`. `undefined` в поле модели не пишем:
+ * строковое поле с ним перестало бы быть строкой.
+ */
+export function clearedFilter(current: unknown): '' | never[] | null {
+  if (typeof current === 'string') return '';
+  return Array.isArray(current) ? [] : null;
 }
 
 /**

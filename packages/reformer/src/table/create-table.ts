@@ -20,6 +20,7 @@ import {
   clearedFilter,
   defaultCompare,
   defaultMatch,
+  isEmptyBoundFilter,
   isEmptyFilter,
   nextDirection,
   withSort,
@@ -349,7 +350,7 @@ export function createTable<Row, const Id extends string = string>(
           if (Object.keys(state.filterMap.peek()).length > 0) state.filterMap.value = {};
           for (const bound of state.columnFilters.values()) {
             const current = bound.peek();
-            if (!isEmptyFilter(current)) bound.value = clearedFilter(current);
+            if (!isEmptyBoundFilter(current)) bound.value = clearedFilter(current);
           }
           state.pageIndex.value = 0;
         });
@@ -388,10 +389,11 @@ function createViewState<Row, Id extends string>(options: TableOptions<Row, Id>)
 }
 
 /**
- * Активные фильтры: карта без колонок с привязкой плюс их непустые сигналы. Пересчёт с тем же
- * составом отдаёт прежний объект: иначе правило «новый фильтр — первая страница» и ключ загрузки
- * серверного режима сработали бы на запись, которая фильтров не изменила (ключ привязанной
- * колонки в карте, пустое значение вместо пустого).
+ * Активные фильтры: карта без колонок с привязкой плюс их непустые сигналы (пустой массив
+ * поля-списка — тоже пустой фильтр). Пересчёт с тем же составом отдаёт прежний объект: иначе
+ * правило «новый фильтр — первая страница» и ключ загрузки серверного режима сработали бы на
+ * запись, которая фильтров не изменила (ключ привязанной колонки в карте, пустое значение вместо
+ * пустого).
  */
 function mergeFilters(
   filterMap: ReadonlySignal<TableFilters>,
@@ -405,7 +407,7 @@ function mergeFilters(
     }
     for (const [id, bound] of columnFilters) {
       const value = bound.value;
-      if (!isEmptyFilter(value)) merged[id] = value;
+      if (!isEmptyBoundFilter(value)) merged[id] = value;
     }
     if (previous !== undefined && shallowEqual(previous, merged)) return previous;
     previous = merged;
@@ -439,17 +441,18 @@ function columnFace<Row, Id extends string>(
   const bound = state.columnFilters.get(id);
   const setFilter = (value: unknown): void => {
     if (!filterable) return;
-    const empty = isEmptyFilter(value);
     if (bound) {
       // Привязка: фильтр — значение сигнала, сброс пишет пустое значение того же вида.
+      const empty = isEmptyBoundFilter(value);
       const current = bound.peek();
-      if (empty ? isEmptyFilter(current) : Object.is(current, value)) return;
+      if (empty ? isEmptyBoundFilter(current) : Object.is(current, value)) return;
       batch(() => {
         bound.value = empty ? clearedFilter(current) : value;
         state.pageIndex.value = 0;
       });
       return;
     }
+    const empty = isEmptyFilter(value);
     const current = state.filterMap.peek();
     if (empty ? !(id in current) : Object.is(current[id], value)) return;
     const next: TableFilters = { ...current };

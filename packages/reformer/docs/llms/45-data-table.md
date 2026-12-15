@@ -88,10 +88,16 @@ const table = createTable({ dataProvider, columns, state: { pageIndex } });
 
 ```typescript
 const app = createStore(() => {
-  const model = createModel({ search: { name: '' }, users: arrayOf(blankUser, users) });
+  const model = createModel({
+    search: { name: '', roles: [] as string[] },
+    users: arrayOf(blankUser, users),
+  });
   const table = createTable({
     data: model.$.users,
-    columns: [{ id: 'name', filterable: true, filter: model.$.search.name }],
+    columns: [
+      { id: 'name', filterable: true, filter: model.$.search.name },
+      { id: 'role', filterable: true, filter: model.$.search.roles }, // список: значение из него
+    ],
     getRowKey: (u) => u.id,
   });
   return { model, table };
@@ -99,11 +105,14 @@ const app = createStore(() => {
 
 app.model.search.name = 'ив'; // поле поиска формы или адрес: фильтр и первая страница
 app.table.columns.name.setFilter('ан'); // пишет в model.search.name
-app.table.columns.name.clearFilter(); // '' — строковое поле остаётся строкой, иначе null
+app.table.columns.name.clearFilter(); // '' — строковое поле остаётся строкой
+app.table.columns.role.setFilter(['admin']); // пишет в model.search.roles
+app.table.clearFilters(); // roles — [], список остаётся списком; прочим значениям — null
 ```
 
 Фильтр привязанной колонки — значение сигнала: `initialFilter` и ключ колонки в `state.filters`
 не читаются, `table.filters` и `table.query.filters` объединяют карту и привязанные колонки.
+Пустое значение привязки (`''`, `null`, `[]`) — фильтра нет: пустой список строк не прячет.
 
 ## Anti-patterns
 

@@ -446,6 +446,51 @@ describe('createTable (client) — фильтр колонки, привязан
     expect(role.value).toBe('');
     t.dispose();
   });
+
+  it('поле-список модели: пустой список — фильтра нет, сброс пишет [], а не null', () => {
+    const app = createStore(() => {
+      const model = createModel({
+        filters: { roles: [] as string[] },
+        users: arrayOf(() => ({ id: 0, name: '', role: '', age: null as number | null }), USERS),
+      });
+      const table = createTable<User, 'name' | 'role'>({
+        data: model.$.users,
+        columns: [{ id: 'name' }, { id: 'role', filterable: true, filter: model.$.filters.roles }],
+        getRowKey: (u) => u.id,
+        pageSize: 2,
+      });
+      return { model, table };
+    });
+    const { model, table } = app;
+    // На старте список пуст: фильтра нет, видны все строки.
+    expect(table.filters.value).toEqual({});
+    expect(table.columns.role.filter.value).toBeUndefined();
+    expect(table.total.value).toBe(5);
+    table.columns.role.setFilter(['admin']);
+    expect(model.$.filters.roles.value).toEqual(['admin']);
+    expect(table.filters.value).toEqual({ role: ['admin'] });
+    expect(table.total.value).toBe(2);
+    table.columns.role.clearFilter();
+    expect(model.$.filters.roles.value).toEqual([]); // поле-список остаётся списком
+    expect(table.filters.value).toEqual({});
+    expect(table.total.value).toBe(5);
+    // Пустой список вместо пустого — фильтры те же, страница на месте; записи в поле нет.
+    let writes = 0;
+    watchField(model.$.filters.roles, () => writes++);
+    table.setPage(1);
+    table.columns.role.setFilter([]);
+    table.columns.role.clearFilter();
+    expect(writes).toBe(0);
+    expect(table.pageIndex.value).toBe(1);
+    // Внешняя запись в поле — фильтр; clearFilters сбрасывает его в пустой список.
+    model.$.filters.roles.value = ['user'];
+    expect(table.total.value).toBe(3);
+    expect(table.pageIndex.value).toBe(0);
+    table.clearFilters();
+    expect(model.$.filters.roles.value).toEqual([]);
+    expect(table.total.value).toBe(5);
+    app.dispose();
+  });
 });
 
 describe('createTable (client) — массив модели', () => {

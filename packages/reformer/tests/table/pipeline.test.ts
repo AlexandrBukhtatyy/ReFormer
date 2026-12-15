@@ -7,6 +7,7 @@ import {
   clearedFilter,
   defaultCompare,
   defaultMatch,
+  isEmptyBoundFilter,
   isEmptyFilter,
   nextDirection,
   withSort,
@@ -74,11 +75,16 @@ describe('цикл сортировки', () => {
     expect([0, false, ' ', []].some(isEmptyFilter)).toBe(false);
   });
 
-  it('clearedFilter: строке — пустая строка, значению другого вида — null', () => {
+  it('isEmptyBoundFilter: пустые фильтры карты и пустой список', () => {
+    expect([undefined, null, '', []].every(isEmptyBoundFilter)).toBe(true);
+    expect([0, false, ' ', ['admin']].some(isEmptyBoundFilter)).toBe(false);
+  });
+
+  it('clearedFilter: строке — пустая строка, списку — пустой список, прочему — null', () => {
     expect(clearedFilter('ив')).toBe('');
     expect(clearedFilter('')).toBe('');
+    expect(clearedFilter(['admin'])).toEqual([]);
     expect(clearedFilter(30)).toBeNull();
-    expect(clearedFilter(['admin'])).toBeNull();
     expect(clearedFilter(undefined)).toBeNull();
   });
 });
