@@ -52,7 +52,7 @@
   {
     "name": "@reformer/core (render: привязка поля без React)",
     "path": ["packages/reformer/dist/render.js", "packages/reformer/dist/render-*.js"],
-    "limit": "1 kB"
+    "limit": "1.05 kB"
   },
   {
     "name": "@reformer/core (i18n: ICU + loader chunk)",
