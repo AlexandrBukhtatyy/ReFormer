@@ -352,6 +352,8 @@ describe('createTable (client) — фильтр колонки, привязан
   it('внешняя запись в поле (адрес, форма) — фильтр и первая страница', () => {
     const app = boundApp();
     app.table.setPage(2);
+    app.table.prevPage();
+    expect(app.table.pageIndex.value).toBe(1);
     app.model.filters.name = 'и';
     expect(app.table.pageIndex.value).toBe(0);
     expect(app.table.filters.value).toEqual({ name: 'и' });
@@ -403,6 +405,13 @@ describe('createTable (client) — фильтр колонки, привязан
     expect(app.map.value).toEqual({});
     expect(app.table.filters.value).toEqual({});
     expect(app.table.pageIndex.value).toBe(0);
+    // Пустой привязанный фильтр сброс не трогает: записи в поле нет.
+    let writes = 0;
+    watchField(app.model.$.filters.age, () => writes++);
+    app.model.filters.name = 'ив';
+    app.table.clearFilters();
+    expect(app.model.filters.name).toBe('');
+    expect(writes).toBe(0);
     app.dispose();
   });
 
