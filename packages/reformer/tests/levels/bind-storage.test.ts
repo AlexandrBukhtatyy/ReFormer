@@ -74,6 +74,58 @@ describe('webStorage — общий слушатель события storage', 
     expect(calls).toEqual(['first', 'second', 'second']);
     stopSecond();
   });
+
+  it('подписка, которую сняли во время события, его уже не получает', () => {
+    const storage = webStorage();
+    const calls: string[] = [];
+    let stopSecond = (): void => {};
+    const stopFirst = storage.subscribe!('k', () => {
+      calls.push('first');
+      stopSecond();
+    });
+    stopSecond = storage.subscribe!('k', () => calls.push('second'));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'k' }));
+    expect(calls).toEqual(['first']);
+    stopFirst();
+  });
+
+  it('исключение подписки не мешает остальным: ошибка — в reportError, не из dispatchEvent', () => {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    try {
+      const storage = webStorage();
+      const failure = new Error('parse');
+      const second = vi.fn();
+      const stopFirst = storage.subscribe!('k', () => {
+        throw failure;
+      });
+      const stopSecond = storage.subscribe!('k', second);
+      expect(() => window.dispatchEvent(new StorageEvent('storage', { key: 'k' }))).not.toThrow();
+      expect(second).toHaveBeenCalledTimes(1);
+      expect(report).toHaveBeenCalledWith(failure);
+      stopFirst();
+      stopSecond();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('без reportError ошибка подписки уходит в таймер — к обработчику ошибок страницы', () => {
+    vi.stubGlobal('reportError', undefined);
+    vi.useFakeTimers();
+    try {
+      const failure = new Error('parse');
+      const stop = webStorage().subscribe!('k', () => {
+        throw failure;
+      });
+      window.dispatchEvent(new StorageEvent('storage', { key: 'k' }));
+      expect(() => vi.runAllTimers()).toThrow(failure);
+      stop();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('bindStorage — источник записи, асинхронное хранилище, пауза', () => {

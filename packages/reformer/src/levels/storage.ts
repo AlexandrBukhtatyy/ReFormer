@@ -82,13 +82,35 @@ interface StorageListener {
 /** Подписки всех хранилищ рантайма: один слушатель события `storage` на всех. */
 const listeners = new Set<StorageListener>();
 
+/**
+ * Разослать событие подпискам. Каждая изолирована, как отдельный слушатель окна: исключение
+ * одной не мешает остальным и уходит в обработчик ошибок страницы (`reportError`), а не из
+ * `dispatchEvent`. Отписанная во время рассылки подписка события уже не получает.
+ */
 function onStorageEvent(event: StorageEvent): void {
+  const area = event.storageArea;
   for (const listener of [...listeners]) {
-    const area = event.storageArea;
-    if (event.key === listener.key && (area === null || area === listener.area)) {
-      listener.onChange();
+    if (
+      listeners.has(listener) &&
+      event.key === listener.key &&
+      (area === null || area === listener.area)
+    ) {
+      try {
+        listener.onChange();
+      } catch (error) {
+        reportListenerError(error);
+      }
     }
   }
+}
+
+/** Ошибка подписки — туда же, куда браузер отдаёт ошибку слушателя события: `window.onerror`. */
+function reportListenerError(error: unknown): void {
+  if (typeof reportError === 'function') reportError(error);
+  else
+    setTimeout(() => {
+      throw error;
+    });
 }
 
 /** Подписаться на событие `storage`: слушатель окна ставится с первой подпиской и снимается с последней. */
