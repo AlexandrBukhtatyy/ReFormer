@@ -24,6 +24,7 @@ import type { StorageAdapter } from '../../src/levels/storage';
 import { commandTracer, type CommandEvent } from '../../src/levels/trace';
 import {
   createLanguage,
+  documentLang,
   languageLevel,
   webStorage,
   type LanguageOptions,
@@ -306,6 +307,18 @@ describe('languageLevel — документ до словаря', () => {
     language.dispose();
   });
 
+  it('documentLang() без корня — корень документа страницы', async () => {
+    const language = createLanguage({
+      load: instant({ ru: RU }),
+      initial: 'ru',
+      detect: null,
+      document: documentLang(),
+    });
+    await settle();
+    expect(document.documentElement.lang).toBe('ru');
+    language.dispose();
+  });
+
   it('документ окружения: свой Document, null — не трогать', async () => {
     const own = document.implementation.createHTMLDocument('remote');
     const level = build(
@@ -334,6 +347,9 @@ describe('languageLevel — status', () => {
     const { load, resolve, reject } = controlledLoad();
     const language = createLanguage({ load, initial: 'ru', detect: null });
     expect(language.status.value).toBe('loading');
+    // До первой локали на экране встроенный английский — и его код.
+    expect(language.code.value).toBe('en');
+    expect(language.dir.value).toBe('ltr');
     await resolve('ru', RU);
     expect(language.status.value).toBe('ready');
     const failed = expect(language.set('en')).rejects.toThrow('сеть');
