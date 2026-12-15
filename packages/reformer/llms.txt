@@ -48,7 +48,7 @@
 - 41-resource.md — Загрузка на сигналах — resource
 - 43-ui-theme.md — Уровень темы — createTheme, themeLevel
 - 44-ui-language.md — Уровень языка — createLanguage, languageLevel
-- 45-data-table.md — Уровень таблицы — createTable
+- 45-data-table.md — Уровень таблицы — createTable, tableLevel
 - 46-cross-level-rules.md — Правила между уровнями — defineBehavior, signalFrom
 - 47-custom-level.md — Свой уровень — defineLevel, createLevel
 - API Reference (auto-generated from JSDoc)
@@ -90,7 +90,7 @@
 | `resource`, `resourceLevel`, `Resource`, `ResourceOptions`, `AsyncResourceState`, `AsyncStatus`        | `@reformer/core/resource`                        |
 | `createTheme`, `themeLevel`, `Theme`, `ThemePreference`, `documentTheme`, `mediaQuerySystemTheme`      | `@reformer/core/theme`                           |
 | `createLanguage`, `languageLevel`, `Language`, `browserLanguage`, `documentLang`, `textDirection`, `webStorage` | `@reformer/core/language`                        |
-| `createTable`, `Table`, `ColumnDef`, `TableOptions`, `TableQuery`, `TableRow`, `TableSelection`        | `@reformer/core/table`                           |
+| `createTable`, `tableLevel`, `Table`, `ColumnDef`, `TableOptions`, `TableQuery`, `TableRow`, `TableSelection` | `@reformer/core/table`                           |
 | `required`, `min`, `max`, `minLength`, `maxLength`, `email`, `pattern`, `url`, `phone`                 | `@reformer/core/validators`                      |
 | `isNumber`, `integer`, `multipleOf`, `nonNegative`, `nonZero`                                          | `@reformer/core/validators`                      |
 | `isDate`, `minDate`, `maxDate`, `pastDate`, `futureDate`, `minAge`, `maxAge`                           | `@reformer/core/validators`                      |
@@ -1397,7 +1397,7 @@ import { resource, resourceLevel } from '@reformer/core/resource';
 // Уровни UI над моделью приложения — каждый своим входом
 import { createTheme } from '@reformer/core/theme';
 import { createLanguage } from '@reformer/core/language';
-import { createTable } from '@reformer/core/table';
+import { createTable, tableLevel } from '@reformer/core/table'; // tableLevel — для createLevel и приложения
 ```
 
 ### Форма данных — `interface` или `type`
@@ -8079,7 +8079,7 @@ npm install @reformer/core
 | `@reformer/core/resource`                          | `resource`, `resourceLevel` — загрузка по реактивному ключу, устаревший запрос отменяется                          |
 | `@reformer/core/theme`                             | `createTheme`, `themeLevel` — тема `light`, `dark`, `system` над полем модели, `inlineScript()` против мигания     |
 | `@reformer/core/language`                          | `createLanguage` и `languageLevel` — уровень языка: загрузка словаря, `<html lang>`, направление текста              |
-| `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим           |
+| `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим; `tableLevel` — то же определение для приложения и `createLevel` |
 | `@reformer/core/app`                               | `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart` |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
 | `@reformer/core/locale`                            | `loadCoreLocale` — загрузчик встроенных локалей (`en`, `ru`) по чанку на язык                                       |
@@ -9035,12 +9035,14 @@ export function mount(element: HTMLElement, { language }: { language: Language }
 
 ## 147. Purpose
 
-**Уровень таблицы — createTable**
+**Уровень таблицы — createTable, tableLevel**
 
 `createTable` из `@reformer/core/table` — уровень UI над моделью: сортировка (в том числе по
 нескольким колонкам), фильтры, страницы, видимость колонок и выбор строк — сигналами. Строками
 владеет модель (клиентский режим) или провайдер (серверный); таблица владеет только состоянием
-вида.
+вида. `tableLevel(options)` — то же определение на наборе уровня (`47-custom-level.md`): его
+собирает приложение или `createLevel` из `@reformer/core/app`, а `createTable(options)` —
+это `createLevel(tableLevel(options))`.
 
 - **Клиентский режим** — `data: model.$.users`: фильтр → сортировка → страница на `computed`.
   Правка строки модели (формой, кодом) сразу видна таблице. `row.model` — под-модель строки.
@@ -9053,6 +9055,17 @@ export function mount(element: HTMLElement, { language }: { language: Language }
   того `setPage` и `nextPage` верхней границы не знают, и `pageIndex` может быть дальше
   `pageCount - 1` — свой вид сверяет их сам (`DataGrid` при одной странице пейджер не показывает).
 - Вид — `<DataGrid table={…} columns={…}>` из `@reformer/ui-kit/table` или своя разметка.
+- Наружу — только чтение: `pageIndex`, `sorting`, `filters`, `selection.keys` и статусы меняют
+  команды таблицы или запись в привязанные поля `state`. Команды — команды уровня: в приложении
+  их видит трассировка (`columns.name.setFilter`, `setPage`, `select` …).
+- `setup` уровня чистый: в привязанные поля не пишет и запросов не шлёт. Первая страница
+  серверного режима запрашивается в `onLoad` (на сервере — до снимка), привязанная страница за
+  последней становится последней в `onStart`. Вне приложения `createTable` стартует сразу —
+  поведение то же, что раньше.
+- Состояние вида — в снимке SSR: сортировка, фильтры, страница, размер страницы, выбор и скрытые
+  колонки. Привязанное к полю модели в снимок уровня не идёт: его источник — модель. Правила
+  таблицы гидратацию пропускают, а фильтр и страница, записанные в одном `batch` (восстановление
+  из адреса), страницу не сбрасывают.
 
 ## 148. API
 
@@ -9074,6 +9087,11 @@ table.columns.name; // sort, sortIndex, filter, visible, toggleSort({ multi }), 
 table.rows; // строки страницы: key, value, model, selected, select, toggle
 table.selection; // keys, rows, allOnPage, someOnPage, toggleAllOnPage, clear
 table.query; // { filters, pagination, sorting } — ключ загрузки и источник для адреса
+table.row(key); // строка страницы по ключу — реактивно внутри computed
+await table.settled(); // страница пришла (серверный режим); клиентский — сразу
+
+tableLevel(options); // спецификация для приложения и createLevel
+tableLevel.with({ language: LanguageToken }, ({ language }) => options); // опции по зависимостям
 ```
 
 ## 149. Examples
@@ -9120,6 +9138,29 @@ const table = createTable({ dataProvider, columns, state: { pageIndex } });
 // Клиентский режим — так же: пока массив модели пуст (данные грузятся), страница на месте;
 // пришли строки — номер страницы не дальше последней.
 ```
+
+### Таблица на наборе уровня и SSR
+
+```typescript
+import { createLevel } from '@reformer/core/app';
+import { tableLevel } from '@reformer/core/table';
+
+// Сервер: первая страница запрашивается сразу, settled() ждёт ответа.
+const orders = createLevel(tableLevel({ dataProvider, columns, getRowKey: (o) => o.id }), {
+  env: { ssr: true },
+});
+await orders.settled();
+
+// Клиентская сортировка на сервере — с языком: коллация рантайма на сервере и в браузере
+// разная, без locale порядок строк после гидратации может разойтись (в разработке —
+// предупреждение).
+const users = createLevel(
+  tableLevel({ data: model.$.users, columns, getRowKey: (u) => u.id, locale: () => 'ru' })
+);
+```
+
+Приложение собирает `tableLevel(…)` само: `setup` на сервере и на клиенте одинаковый, снимок
+переносит состояние вида, а `onStart` уровня работает только в браузере после монтирования.
 
 ### Фильтр колонки в поле модели
 
@@ -9170,6 +9211,21 @@ app.table.clearFilters(); // roles — [], список остаётся спи�
 // ✅ createTable({ data: model.$.rows, … }) — у строк-объектов массива модели свой ключ
 ```
 
+### Запись в сигналы лица
+
+```typescript
+// ❌ table.pageIndex.value = 2 — только чтение: TypeError, мимо правил и трассировки
+// ✅ table.setPage(2) — команда; или state: { pageIndex: model.$.page } и запись в поле модели
+```
+
+### Одинаковые ключи строк
+
+```typescript
+// ❌ getRowKey: (row) => row.group — у разных строк один ключ: выбор и лицо строки общие
+//    (в разработке — предупреждение в консоли)
+// ✅ getRowKey: (row) => row.id
+```
+
 ### Копия строк в состоянии таблицы
 
 ```typescript
@@ -9184,10 +9240,12 @@ app.table.clearFilters(); // roles — [], список остаётся спи�
   уже есть: `row.model` (под-модель строки), `meta` колонки и внутренний реестр расширений
   таблицы — состояние слоя живёт рядом с таблицей и снимается вместе с ней.
 - Клиентский режим пересчитывает снимок массива при правке ячейки — для больших наборов серверный.
+- Страница серверного режима в снимок SSR не попадает: после гидратации клиент запрашивает её
+  снова (показывая состояние вида из снимка).
 
 ## 152. See also
 
-- `41-resource.md`, `46-cross-level-rules.md`.
+- `41-resource.md`, `46-cross-level-rules.md`, `47-custom-level.md`.
 
 ## 153. Purpose
 

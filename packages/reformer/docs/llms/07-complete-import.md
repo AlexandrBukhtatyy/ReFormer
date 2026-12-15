@@ -128,7 +128,7 @@ import { resource, resourceLevel } from '@reformer/core/resource';
 // Уровни UI над моделью приложения — каждый своим входом
 import { createTheme } from '@reformer/core/theme';
 import { createLanguage } from '@reformer/core/language';
-import { createTable } from '@reformer/core/table';
+import { createTable, tableLevel } from '@reformer/core/table'; // tableLevel — для createLevel и приложения
 ```
 
 ### Форма данных — `interface` или `type`
