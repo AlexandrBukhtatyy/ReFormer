@@ -158,49 +158,47 @@ export function useSignalSubscription<
     cacheRef.current = { ...initialValues, __snapshot: null, __used: new Set() } as CacheType;
   }
 
+  const subscribeToSignals = (onStoreChange: () => void) => {
+    let isFirstRun = true;
+
+    const dispose = effect(() => {
+      const currentSignals = signalsRef.current;
+      const cache = cacheRef.current!;
+      // Подписка — только на сигналы из configs: сигнал вне них снапшот всё равно не
+      // пересобирает, а будил бы effect впустую.
+      //
+      // Чтение — ВЫЗОВОМ `valueOf()`, а не выражением `void signal?.value`. Terser с
+      // `pure_getters: "strict"` (умолчание webpack и Docusaurus) считает чтение через `?.`
+      // чистым и выбрасывает его: effect оставался без единой зависимости, и в production-сборке
+      // потребителя компонент не узнавал о замечаниях, касании, доступности — значения нод
+      // были верны, интерфейс стоял. Вызов метода минификатор не выбрасывает,
+      // а `valueOf()` читает тот же отслеживаемый `value`.
+      for (const { key } of configsRef.current) {
+        currentSignals[key]?.valueOf();
+      }
+      // Слушатели значений — здесь же, без своих effect. Первый запуск тоже: подписка заводится
+      // после фиксации, и смена значения между ними иначе прошла бы мимо слушателя.
+      if (cache.__watched !== undefined)
+        untracked(() => notifyWatched(cache.__watched!, currentSignals));
+
+      if (isFirstRun) {
+        isFirstRun = false;
+        return;
+      }
+
+      onStoreChange();
+    });
+
+    return dispose;
+  };
   // subscriptionKey намеренно не читается в теле — он здесь КЛЮЧ ИДЕНТИЧНОСТИ подписки (см. JSDoc
   // параметра). Убрать его (как предлагает автофикс) значит получить subscribe, созданный один раз
   // навсегда: подмена контрола на другой узел перестанет пересоздавать effect. Тот же приём ниже
-  // у getSnapshot. Пояснение и отключение правила — над вызовом, а не в списке зависимостей:
-  // комментарий внутри выражения сборка оставляет в пакете.
-  /* eslint-disable react-hooks/exhaustive-deps */
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => {
-      let isFirstRun = true;
-
-      const dispose = effect(() => {
-        const currentSignals = signalsRef.current;
-        const cache = cacheRef.current!;
-        // Подписка — только на сигналы из configs: сигнал вне них снапшот всё равно не
-        // пересобирает, а будил бы effect впустую.
-        //
-        // Чтение — ВЫЗОВОМ `valueOf()`, а не выражением `void signal?.value`. Terser с
-        // `pure_getters: "strict"` (умолчание webpack и Docusaurus) считает чтение через `?.`
-        // чистым и выбрасывает его: effect оставался без единой зависимости, и в production-сборке
-        // потребителя компонент не узнавал о замечаниях, касании, доступности — значения нод
-        // были верны, интерфейс стоял (ReFormer-34j). Вызов метода минификатор не выбрасывает,
-        // а `valueOf()` читает тот же отслеживаемый `value`.
-        for (const { key } of configsRef.current) {
-          currentSignals[key]?.valueOf();
-        }
-        // Слушатели значений — здесь же, без своих effect. Первый запуск тоже: подписка заводится
-        // после фиксации, и смена значения между ними иначе прошла бы мимо слушателя.
-        if (cache.__watched !== undefined)
-          untracked(() => notifyWatched(cache.__watched!, currentSignals));
-
-        if (isFirstRun) {
-          isFirstRun = false;
-          return;
-        }
-
-        onStoreChange();
-      });
-
-      return dispose;
-    },
-    [subscriptionKey]
-  );
-  /* eslint-enable react-hooks/exhaustive-deps */
+  // у getSnapshot. Правило отключено на одну строку вызова: тело вынесено из него, чтобы
+  // отключение его не накрывало, а комментарий не оказался внутри выражения (сборка оставляет
+  // его в пакете).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const subscribe = useCallback(subscribeToSignals, [subscriptionKey]);
 
   const getSnapshot = useCallback((): TSnapshot => {
     const cache = cacheRef.current!;

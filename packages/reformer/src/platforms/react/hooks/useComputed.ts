@@ -47,9 +47,7 @@ export function useComputed<T>(
   deps: DependencyList = [],
   isEqual?: (a: T, b: T) => boolean
 ): T {
-  // `fn` и `isEqual` пересоздаются на каждый рендер; пересчёт задают `deps`, как у `useMemo`.
-  /* eslint-disable react-hooks/exhaustive-deps */
-  const source = useMemo(() => {
+  const createSource = () => {
     let previous: { value: T } | undefined;
     return computed(() => {
       const next = fn();
@@ -58,7 +56,11 @@ export function useComputed<T>(
       previous = { value: next };
       return next;
     });
-  }, deps);
-  /* eslint-enable react-hooks/exhaustive-deps */
+  };
+  // `fn` и `isEqual` пересоздаются на каждый рендер; пересчёт задают `deps`, как у `useMemo`.
+  // Правило отключено на одну строку вызова: фабрика вынесена из него, чтобы отключение не
+  // накрывало её тело, а комментарий не оказался внутри выражения (сборка оставляет его в пакете).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const source = useMemo(createSource, deps);
   return useSignalSnapshot(source);
 }
