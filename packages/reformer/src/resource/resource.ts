@@ -71,9 +71,16 @@ export interface Resource<T, E = unknown> {
   readonly isFetching: ReadonlySignal<boolean>;
   /** Перезапросить текущий ключ. Без ключа (`idle`) — no-op. */
   reload(): void;
-  /** Отменить текущий запрос. Ресурс возвращается к показанным данным или к `idle`. */
+  /**
+   * Отменить текущий запрос. Ресурс возвращается к показанным данным или к `idle`. Ключ, ответа
+   * на который так и не было, не считается загруженным: его загрузит `reload()` или следующий
+   * прогон `key`, даже если ключ остался прежним.
+   */
   abort(): void;
-  /** Заменить данные без запроса (оптимистичное обновление). */
+  /**
+   * Заменить данные без запроса (оптимистичное обновление). Идущий или запланированный запрос
+   * отменяется: его поздний ответ правку не перезапишет, `refreshing` опускается.
+   */
   mutate(next: T | ((previous: T | undefined) => T)): void;
   /** Дождаться, пока не останется запланированных и идущих запросов. */
   settled(): Promise<void>;
@@ -138,12 +145,20 @@ export function resource<T, K = void, E = unknown>(
 
     /** Ключ, загруженный или загружаемый сейчас. */
     let current: K | typeof NONE = NONE;
+    /**
+     * На ключ `current` есть ответ: данные, отказ или правка `mutate`. Без ответа (запрос отменён
+     * `abort`) равный ключ запрашивается снова — иначе ключ остался бы незагруженным навсегда.
+     */
+    let answered = false;
     /** Ключ, запрос которого ждёт микрозадачи. */
     let scheduled: K | typeof NONE = NONE;
     let queued = false;
     let controller: AbortController | undefined;
     let inflight: Promise<void> | undefined;
     let disposed = false;
+
+    /** Запрос запланирован или идёт. */
+    const busy = (): boolean => scheduled !== NONE || controller !== undefined;
 
     const cancel = (): void => {
       scheduled = NONE;
@@ -166,11 +181,13 @@ export function resource<T, K = void, E = unknown>(
         .then(
           (data) => {
             if (own.signal.aborted || controller !== own) return;
+            answered = true;
             dispatch({ kind: 'load-success', data });
             options.onSuccess?.(data);
           },
           (reason: unknown) => {
             if (own.signal.aborted || controller !== own) return;
+            answered = true;
             const error = toError(reason);
             dispatch({ kind: 'load-error', error });
             options.onError?.(error);
@@ -216,8 +233,10 @@ export function resource<T, K = void, E = unknown>(
           dispatch({ kind: 'skip' });
           return;
         }
-        if (current !== NONE && equals(current, key as K)) return;
+        // Равный ключ нового запроса не даёт, пока на него есть ответ или запрос в пути.
+        if (current !== NONE && equals(current, key as K) && (answered || busy())) return;
         current = key as K;
+        answered = false;
         request(key as K, true);
       });
     });
@@ -242,7 +261,7 @@ export function resource<T, K = void, E = unknown>(
         if (current !== NONE && !disposed) request(current, false);
       },
       abort(): void {
-        if (scheduled === NONE && controller === undefined) return;
+        if (!busy()) return;
         cancel();
         dispatch({ kind: 'abort' });
       },
@@ -250,7 +269,11 @@ export function resource<T, K = void, E = unknown>(
         const prev = state.peek();
         const value =
           typeof next === 'function' ? (next as (p: T | undefined) => T)(prev.data) : next;
-        state.set({ ...prev, status: 'ready', data: value, error: null });
+        // Правка — последнее слово: запрос в пути отменяется, иначе его поздний ответ перезаписал
+        // бы её, а `refreshing` остался бы поднятым до этого ответа.
+        cancel();
+        answered = true;
+        state.set({ status: 'ready', data: value, error: null, refreshing: false });
       },
       async settled(): Promise<void> {
         for (;;) {
