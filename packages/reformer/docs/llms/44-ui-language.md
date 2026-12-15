@@ -32,7 +32,7 @@ createLanguage({
   document?: LanguageTarget | null, // documentLang() документа окружения
   onError?: (error: unknown, lang: string) => void,
 }): Language;
-// lang, code, locale, i18n, pending, error, status, dir, t, set, retry, dispose
+// lang, code, locale, i18n, pending, error, status, dir, t, set, retry, extend, dispose
 
 languageLevel(options): LevelSpec; // то же для createLevel и приложения; id 'reformer/language@1'
 ```
@@ -118,6 +118,32 @@ const language = createLevel(languageLevel({ load, supported: ['ru', 'en'] }));
 const greeting = createLevel(greetingLevel(), { deps: { language } });
 ```
 
+### Словари микрофронтенда в общем языке
+
+Язык на странице один: микрофронтенд не заводит свой провайдер и свой загрузчик, а добавляет свои
+словари к общему уровню. Его ключи переводятся языком приложения и переключаются вместе с ним.
+
+```typescript
+// mount микрофронтенда: язык — лицо уровня хоста
+export function mount(element: HTMLElement, { language }: { language: Language }) {
+  const removeMessages = language.extend({
+    ru: { 'billing.title': 'Счета' },
+    en: { 'billing.title': 'Invoices' },
+  });
+  // ... рендер внутри <I18nProvider language={language}>
+  return () => removeMessages(); // unmount
+}
+```
+
+- Для показанного языка берётся словарь по его коду, а если его нет — по основной части кода
+  (`ru-RU` → `ru`).
+- Ключ загруженной локали хоста главнее добавленного: хост может поправить тексты
+  микрофронтенда своим загрузчиком (`fetchMessages`). Из добавленных главнее поздний.
+- `extend` синхронный: словари своих языков микрофронтенд отдаёт сразу, они в его бандле.
+- Почему не свой загрузчик: у `LocaleStore` уровня один загрузчик — его задал хост, а свой
+  `I18nProvider` с отдельным загрузчиком заменил бы локаль поддерева целиком, и тексты хоста и
+  кита пришлось бы грузить ещё раз.
+
 ## Anti-patterns
 
 ### Язык в useState корня приложения
@@ -125,6 +151,14 @@ const greeting = createLevel(greetingLevel(), { deps: { language } });
 ```tsx
 // ❌ const [lang, setLang] = useState('ru'); <I18nProvider lang={lang} load={load}>
 // ✅ createLanguage в сторе: язык меняют полем модели или set(), дерево сверху не перерисовывается
+```
+
+### Свой провайдер с загрузчиком в микрофронтенде
+
+```tsx
+// ❌ <I18nProvider lang={language.code.value} load={billingLoader}> — второй язык на странице:
+//    тексты хоста и кита грузятся заново, pending и ошибки расходятся с хостом
+// ✅ language.extend({ ru: billingRu, en: billingEn }) и общий <I18nProvider language={language}>
 ```
 
 ### Запись в поле в setup своего уровня

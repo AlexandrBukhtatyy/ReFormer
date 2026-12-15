@@ -3,7 +3,7 @@
  *
  * - `createLanguage({ load, lang?, supported?, storage?, … })` — запрошенный и показанный язык,
  *   локаль, перевод (`t`, `i18n`), `pending`/`error`/`status`, направление письма — сигналами;
- *   команды `set`/`retry`. Загрузка — та же, что у `I18nProvider` (`createLocaleStore`
+ *   команды `set`/`retry`/`extend`. Загрузка — та же, что у `I18nProvider` (`createLocaleStore`
  *   из `/i18n`).
  * - `languageLevel(options)` — то же определением уровня (`@reformer/core/app`): для приложения
  *   и зависимостей других уровней; `createLanguage` — оно же вне приложения.

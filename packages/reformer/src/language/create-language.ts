@@ -12,13 +12,20 @@
  * @module language/create-language
  */
 
-import { batch, computed, untracked, type ReadonlySignal, type Signal } from '@preact/signals-core';
+import {
+  batch,
+  computed,
+  signal,
+  untracked,
+  type ReadonlySignal,
+  type Signal,
+} from '@preact/signals-core';
 import { watchField } from '../model/behaviors-value';
 import { getCurrentScope, type Scope } from '../model/scope';
 import { signalFrom } from '../model/signal-from';
 import { createLocaleStore, type LocaleLoad } from '../i18n/locale-store';
 import { createI18n, type I18nHandle } from '../i18n/translator';
-import { DEFAULT_LOCALE, type FormLocale } from '../i18n/locale';
+import { DEFAULT_LOCALE, hasOwn, type FormLocale, type Messages } from '../i18n/locale';
 import type { MessageValues } from '../i18n/message-format';
 import type { AsyncStatus } from '../resource/machine';
 import { createLevel, defineLevel } from '../levels/define-level';
@@ -115,6 +122,26 @@ export interface Language {
   /** Повторить упавшую загрузку. После {@link Language.dispose} ничего не делает. */
   retry(): void;
   /**
+   * Добавить словари поверх загруженной локали: ключи микрофронтенда, плагина, ленивой страницы.
+   * Добавленные ключи переводятся языком приложения и переключаются вместе с ним, без своей
+   * загрузки. Ключ загруженной локали главнее добавленного, из добавленных главнее поздний.
+   *
+   * @param messages - Код языка → словарь. Для показанного языка берётся словарь по его коду, а
+   *   если такого нет — по основной части кода (`ru-RU` → `ru`).
+   * @returns Убрать добавленные словари (размонтирование микрофронтенда).
+   *
+   * @example
+   * ```typescript
+   * const remove = language.extend({
+   *   ru: { 'billing.title': 'Счета' },
+   *   en: { 'billing.title': 'Invoices' },
+   * });
+   * language.t('billing.title'); // 'Счета'
+   * remove();
+   * ```
+   */
+  extend(messages: Readonly<Record<string, Messages>>): () => void;
+  /**
    * Перестать следить за привязкой и хранилищем; `set` и `retry` после этого ничего не
    * запрашивают, идущая загрузка отменяется. Атрибуты документа не снимаются.
    */
@@ -133,7 +160,7 @@ export interface Language {
  * - `<html lang dir>` ставится, только когда пришёл словарь: язык, с которым страницу отдал
  *   сервер, до этого не перезаписывается.
  * - В снимок попадает запрошенный язык своего сигнала; язык в поле модели берётся из модели.
- * - Команды: `set`, `retry`, `restore`.
+ * - Команды: `set`, `retry`, `extend`, `restore`.
  *
  * @example
  * ```typescript
@@ -198,7 +225,21 @@ export const languageLevel = defineLevel({
           })
         : undefined;
 
-    const locale = computed(() => state.value.locale);
+    const extensions = signal<readonly { readonly messages: Readonly<Record<string, Messages>> }[]>(
+      []
+    );
+    const locale = computed(() => {
+      const base = state.value.locale;
+      const added = extensions.value;
+      if (base === null || added.length === 0) return base;
+      const primary = base.code.split('-')[0]!;
+      let messages: Messages = {};
+      for (const { messages: table } of added) {
+        const pick = (key: string) => (hasOwn(table, key) ? table[key] : undefined);
+        messages = { ...messages, ...(pick(base.code) ?? pick(primary)) };
+      }
+      return { ...base, messages: { ...messages, ...base.messages } };
+    });
     const code = computed(() => state.value.locale?.code ?? DEFAULT_LOCALE.code);
     const i18n = computed(() => createI18n(locale.value ?? DEFAULT_LOCALE));
     const dir = computed(() => textDirection(code.value));
@@ -309,6 +350,13 @@ export const languageLevel = defineLevel({
         });
       }),
       retry: ctx.command('retry', (): void => untracked(() => store.retry())),
+      extend: ctx.command('extend', (messages: Readonly<Record<string, Messages>>) => {
+        const entry = { messages };
+        extensions.value = [...extensions.peek(), entry];
+        return (): void => {
+          extensions.value = extensions.peek().filter((added) => added !== entry);
+        };
+      }),
     };
   },
 });

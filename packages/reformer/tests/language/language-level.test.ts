@@ -6,7 +6,7 @@
  * документ и не грузит словарь. На сервере идёт только первая загрузка — языка из поля, `initial`
  * или `fallback`. На клиенте при старте язык уточняется (хранилище, язык браузера), а первая
  * загрузка грузит уже уточнённый язык. `<html lang dir>` не перезаписывается, пока нет словаря.
- * Здесь же — `status`, отмена загрузки при снятии, снимок и трассировка команд.
+ * Здесь же — `status`, `extend`, отмена загрузки при снятии, снимок и трассировка команд.
  * Поведение `createLanguage` вне приложения — в `language.test.ts`.
  */
 
@@ -374,6 +374,51 @@ describe('languageLevel — снятие', () => {
   });
 });
 
+describe('languageLevel — extend: словари микрофронтенда в общем языке', () => {
+  it('ключи добавленных словарей переводятся языком приложения и следуют за его сменой', async () => {
+    const language = createLanguage({
+      load: instant({ ru: RU, en: EN, 'ru-RU': locale('ru-RU', 'Профиль RU') }),
+      initial: 'ru',
+      detect: null,
+    });
+    await settle();
+    const title = computed(() => language.t('billing.title', undefined, 'Billing'));
+    expect(title.value).toBe('Billing');
+
+    const remove = language.extend({
+      ru: { 'billing.title': 'Счета', 'app.title': 'чужой заголовок' },
+      en: { 'billing.title': 'Invoices' },
+    });
+    expect(title.value).toBe('Счета');
+    // Ключ загруженной локали главнее добавленного.
+    expect(language.t('app.title')).toBe('Профиль');
+
+    await language.set('en');
+    expect(title.value).toBe('Invoices');
+    // Языка нет в словаре по полному коду — берётся основная часть.
+    await language.set('ru-RU');
+    expect(title.value).toBe('Счета');
+
+    // Из добавленных главнее поздний; снятие убирает только свой словарь.
+    const later = language.extend({ ru: { 'billing.title': 'Счета (новые)' } });
+    expect(title.value).toBe('Счета (новые)');
+    later();
+    expect(title.value).toBe('Счета');
+    remove();
+    expect(title.value).toBe('Billing');
+    expect(language.locale.value?.messages['billing.title']).toBeUndefined();
+    language.dispose();
+  });
+
+  it('до первой локали добавленным словарям не к чему примешаться', () => {
+    const language = createLanguage({ load: controlledLoad().load, initial: 'ru', detect: null });
+    language.extend({ ru: { 'billing.title': 'Счета' } });
+    expect(language.locale.value).toBeNull();
+    expect(language.t('billing.title', undefined, 'Billing')).toBe('Billing');
+    language.dispose();
+  });
+});
+
 describe('languageLevel — команды и зависимости', () => {
   it('восстановление, смена языка и словари — трассируемые команды уровня', async () => {
     const events: CommandEvent[] = [];
@@ -385,11 +430,13 @@ describe('languageLevel — команды и зависимости', () => {
     level.start();
     await level.face.set('ru');
     level.face.retry();
+    level.face.extend({})();
     const starts = events.filter((event) => event.phase === 'start');
     expect(starts.map((event) => `${event.level}/${event.name}`)).toEqual([
       'language/restore',
       'language/set',
       'language/retry',
+      'language/extend',
     ]);
     level.dispose();
   });
