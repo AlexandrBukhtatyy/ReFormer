@@ -361,6 +361,35 @@ describe('resourceLevel — команды, ожидание, выключени
     res.dispose();
   });
 
+  it('пустой ключ, в отличие от выключения, сбрасывает данные и отменяет запрос', async () => {
+    const id = signal<number | null>(1);
+    const { load, calls } = controlledLoad<number, string>();
+    const res = resource({ key: () => id.value, load });
+    await flushMicrotasks();
+    calls[0]!.answer.resolve('первый');
+    await res.settled();
+    res.reload();
+    await flushMicrotasks();
+    id.value = null;
+    expect(calls[1]!.signal.aborted).toBe(true);
+    expect(res.state.value).toEqual({
+      status: 'idle',
+      data: undefined,
+      error: null,
+      refreshing: false,
+    });
+    id.value = 1; // ключ вернулся — ответа на него больше нет, грузится снова
+    await flushMicrotasks();
+    expect(calls.map((c) => c.key)).toEqual([1, 1, 1]);
+    res.dispose();
+
+    // initialData к пустому ключу тоже не относится.
+    const empty = resource({ key: () => null, load, initialData: 'кэш' });
+    expect(empty.status.value).toBe('idle');
+    expect(empty.data.value).toBeUndefined();
+    empty.dispose();
+  });
+
   it('выключенная с начала загрузка оставляет initialData', async () => {
     const { load, calls } = controlledLoad<void, string>();
     const res = resource({ load, enabled: () => false, initialData: 'кэш' });
