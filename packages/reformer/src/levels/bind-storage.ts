@@ -1,5 +1,5 @@
 /**
- * Связь сигнала с ключом хранилища — то, на чём стоит `ctx.persist` уровня.
+ * Связь сигнала с ключом хранилища — то, на чём стоит `persistSignal` уровня.
  *
  * Отдельный модуль от {@link webStorage}: связь нужна каждому уровню, который что-то помнит, а
  * хранилище над Web Storage и общий слушатель событий `storage` — только тем, кто его выбрал.
@@ -12,6 +12,7 @@ import { watchField } from '../model/behaviors-value';
 import { onScopeDispose } from '../model/scope';
 import { canReadNodeEnvironment } from '../runtime-environment';
 import type { StorageAdapter } from './storage';
+import { isThenable } from './thenable';
 
 /**
  * Настройки {@link bindStorage}.
@@ -115,13 +116,3 @@ function warnStorage(failed: string, error: unknown): void {
     console.warn(`[@reformer/core] хранилище уровня ${failed} выбор:`, error);
   }
 }
-
-/**
- * Промис или другой thenable.
- *
- * @internal
- */
-export const isThenable = (value: unknown): value is PromiseLike<unknown> =>
-  value !== null &&
-  (typeof value === 'object' || typeof value === 'function') &&
-  typeof (value as { then?: unknown }).then === 'function';

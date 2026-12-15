@@ -84,14 +84,16 @@ export interface LevelSpec<F = object> {
  *
  * @example
  * ```typescript
- * import { computed } from '@reformer/core/signals';
- * import { createLevel, defineLevel } from '@reformer/core/app';
+ * import { computed, type Signal } from '@reformer/core/signals';
+ * import { createLevel, defineLevel, persistSignal } from '@reformer/core/app';
  *
  * export const counterLevel = defineLevel({
  *   id: 'demo/counter@1',
  *   setup(ctx, options: { start?: number; count?: Signal<number> }) {
  *     const count = ctx.bind(options.count, options.start ?? 0);
- *     ctx.persist(count.write, 'demo.counter', (raw) => (typeof raw === 'number' ? raw : undefined));
+ *     persistSignal(ctx, count.write, 'demo.counter', (raw) =>
+ *       typeof raw === 'number' ? raw : undefined
+ *     );
  *     return {
  *       count: count.view,
  *       double: computed(() => count.view.value * 2),

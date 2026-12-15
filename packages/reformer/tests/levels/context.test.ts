@@ -5,15 +5,16 @@
  * не вызывается, поэтому `setup` обязан быть чистым — без записи в привязанные поля модели, без
  * хранилища и адаптеров по умолчанию. Строитель отдаёт контейнеру приложения то, на чём он
  * строит снимок, гидратацию, готовность и плагины: объявления `state`, промисы `track`, хуки
- * `settle` и события команд.
+ * `settle` и вызовы команд для трассировки.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { batch, computed, effect, signal, type Signal } from '@preact/signals-core';
 import { createModel, watchField } from '../../src/model/index';
-import { buildLevel, type CommandEvent, type LevelContext } from '../../src/levels/context';
+import { buildLevel, type CommandCall, type LevelContext } from '../../src/levels/context';
 import { createLevel, defineLevel } from '../../src/levels/define-level';
 import { resolveEnv, type AppEnv } from '../../src/levels/env';
+import { persistSignal } from '../../src/levels/persist-signal';
 import type { StorageAdapter } from '../../src/levels/storage';
 import { deferred, settle } from '../test-utils/async';
 
@@ -272,138 +273,6 @@ describe('ctx.state — снимок и гидратация', () => {
   });
 });
 
-describe('ctx.persist — хранилище', () => {
-  it('восстановление — в onStart, командой restore; изменения пишутся', () => {
-    const storage = memoryStorage({ color: 'blue' });
-    const events: CommandEvent[] = [];
-    const level = build(
-      (ctx) => {
-        const color = signal('red');
-        ctx.persist(color, 'color', asColor);
-        return { color };
-      },
-      { env: { storage }, emit: (event) => events.push(event) }
-    );
-    expect(level.face.color.value).toBe('red'); // setup хранилище не трогает
-    const stop = level.start();
-    expect(level.face.color.value).toBe('blue');
-    expect(events.map((e) => `${e.name}:${e.phase}`)).toEqual(['restore:start', 'restore:end']);
-    level.face.color.value = 'red';
-    expect(storage.writes).toEqual(['red']);
-    stop();
-    level.face.color.value = 'blue';
-    expect(storage.writes).toEqual(['red']); // после остановки не пишет
-    level.dispose();
-  });
-
-  it('на сервере не восстанавливает и не пишет', () => {
-    const storage = memoryStorage({ color: 'blue' });
-    const level = build(
-      (ctx) => {
-        const color = signal('red');
-        ctx.persist(color, 'color', asColor);
-        return { color };
-      },
-      { env: { ssr: true, storage } }
-    );
-    level.start();
-    expect(level.face.color.value).toBe('red');
-    level.face.color.value = 'blue';
-    expect(storage.writes).toEqual([]);
-  });
-
-  it('опция storage главнее env.storage; null — не помнить; без хранилища — ничего', () => {
-    const envStorage = memoryStorage({ a: 'blue' });
-    const own = memoryStorage({ a: 'red' });
-    const face = createLevel(
-      probe((ctx) => {
-        const fromOwn = signal('x');
-        const off = signal('x');
-        ctx.persist(fromOwn, 'a', asColor, { storage: own });
-        ctx.persist(off, 'a', asColor, { storage: null });
-        return { fromOwn, off };
-      })(),
-      { env: { storage: envStorage } }
-    );
-    expect(face.fromOwn.value).toBe('red');
-    expect(face.off.value).toBe('x');
-    face.dispose();
-
-    const bare = createLevel(
-      probe((ctx) => {
-        const color = signal('x');
-        ctx.persist(color, 'a', asColor);
-        return { color };
-      })()
-    );
-    expect(bare.color.value).toBe('x');
-  });
-
-  it('source: сохраняется источник, null — нечего; правка из другой вкладки — в сигнал', () => {
-    const storage = memoryStorage();
-    const face = createLevel(
-      probe((ctx) => {
-        const requested = signal('red');
-        const loaded = signal<string | null>(null);
-        ctx.persist(requested, 'color', asColor, { source: loaded });
-        return { requested, loaded };
-      })(),
-      { env: { storage } }
-    );
-    face.requested.value = 'blue';
-    expect(storage.writes).toEqual([]); // загрузившегося ещё нет
-    face.loaded.value = 'blue';
-    expect(storage.writes).toEqual(['blue']);
-    storage.external('color', 'red');
-    expect(face.requested.value).toBe('red');
-    face.dispose();
-  });
-
-  it('асинхронное хранилище: восстановление — вклад в готовность', async () => {
-    const answer = deferred<unknown>();
-    const storage: StorageAdapter = { get: () => answer.promise, set: () => {} };
-    const level = build(
-      (ctx) => {
-        const color = signal('red');
-        ctx.persist(color, 'color', asColor);
-        return { color };
-      },
-      { env: { storage } }
-    );
-    level.start();
-    let ready = false;
-    void level.ready().then(() => (ready = true));
-    await settle();
-    expect(ready).toBe(false);
-    answer.resolve('blue');
-    await settle();
-    expect(ready).toBe(true);
-    expect(level.face.color.value).toBe('blue');
-    level.dispose();
-  });
-
-  it('во время гидратации запись в хранилище пропускается', () => {
-    const storage = memoryStorage();
-    let replaying = false;
-    const level = build(
-      (ctx) => {
-        const color = signal('red');
-        ctx.persist(color, 'color', asColor);
-        return { color };
-      },
-      { env: { storage }, replaying: () => replaying }
-    );
-    level.start();
-    replaying = true;
-    level.face.color.value = 'blue';
-    replaying = false;
-    expect(storage.writes).toEqual([]);
-    level.face.color.value = 'red';
-    expect(storage.writes).toEqual(['red']);
-    level.dispose();
-  });
-});
-
 describe('ctx.command — трассировка', () => {
   it('без стока событий — просто вызов; батч — только по { batch: true }', () => {
     const face = createLevel(
@@ -435,63 +304,45 @@ describe('ctx.command — трассировка', () => {
     face.dispose();
   });
 
-  it('события start/end с id, level, name, args; вложенная команда знает родителя', () => {
-    const events: CommandEvent[] = [];
-    const level = build(
-      (ctx) => {
-        const inner = ctx.command('inner', (n: number) => n * 2);
-        const outer = ctx.command('outer', (n: number) => inner(n) + 1);
-        return { outer };
-      },
-      { key: 'calc', emit: (event) => events.push(event) }
-    );
-    expect(level.face.outer(2)).toBe(5);
-    const [outerStart, innerStart, innerEnd, outerEnd] = events;
-    expect(outerStart).toMatchObject({
-      type: 'command',
-      level: 'calc',
-      name: 'outer',
-      args: [2],
-      phase: 'start',
-      parent: undefined,
-    });
-    expect(innerStart).toMatchObject({ name: 'inner', parent: outerStart.id, phase: 'start' });
-    expect(innerEnd).toMatchObject({ id: innerStart.id, phase: 'end' });
-    expect(outerEnd).toMatchObject({ id: outerStart.id, phase: 'end' });
-    expect(innerStart.id).toBeGreaterThan(outerStart.id);
-  });
-
-  it('ошибка команды — событие error и та же ошибка; следующая команда без родителя', () => {
-    const events: CommandEvent[] = [];
-    const failure = new Error('нельзя');
+  it('с трассировкой хозяина вызов идёт через неё: уровень, имя, аргументы и результат', () => {
+    const calls: CommandCall[] = [];
     const level = build(
       (ctx) => ({
-        fail: ctx.command('fail', () => {
-          throw failure;
-        }),
-        ok: ctx.command('ok', () => 1),
+        add: ctx.command('add', (a: number, b: number) => a + b),
+        batched: ctx.command('batched', () => 'b', { batch: true }),
       }),
-      { emit: (event) => events.push(event) }
+      {
+        key: 'calc',
+        trace: (call, run) => {
+          calls.push(call);
+          return run();
+        },
+      }
     );
-    expect(() => level.face.fail()).toThrow(failure);
-    expect(events.at(-1)).toMatchObject({ name: 'fail', phase: 'error', error: failure });
-    level.face.ok();
-    expect(events.at(-1)).toMatchObject({ name: 'ok', parent: undefined });
+    expect(level.face.add(2, 3)).toBe(5);
+    expect(level.face.batched()).toBe('b');
+    expect(calls).toEqual([
+      { level: 'calc', name: 'add', args: [2, 3] },
+      { level: 'calc', name: 'batched', args: [] },
+    ]);
   });
 
-  it('сток читается при каждом вызове: плагин подключается после сборки', () => {
-    const host: { emit?: (event: CommandEvent) => void } = {};
-    const level = buildLevel(probe((ctx) => ({ go: ctx.command('go', () => {}) }))(), {
+  it('трассировка читается при каждом вызове: плагин подключается после сборки', () => {
+    const host: { trace?: <R>(call: CommandCall, run: () => R) => R } = {};
+    const level = buildLevel(probe((ctx) => ({ go: ctx.command('go', () => 1) }))(), {
       env: resolveEnv(),
-      get emit() {
-        return host.emit;
+      get trace() {
+        return host.trace;
       },
     });
-    level.face.go();
-    const events: CommandEvent[] = [];
-    host.emit = (event) => events.push(event);
-    level.face.go();
-    expect(events.map((e) => e.phase)).toEqual(['start', 'end']);
+    expect(level.face.go()).toBe(1);
+    const names: string[] = [];
+    host.trace = (call, run) => {
+      names.push(call.name);
+      return run();
+    };
+    expect(level.face.go()).toBe(1);
+    expect(names).toEqual(['go']);
   });
 });
 
@@ -677,7 +528,7 @@ describe('чистый setup на сервере', () => {
     const model = createModel({ color: 'red' });
     const setup = (ctx: LevelContext) => {
       const color = ctx.bind(model.$.color, 'red');
-      ctx.persist(color.write, 'color', asColor);
+      persistSignal(ctx, color.write, 'color', asColor);
       ctx.target({ apply: () => {} }, () => color.view.value);
       return { color: color.view, doubled: computed(() => color.view.value + color.view.value) };
     };

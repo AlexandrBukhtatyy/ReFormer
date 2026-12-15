@@ -3,8 +3,8 @@
  * `@reformer/core/app`, `@reformer/core/theme` и `@reformer/core/language`.
  *
  * Связь сигнала с ключом — `bindStorage` (модуль `levels/bind-storage`), на ней стоит
- * `ctx.persist` уровня. Правки из других вкладок все хранилища над Web Storage получают через один
- * общий слушатель события `storage` на рантайм, а не через слушатель на каждую подписку.
+ * `persistSignal` уровня. Правки из других вкладок все хранилища над Web Storage получают через
+ * один общий слушатель события `storage` на рантайм, а не через слушатель на каждую подписку.
  *
  * @module levels/storage
  */

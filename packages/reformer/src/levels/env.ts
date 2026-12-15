@@ -34,7 +34,7 @@ export interface Clock {
 export interface AppEnv {
   /** Сборка на сервере: `onStart` уровней не вызывается. */
   readonly ssr: boolean;
-  /** Хранилище по умолчанию для `persist`; `null` — уровни ничего не помнят. */
+  /** Хранилище по умолчанию для `persistSignal`; `null` — уровни ничего не помнят. */
   readonly storage: StorageAdapter | null;
   /** Часы: таймеры и время. */
   readonly clock: Clock;

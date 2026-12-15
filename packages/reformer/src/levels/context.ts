@@ -11,8 +11,13 @@
  *    определение языка, подписки на систему, применение к документу, первые загрузки.
  *
  * {@link buildLevel} собирает экземпляр: выполняет `setup` в своей области и отдаёт лицо,
- * `start()`/`dispose()`, состояние для снимка и гидратации, промисы `track`, хуки `settle` и
- * события команд. Вне приложения им пользуется `createLevel`, в приложении — контейнер.
+ * `start()`/`dispose()`, состояние для снимка и гидратации, промисы `track` и хуки `settle`.
+ * Вызовы команд он отдаёт трассировке хозяина (`trace`) — так к ним подключаются плагины
+ * приложения (модуль `levels/trace`). Вне приложения им пользуется `createLevel`, в приложении —
+ * контейнер.
+ *
+ * Сохранение в хранилище — не хелпер контекста, а функция `persistSignal(ctx, …)` из своего
+ * модуля (`levels/persist-signal`): общий код всех уровней не тянет за собой хранилище.
  *
  * @module levels/context
  */
@@ -28,16 +33,17 @@ import {
 import { OwnedSignal } from '../model/owned-signal';
 import { createScope, type Scope } from '../model/scope';
 import { canReadNodeEnvironment } from '../runtime-environment';
-import { bindStorage, isThenable } from './bind-storage';
 import type { LevelSpec } from './define-level';
 import type { AppEnv } from './env';
-import type { StorageAdapter } from './storage';
+import { isThenable } from './thenable';
 
 /**
  * Контекст `setup` уровня: зависимости, окружение и хелперы объявления.
  *
  * Всё, что трогает платформу (DOM, хранилище, таймеры, сеть), объявляется в `setup`, а
- * выполняется в {@link LevelContext.onStart}: только на клиенте и после монтирования.
+ * выполняется в {@link LevelContext.onStart}: только на клиенте и после монтирования. Сохранение
+ * в хранилище — `persistSignal(ctx, …)` из `@reformer/core/app`: отдельная функция, а не метод
+ * контекста, чтобы её код грузили только уровни, которые что-то помнят.
  *
  * @typeParam Deps - Разрешённые зависимости уровня.
  * @group Levels
@@ -105,25 +111,13 @@ export interface LevelContext<Deps = Record<string, never>> {
     }
   ): void;
   /**
-   * Помнить сигнал в хранилище. Восстановление — в `onStart` (командой `restore`), правка ключа
-   * из другой вкладки возвращается в сигнал, каждое изменение пишется. Без хранилища (опция
-   * `storage` и `env.storage` — `null`) ничего не делает.
+   * Команда уровня. В `batch` — только по `{ batch: true }`.
    *
-   * @param source - Сигнал или поле модели.
-   * @param key - Ключ в хранилище.
-   * @param parse - Проверка сохранённого значения; `undefined` — не годится.
-   * @param options - `storage` — хранилище вместо `env.storage`; `source` — что сохранять вместо
-   *   сигнала (`null` — нечего).
-   */
-  persist<T>(
-    source: Signal<T>,
-    key: string,
-    parse: (raw: unknown) => T | undefined,
-    options?: { storage?: StorageAdapter | null; source?: ReadonlySignal<T | null> }
-  ): void;
-  /**
-   * Команда уровня: трассируется событиями `start`/`end`/`error` для плагинов приложения
-   * (devtools, undo). В `batch` — только по `{ batch: true }`.
+   * В приложении вызов идёт через трассировку: плагины (devtools, отмена) получают события
+   * `start`, `end` и `error` с номером вызова и родителем. У команды, вернувшей промис, `end` и
+   * `error` приходят по его итогу. Родитель — внешняя команда, в синхронной части которой вызвана
+   * эта: команда, вызванная после `await` внутри другой, родителя не получает — без `AsyncContext`
+   * контекст вызова через `await` не переносится. Вне приложения команда — просто вызов.
    *
    * @param name - Имя команды в трассе.
    * @param fn - Тело команды.
@@ -161,24 +155,23 @@ export interface LevelContext<Deps = Record<string, never>> {
 }
 
 /**
- * Событие команды уровня: начало, конец или ошибка.
+ * Вызов команды уровня — то, что строитель отдаёт трассировке хозяина.
  *
  * @internal
  */
-export interface CommandEvent {
-  readonly type: 'command';
-  /** Номер вызова, уникальный в рантайме. */
-  readonly id: number;
-  /** Номер внешней команды, внутри которой вызвана эта. */
-  readonly parent: number | undefined;
+export interface CommandCall {
   /** Ключ уровня. */
   readonly level: string;
   readonly name: string;
   readonly args: readonly unknown[];
-  readonly phase: 'start' | 'end' | 'error';
-  /** Ошибка команды — для `phase: 'error'`. */
-  readonly error?: unknown;
 }
+
+/**
+ * Трассировка команд хозяина: выполняет `run` и сообщает о вызове плагинам.
+ *
+ * @internal
+ */
+export type CommandTrace = <R>(call: CommandCall, run: () => R) => R;
 
 /**
  * Хозяин экземпляра уровня: контейнер приложения или `createLevel`.
@@ -196,8 +189,11 @@ export interface LevelHost {
   readonly snapshot?: Readonly<Record<string, unknown>>;
   /** Идёт ли гидратация. */
   readonly replaying?: () => boolean;
-  /** Сток событий команд. Читается при каждом вызове: подключать можно после сборки. */
-  readonly emit?: (event: CommandEvent) => void;
+  /**
+   * Трассировка команд (`commandTracer` из `levels/trace`). Читается при каждом вызове команды:
+   * подключать можно после сборки.
+   */
+  readonly trace?: CommandTrace;
 }
 
 /**
@@ -253,11 +249,6 @@ export function levelError(code: LevelErrorCode, message: string): LevelError {
   return Object.assign(new Error(`[@reformer/core] ${code}: ${message}`), { code });
 }
 
-/** Номер последнего вызова команды в рантайме. */
-let commandCount = 0;
-/** Номер команды, которая выполняется сейчас: родитель вложенных. */
-let activeCommand: number | undefined;
-
 /** Объявление состояния уровня. */
 interface StateEntry {
   readonly source: Signal<unknown> | ReadonlySignal<unknown>;
@@ -284,7 +275,7 @@ function writeState(entry: StateEntry, raw: unknown): void {
  * - В режиме разработки запись в привязанное поле во время `setup` даёт предупреждение.
  *
  * @param spec - Спецификация уровня.
- * @param host - Окружение, зависимости, снимок и сток событий.
+ * @param host - Окружение, зависимости, снимок и трассировка команд.
  * @returns Экземпляр: лицо и управление жизнью.
  *
  * @internal
@@ -361,44 +352,13 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
       if (host.snapshot && name in host.snapshot) writeState(entry, host.snapshot[name]);
       states.set(name, entry);
     },
-    persist(source, storageKey, parse, options = {}) {
-      const storage = options.storage !== undefined ? options.storage : env.storage;
-      if (!storage) return;
-      const restore = context.command('restore', (value: unknown) => {
-        source.value = value as never;
-      });
-      context.onStart(() => {
-        const restoring = bindStorage(source, storage, storageKey, parse, {
-          source: options.source,
-          paused: () => context.replaying,
-          write: restore,
-        });
-        if (restoring) context.track(restoring);
-      });
-    },
     command(name, fn, options) {
       const run = options?.batch
         ? (args: Parameters<typeof fn>) => batch(() => fn(...args))
         : (args: Parameters<typeof fn>) => fn(...args);
       return (...args) => {
-        const emit = host.emit;
-        if (!emit) return run(args);
-        const id = ++commandCount;
-        const parent = activeCommand;
-        const event = { type: 'command', id, parent, level: key, name, args } as const;
-        emit({ ...event, phase: 'start' });
-        activeCommand = id;
-        let result: ReturnType<typeof fn>;
-        try {
-          result = run(args);
-        } catch (error) {
-          activeCommand = parent;
-          emit({ ...event, phase: 'error', error });
-          throw error;
-        }
-        activeCommand = parent;
-        emit({ ...event, phase: 'end' });
-        return result;
+        const trace = host.trace;
+        return trace ? trace({ level: key, name, args }, () => run(args)) : run(args);
       };
     },
     target(target, read, fallback) {

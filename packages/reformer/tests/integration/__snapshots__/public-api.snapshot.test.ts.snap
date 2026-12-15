@@ -117,6 +117,7 @@ exports[`public API — входы сабпатов > PA-02 · ./app — име�
   "LevelErrorCode": "тип",
   "LevelSpec": "тип",
   "Optional": "тип",
+  "PersistSignalOptions": "тип",
   "ResolvedDeps": "тип",
   "StorageAdapter": "тип",
   "Token": "тип",
@@ -124,6 +125,7 @@ exports[`public API — входы сабпатов > PA-02 · ./app — име�
   "defineLevel": "функция",
   "defineToken": "функция",
   "optional": "функция",
+  "persistSignal": "функция",
   "webStorage": "функция",
 }
 `;
