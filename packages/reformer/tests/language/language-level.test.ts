@@ -247,6 +247,37 @@ describe('languageLevel — клиент: старт и первая загру�
     rejected.dispose();
   });
 
+  it('снимок с языком, равным fallback, — выбор сервера: язык браузера его не перебивает', () => {
+    const { load } = controlledLoad();
+    const detect = () => 'ru';
+    const level = build({ load, supported: ['ru', 'en'], detect }, { snapshot: { lang: 'en' } });
+    level.start();
+    expect(level.face.lang.value).toBe('en');
+    expect(load.mock.calls[0]![0]).toBe('en');
+    level.dispose();
+
+    // fallback вне supported: сервер выбрал его явно, и клиент его держит.
+    const outside = build({ load, supported: ['ru', 'de'], detect }, { snapshot: { lang: 'en' } });
+    outside.start();
+    expect(outside.face.lang.value).toBe('en');
+    outside.dispose();
+
+    // Без снимка тот же язык старта ещё не выбран: язык браузера его уточняет.
+    const detected = build({ load, supported: ['ru', 'en'], detect });
+    detected.start();
+    expect(detected.face.lang.value).toBe('ru');
+    detected.dispose();
+  });
+
+  it('set до старта — выбор: язык браузера его не перебивает, даже равный языку старта', () => {
+    const { load } = controlledLoad();
+    const level = build({ load, supported: ['ru', 'en'], detect: () => 'ru' });
+    void level.face.set('en');
+    level.start();
+    expect(level.face.lang.value).toBe('en');
+    level.dispose();
+  });
+
   it('гидратация своего сигнала меняет запрошенный язык после загрузки', async () => {
     const level = build({ load: instant({ ru: RU, en: EN }), initial: 'ru', detect: null });
     level.start();
@@ -454,6 +485,28 @@ describe('languageLevel — команды и зависимости', () => {
       'language/retry',
       'language/extend',
     ]);
+    level.dispose();
+  });
+
+  it('выбор начального языка и язык из хранилища — разные команды: initial и restore', () => {
+    const events: CommandEvent[] = [];
+    const storage = memoryStorage({ 'reformer.lang': 'ar' });
+    const level = buildLevel(
+      languageLevel({
+        load: instant({ ru: RU, en: EN, ar: AR }),
+        supported: ['ru', 'en', 'ar'],
+        detect: () => 'ru',
+        storage,
+      }),
+      { key: 'language', env: resolveEnv(), trace: commandTracer((event) => events.push(event)) }
+    );
+    level.start();
+    const starts = events.filter((event) => event.phase === 'start');
+    expect(starts.map((event) => `${event.name}:${String(event.args[0])}`)).toEqual([
+      'initial:ru',
+      'restore:ar',
+    ]);
+    expect(level.face.lang.value).toBe('ar');
     level.dispose();
   });
 

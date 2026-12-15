@@ -155,12 +155,14 @@ export interface Language {
  * - `setup` объявляет сигналы и команды и не трогает платформу: на сервере уровень сразу грузит
  *   язык из привязанного поля, `initial` или `fallback`.
  * - На клиенте при старте язык уточняется: хранилище, затем привязанное поле или снимок сервера,
- *   `initial`, язык браузера, `fallback`; выбор записывается в поле командой `restore`.
+ *   `initial`, язык браузера, `fallback`. Язык из снимка или `set` до старта — выбор, даже равный
+ *   `fallback`: язык браузера его не перебивает. Выбор записывается в поле командой `initial`, язык
+ *   из хранилища — командой `restore`.
  * - Первая загрузка — после старта: грузится уже уточнённый язык, без лишнего запроса.
  * - `<html lang dir>` ставится, только когда пришёл словарь: язык, с которым страницу отдал
  *   сервер, до этого не перезаписывается.
  * - В снимок попадает запрошенный язык своего сигнала; язык в поле модели берётся из модели.
- * - Команды: `set`, `retry`, `extend`, `restore`.
+ * - Команды: `set`, `retry`, `extend`, `initial` (начальный язык), `restore` (из хранилища).
  *
  * @example
  * ```typescript
@@ -196,8 +198,19 @@ export const languageLevel = defineLevel({
     // старте: сервер их не видит, и setup на нём должен дать тот же язык, что на клиенте до старта.
     const start = [options.lang?.peek(), options.initial].find(usable) ?? fallback;
     const lang = ctx.bind(options.lang, start);
+    /**
+     * Свой сигнал получил язык из снимка сервера или `set`: язык браузера при старте его не
+     * перебивает, даже если он равен языку старта (сервер явно выбрал `fallback`).
+     */
+    let given = false;
     // Свой сигнал — в снимок: клиент начинает с языка, который выбрал сервер.
-    ctx.state('lang', lang.write, { parse: (raw) => (accepted(raw) ? raw : undefined) });
+    ctx.state('lang', lang.write, {
+      parse(raw) {
+        if (!accepted(raw)) return undefined;
+        given = true;
+        return raw;
+      },
+    });
     /** Язык для загрузки: запрошенный, а вместо языка вне `supported` в поле — язык старта. */
     const requestable = (): string => {
       const requested = lang.write.peek();
@@ -255,21 +268,24 @@ export const languageLevel = defineLevel({
       return !s.pending && s.error === undefined && s.locale !== null ? s.lang : null;
     });
 
-    const restore = ctx.command('restore', (next: string) => {
+    // Выбор начального языка — своя команда: в трассе её не спутать с `restore` из хранилища.
+    const choose = ctx.command('initial', (next: string) => {
       lang.write.value = next;
     });
-    let restored = false;
+    let started = false;
     // Начальный язык — один раз за жизнь уровня: перезапуск (StrictMode) не перебивает выбор,
     // сделанный после первого старта. Хранилище читает persistSignal ниже, и его язык главнее.
     ctx.onStart(() => {
-      if (restored) return;
+      if (started) return;
       const current = lang.write.peek();
-      // Свой сигнал со значением `start` ещё ничего не выбрал: его не дали ни снимок, ни `set`.
-      const given = lang.bound || current !== start ? current : undefined;
-      const detect = ctx.adapter(options.detect, () => browserLanguage({ supported }));
-      const chosen = [given, options.initial].find(usable) ?? [detect?.()].find(usable) ?? fallback;
-      if (chosen !== current) restore(chosen);
-      restored = true;
+      // Язык уже выбран: значение поля из supported, а у своего сигнала — снимок или `set`.
+      const chosen = (lang.bound ? usable(current) : given)
+        ? current
+        : ([options.initial].find(usable) ??
+          [ctx.adapter(options.detect, () => browserLanguage({ supported }))?.()].find(usable) ??
+          fallback);
+      if (chosen !== current) choose(chosen);
+      started = true;
     });
     persistSignal(
       ctx,
@@ -325,6 +341,7 @@ export const languageLevel = defineLevel({
             new RangeError(`[@reformer/core/language] язык «${String(next)}» не входит в supported`)
           );
         }
+        given = true;
         // Запрос уходит в хранилище сразу, а не через реакцию на поле: внутри внешнего `batch` она
         // отложена до его конца, и промис ниже принял бы прежний язык за вытеснение. Если поле в том
         // же batch перепишут, реакция в его конце выровняет запрос по полю. Язык, загрузка которого
