@@ -312,6 +312,22 @@ describe('createTable (client) — фильтры и страницы', () => {
     expect(pageIndex.value).toBe(2);
     t.dispose();
   });
+
+  it('пустой массив после удаления всех строк: номер страницы ждёт строк, команды без границы', () => {
+    const data = signal<readonly User[]>(USERS);
+    const t = createTable<User, 'name'>({ data, columns: [{ id: 'name' }], pageSize: 2 });
+    t.setPage(2);
+    data.value = []; // число строк снова неизвестно: номер на месте, вид сверяет его с pageCount
+    expect(t.pageIndex.value).toBe(2);
+    expect(t.pageCount.value).toBe(1);
+    t.nextPage();
+    expect(t.pageIndex.value).toBe(3);
+    data.value = USERS.slice(0, 1); // строка появилась — номер не дальше последней
+    expect(t.pageIndex.value).toBe(0);
+    t.nextPage();
+    expect(t.pageIndex.value).toBe(0);
+    t.dispose();
+  });
 });
 
 describe('createTable (client) — фильтр колонки, привязанный к полю модели', () => {

@@ -290,6 +290,10 @@ export interface Table<Row, Id extends string = string> {
   readonly sorting: ReadonlySignal<readonly SortEntry[]>;
   /** Активные фильтры — и из карты, и из сигналов колонок с привязкой `ColumnDef.filter`. */
   readonly filters: ReadonlySignal<TableFilters>;
+  /**
+   * Номер страницы, с нуля. Пока число строк неизвестно, может быть дальше последней страницы
+   * (см. `setPage`): вид, который показывает «страница N из M», сверяет его с `pageCount` сам.
+   */
   readonly pageIndex: ReadonlySignal<number>;
   readonly pageSize: ReadonlySignal<number>;
   /** Число страниц (не меньше 1). */
@@ -303,8 +307,17 @@ export interface Table<Row, Id extends string = string> {
   readonly refreshing: ReadonlySignal<boolean>;
   readonly error: ReadonlySignal<unknown>;
   readonly selection: TableSelection<Row>;
+  /**
+   * Перейти на страницу: номер не меньше нуля и не дальше последней. Пока число строк неизвестно
+   * — в серверном режиме до ответа, в клиентском на пустом массиве, — верхней границы нет:
+   * страница из адреса переживает загрузку, а когда строки придут, номер станет не дальше
+   * последней. Так же и после удаления всех строк клиентского массива: номер остаётся прежним,
+   * пока не появится строка.
+   */
   setPage(index: number): void;
+  /** Следующая страница; на последней — ничего. Пока число строк неизвестно, границы нет. */
   nextPage(): void;
+  /** Предыдущая страница; на первой — ничего. */
   prevPage(): void;
   /** Задать размер страницы и вернуться на первую страницу. */
   setPageSize(size: number): void;
