@@ -24,7 +24,7 @@ createTable({
   columns: [{ id, value?, sortable?, filterable?, compare?, match?, filter?, initialFilter?, visible?, meta? }],
   // filter — привязка фильтра колонки к сигналу (полю модели), как поля state
   data: model.$.rows | signal | array, // или dataProvider: (query, { signal }) => Promise<{ rows, total }>
-  getRowKey?: (row) => string | number,
+  getRowKey?: (row) => string | number, // без него — ключ под-модели строки или индекс
   pageSize?: number, // 10
   selection?: 'none' | 'single' | 'multiple',
   multiSort?: boolean, // true
@@ -112,6 +112,16 @@ app.table.columns.name.clearFilter(); // '' — строковое поле ос
 ```typescript
 // ❌ watchField(filters, () => table.setPage(0)) — два запроса: с фильтром и со сбросом
 // ✅ column.setFilter(value) — фильтр и первая страница в одной записи, один запрос
+```
+
+### Выбор строк без ключа
+
+```typescript
+// ❌ createTable({ data: rows, columns, selection: 'multiple' }) — ключ строки — индекс: после
+//    вставки или удаления выбор переходит на другие строки, на сервере — сбрасывается на каждой
+//    загрузке. В разработке — предупреждение в консоли.
+// ✅ createTable({ data: rows, columns, selection: 'multiple', getRowKey: (row) => row.id })
+// ✅ createTable({ data: model.$.rows, … }) — у строк-объектов массива модели свой ключ
 ```
 
 ### Копия строк в состоянии таблицы

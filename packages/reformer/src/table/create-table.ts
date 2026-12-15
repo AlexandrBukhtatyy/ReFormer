@@ -7,6 +7,7 @@
  */
 
 import { batch, computed, signal, type ReadonlySignal, type Signal } from '@preact/signals-core';
+import { canReadNodeEnvironment } from '../runtime-environment';
 import { isSignal } from '../signals';
 import { watchField } from '../model/behaviors-value';
 import { isModelArraySignal } from '../model/model-signals-proxy';
@@ -160,9 +161,11 @@ export function createTable<Row, const Id extends string = string>(
       sorting: state.sorting.value.map((entry) => ({ id: entry.id, desc: entry.desc })),
     }));
 
+    // Ключ строки — индекс: выбор по нему ненадёжен. Без выбора индекс ничему не мешает.
+    const onIndexKey = selectionMode === 'none' ? undefined : indexKeyWarning(server);
     const source: Source<Row> = server
-      ? serverSource(options as ServerTableOptions<Row, Id>, query)
-      : clientSource(options as ClientTableOptions<Row, Id>, state, byId);
+      ? serverSource(options as ServerTableOptions<Row, Id>, query, onIndexKey)
+      : clientSource(options as ClientTableOptions<Row, Id>, state, byId, onIndexKey);
 
     const pageCount = computed(() =>
       Math.max(1, Math.ceil(source.total.value / Math.max(1, state.pageSize.value)))
@@ -495,15 +498,46 @@ function rowFace<Row>(
   });
 }
 
+/**
+ * Предупреждение о ключе-индексе — одно на таблицу, в режиме разработки. Ключ строки — индекс,
+ * когда `getRowKey` не задан и своего ключа у строки нет: строки обычного массива или сигнала,
+ * строки-примитивы массива модели (ключ под-модели есть только у строк-объектов), строки серверной
+ * страницы. Выбор по такому ключу ненадёжен: в клиентском режиме после вставки или удаления строк
+ * он переходит на другие строки, в серверном — сбрасывается на каждой загрузке.
+ */
+function indexKeyWarning(server: boolean): () => void {
+  let warned = false;
+  return () => {
+    if (warned) return;
+    warned = true;
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      console.warn(
+        server
+          ? '[@reformer/core/table] у строк нет ключа: ключ строки — её индекс на странице, и ' +
+              'выбор сбрасывается на каждой загрузке. Задайте getRowKey: (row) => row.id.'
+          : '[@reformer/core/table] у строк нет ключа: ключ строки — её индекс в массиве, и ' +
+              'после вставки или удаления строк выбор переходит на другие строки. Задайте ' +
+              'getRowKey: (row) => row.id или передайте строки-объекты массивом модели ' +
+              '(model.$.rows): у них есть свой ключ.'
+      );
+    }
+  };
+}
+
 /** Клиентский режим: фильтр → сортировка → страница на `computed`. */
 function clientSource<Row, Id extends string>(
   options: ClientTableOptions<Row, Id>,
   state: ViewState,
-  byId: ReadonlyMap<string, ColumnDef<Row, Id>>
+  byId: ReadonlyMap<string, ColumnDef<Row, Id>>,
+  onIndexKey: (() => void) | undefined
 ): Source<Row> {
   const { data, getRowKey } = options;
-  const keyOf = (value: Row, index: number, model: object | undefined): RowKey =>
-    String(getRowKey ? getRowKey(value) : model !== undefined ? rowKeyOf(model) : index);
+  const keyOf = (value: Row, index: number, model: object | undefined): RowKey => {
+    if (getRowKey) return String(getRowKey(value));
+    if (model !== undefined) return String(rowKeyOf(model));
+    onIndexKey?.();
+    return String(index);
+  };
 
   const entries = computed<readonly Entry<Row>[]>(() => {
     if (isModelArraySignal(data)) {
@@ -581,7 +615,8 @@ function clientSource<Row, Id extends string>(
 /** Серверный режим: страница — ответ провайдера на запрос; поверх `resource()`. */
 function serverSource<Row, Id extends string>(
   options: ServerTableOptions<Row, Id>,
-  query: ReadonlySignal<TableQuery>
+  query: ReadonlySignal<TableQuery>,
+  onIndexKey: (() => void) | undefined
 ): Source<Row> {
   const { getRowKey } = options;
   const page = resource<{ rows: Row[]; total: number }, TableQuery>({
@@ -590,9 +625,14 @@ function serverSource<Row, Id extends string>(
     enabled: options.enabled,
     keepPrevious: true, // перезагрузка не размонтирует таблицу: фокус не улетает
   });
+  const keyOf = (value: Row, index: number): RowKey => {
+    if (getRowKey) return String(getRowKey(value));
+    onIndexKey?.();
+    return String(index);
+  };
   const entries = computed<readonly Entry<Row>[]>(() =>
     (page.data.value?.rows ?? []).map((value, index) => ({
-      key: String(getRowKey ? getRowKey(value) : index),
+      key: keyOf(value, index),
       value,
       model: undefined,
     }))

@@ -8,7 +8,7 @@
  * таблице без клея.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computed, signal } from '@preact/signals-core';
 import { arrayOf, createModel, createStore, watchField } from '../../src/model/index';
 import { createTable, type SortEntry } from '../../src/table/index';
@@ -406,7 +406,7 @@ describe('createTable (client) — фильтр колонки, привязан
     app.dispose();
   });
 
-  it('ключ привязанной колонки в карте и initialFilter не читаются; запись в него страницу не сбрасывает', () => {
+  it('ключ колонки в карте и initialFilter не читаются; запись в ключ страницу не сбрасывает', () => {
     const name = signal<unknown>('');
     const map = signal<Record<string, unknown>>({ name: 'не читается' });
     const pageIndex = signal(1);
@@ -688,5 +688,81 @@ describe('createTable (client) — колонки и строки', () => {
     t.columns.name.setSort('desc');
     expect(top.value).toBe('Иван');
     t.dispose();
+  });
+});
+
+describe('createTable (client) — предупреждение о ключе-индексе', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const warned = (warn: { mock: { calls: unknown[][] } }) =>
+    warn.mock.calls.filter(([message]) => String(message).includes('@reformer/core/table'));
+
+  it('массив без getRowKey с выбором — одно предупреждение на таблицу', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const data = signal<readonly User[]>(USERS.slice(0, 2));
+    const t = createTable<User, 'name'>({ data, columns: [{ id: 'name' }], selection: 'single' });
+    expect(t.rows.value.map((r) => r.key)).toEqual(['0', '1']);
+    data.value = USERS; // пересчёт строк — повторного предупреждения нет
+    expect(t.rows.value).toHaveLength(5);
+    expect(warned(warn)).toHaveLength(1);
+    expect(String(warned(warn)[0]![0])).toMatch(/индекс в массиве.*getRowKey/);
+    t.dispose();
+  });
+
+  it('строки-примитивы массива модели с выбором — предупреждение: ключа под-модели нет', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = createStore(() => {
+      const model = createModel({ tags: ['b', 'a'] });
+      const table = createTable<string, 'v'>({
+        data: model.$.tags,
+        columns: [{ id: 'v', value: (s) => s }],
+        selection: 'multiple',
+      });
+      return { model, table };
+    });
+    expect(app.table.rows.value.map((r) => r.key)).toEqual(['0', '1']);
+    expect(warned(warn)).toHaveLength(1);
+    app.dispose();
+  });
+
+  it('пустой массив — предупреждения нет, пока не появились строки', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const data = signal<readonly User[]>([]);
+    const t = createTable<User, 'name'>({ data, columns: [{ id: 'name' }], selection: 'multiple' });
+    expect(t.rows.value).toEqual([]);
+    expect(warned(warn)).toHaveLength(0);
+    data.value = USERS.slice(0, 1);
+    expect(t.rows.value).toHaveLength(1);
+    expect(warned(warn)).toHaveLength(1);
+    t.dispose();
+  });
+
+  it('без предупреждения: getRowKey, строки-объекты массива модели, без выбора, production', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const keyed = usersTable({ selection: 'multiple' });
+    expect(keyed.rows.value).toHaveLength(5);
+    keyed.dispose();
+    const app = createStore(() => {
+      const model = createModel({
+        users: arrayOf(() => ({ id: 0, name: '', role: '', age: null as number | null }), USERS),
+      });
+      return { table: createTable({ data: model.$.users, columns: COLUMNS, selection: 'single' }) };
+    });
+    expect(app.table.rows.value).toHaveLength(5);
+    app.dispose();
+    const plain = createTable<User, 'name'>({ data: USERS, columns: [{ id: 'name' }] });
+    expect(plain.rows.value).toHaveLength(5);
+    plain.dispose();
+    vi.stubEnv('NODE_ENV', 'production');
+    const production = createTable<User, 'name'>({
+      data: USERS,
+      columns: [{ id: 'name' }],
+      selection: 'multiple',
+    });
+    expect(production.rows.value.map((r) => r.key)).toContain('4');
+    production.dispose();
+    expect(warned(warn)).toHaveLength(0);
   });
 });

@@ -205,9 +205,11 @@ describe('createTable (server) — запросы', () => {
   });
 
   it('без getRowKey ключ — индекс: выбор сбрасывается на каждой загрузке', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { dataProvider, respond } = controlledProvider();
     const t = createTable({ dataProvider, columns: COLUMNS, pageSize: 1, selection: 'multiple' });
     await flushMicrotasks();
+    expect(warn).not.toHaveBeenCalled(); // строк ещё нет
     await respond(0, [order(1)], 2);
     t.rows.value[0]!.select();
     expect(t.selection.keys.value.size).toBe(1);
@@ -215,10 +217,27 @@ describe('createTable (server) — запросы', () => {
     await flushMicrotasks();
     await respond(1, [order(2)], 2);
     expect(t.selection.keys.value.size).toBe(0);
+    // Предупреждение в разработке — одно на таблицу, на первой странице со строками.
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toMatch(/индекс на странице.*getRowKey/);
     t.dispose();
+    warn.mockRestore();
+  });
+
+  it('без getRowKey и без выбора — предупреждения нет: индекс ничему не мешает', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { dataProvider, respond } = controlledProvider();
+    const t = createTable({ dataProvider, columns: COLUMNS });
+    await flushMicrotasks();
+    await respond(0, [order(1)], 1);
+    expect(t.rows.value.map((r) => r.key)).toEqual(['0']);
+    expect(warn).not.toHaveBeenCalled();
+    t.dispose();
+    warn.mockRestore();
   });
 
   it('без getRowKey новая страница сбрасывает и запомненные значения строк', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { dataProvider, respond } = controlledProvider();
     const selected = signal<ReadonlySet<string>>(new Set());
     const t = createTable({
@@ -237,7 +256,9 @@ describe('createTable (server) — запросы', () => {
     await respond(1, [order(3)], 3); // R3: индексы прежней страницы больше ничего не значат
     selected.value = new Set(['1']); // на новой странице строки с индексом 1 нет
     expect(t.selection.rows.value).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
     t.dispose();
+    warn.mockRestore();
   });
 
   it('enabled: пока выключено — idle без запросов; включили — загрузка', async () => {
