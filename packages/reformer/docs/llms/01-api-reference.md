@@ -31,7 +31,7 @@
 | `createStore`, `createScope`, `onScopeDispose`, `getCurrentScope`, `shallowEqual`, `Store`, `Scope`    | `@reformer/core/model` (стор приложения)         |
 | `signalFrom` (сигнал над событийным источником), `defineBehavior` (правило между уровнями)             | `@reformer/core/model`                           |
 | `resource`, `Resource`, `ResourceOptions`, `AsyncResourceState`, `AsyncStatus`                         | `@reformer/core/resource`                        |
-| `createTheme`, `Theme`, `ThemePreference`, `documentTheme`, `mediaQuerySystemTheme`, `webStorage`      | `@reformer/core/theme`                           |
+| `createTheme`, `themeLevel`, `Theme`, `ThemePreference`, `documentTheme`, `mediaQuerySystemTheme`      | `@reformer/core/theme`                           |
 | `createLanguage`, `Language`, `browserLanguage`, `documentLang`, `textDirection`, `webStorage`         | `@reformer/core/language`                        |
 | `createTable`, `Table`, `ColumnDef`, `TableOptions`, `TableQuery`, `TableRow`, `TableSelection`        | `@reformer/core/table`                           |
 | `required`, `min`, `max`, `minLength`, `maxLength`, `email`, `pattern`, `url`, `phone`                 | `@reformer/core/validators`                      |

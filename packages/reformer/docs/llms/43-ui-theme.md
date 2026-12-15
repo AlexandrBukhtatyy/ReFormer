@@ -1,4 +1,4 @@
-# Уровень темы — createTheme
+# Уровень темы — createTheme, themeLevel
 
 ## Purpose
 
@@ -9,8 +9,27 @@
 
 - Главный путь — привязка к полю модели: `createTheme({ preference: app.$.settings.theme })`.
   Форма настроек над `app.settings` меняет тему без всякого клея.
-- DOM, `matchMedia` и `localStorage` — только через адаптеры: на сервере и в тестах уровень
-  работает без них.
+- `themeLevel(options)` — тот же уровень как определение на `@reformer/core/app`
+  (`47-custom-level.md`): его собирает приложение, а `createTheme(options)` — это
+  `createLevel(themeLevel(options))`.
+- DOM, `matchMedia` и хранилище — только через адаптеры и только на старте уровня: на сервере и
+  в тестах уровень работает без них.
+
+## Key Concepts
+
+- **`setup` чистый.** При сборке уровень только объявляет сигналы и команды: не читает хранилище
+  и тему системы, не трогает документ и не пишет в привязанное поле. На сервере и до гидратации
+  `system` — `'light'`, а выбор — из поля модели или `initial`.
+- **Старт** (`ctx.onStart`, только клиент; вне приложения — сразу в `createTheme`): выбор
+  восстанавливается из хранилища командой `restore`, уровень подписывается на тему системы и
+  применяет действующую тему к документу. Перезапуск (`StrictMode`) подписки не удваивает.
+- **Хранилище** — опция `storage`; без неё — хранилище окружения приложения (`env.storage`), а вне
+  приложения его нет: выбор живёт до перезагрузки. `storage: null` — не помнить.
+- **Документ** — цель по умолчанию ставит маркер на корень документа окружения (`env.document`):
+  в приложении его можно подменить (превью, Shadow DOM), `null` — DOM не трогать.
+- **Снимок.** Свой сигнал выбора (без привязки) уходит в снимок приложения как `preference`;
+  привязанное поле — нет, его источник — модель.
+- **Команды** `set`, `toggle` и `restore` видны трассировке приложения (devtools, отмена).
 
 ## API
 
@@ -19,10 +38,12 @@ createTheme({
   preference?: Signal<ThemePreference>, // поле модели
   initial?: ThemePreference, // 'system'
   system?: SystemThemeSource | null, // mediaQuerySystemTheme(); null — светлая
-  target?: ThemeTarget | null, // documentTheme(); null — DOM не трогать
-  storage?: StorageAdapter | null, // webStorage()
+  target?: ThemeTarget | null, // documentTheme() на env.document; null — DOM не трогать
+  storage?: StorageAdapter | null, // не задано — env.storage (вне приложения — нет)
   storageKey?: string, // 'reformer.theme'
 }): Theme; // preference, system, resolved, set, toggle, dispose
+
+themeLevel(options?: ThemeOptions): LevelSpec; // то же для приложения, 'reformer/theme@1'
 
 documentTheme({ root?, attribute?: 'class' | 'data-theme', colorScheme?: boolean });
 mediaQuerySystemTheme(); fixedSystemTheme(initial?); isThemePreference(value);
@@ -66,6 +87,22 @@ function ThemeToggle() {
 </script>
 ```
 
+### Тесты и сервер
+
+```typescript
+import { createLevel } from '@reformer/core/app';
+import { fixedSystemTheme, themeLevel } from '@reformer/core/theme';
+
+const system = fixedSystemTheme('dark');
+const theme = createLevel(themeLevel({ system, target: null, storage: null }));
+theme.resolved.value; // 'dark' — старт уже был: createLevel стартует сразу
+theme.dispose();
+
+// Сервер: setup без старта — system остаётся 'light', хранилище и документ не тронуты.
+const onServer = createLevel(themeLevel({ system }), { env: { ssr: true } });
+onServer.system.value; // 'light'
+```
+
 ## Anti-patterns
 
 ### Своя подписка на prefers-color-scheme и ручной classList
@@ -82,6 +119,14 @@ function ThemeToggle() {
 // ✅ useSignalSnapshot(app.theme.resolved) — компонент перерисуется только при смене темы
 ```
 
+### Тема из хранилища до старта
+
+```typescript
+// ❌ model.settings.theme = storage.get('reformer.theme') при создании стора — запись в модель до
+//    гидратации: клиент расходится с сервером, форма настроек сразу «грязная»
+// ✅ storage в опциях уровня: выбор восстанавливается на старте командой restore
+```
+
 ## See also
 
-- `44-ui-language.md`, `45-data-table.md`, `46-cross-level-rules.md`.
+- `44-ui-language.md`, `45-data-table.md`, `46-cross-level-rules.md`, `47-custom-level.md`.

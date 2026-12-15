@@ -3,6 +3,8 @@
  *
  * - `createTheme({ preference?, system?, target?, storage? })` — выбор пользователя
  *   (`light | dark | system`), тема системы и действующая тема сигналами; команды `set`/`toggle`.
+ * - `themeLevel(options)` — тот же уровень для приложения (`@reformer/core/app`): `setup` чистый,
+ *   хранилище, система и документ — только на старте.
  * - Адаптеры: `mediaQuerySystemTheme` (`prefers-color-scheme`), `fixedSystemTheme` (тесты, SSR),
  *   `documentTheme` (класс `dark` или `data-theme` на корне — маркер, который читает ui-kit).
  * - Хранилище выбора: `webStorage()` и тип `StorageAdapter` для своих хранилищ.
@@ -15,7 +17,7 @@
  * @module theme
  */
 
-export { createTheme } from './create-theme';
+export { createTheme, themeLevel } from './create-theme';
 export type { Theme, ThemeOptions } from './create-theme';
 export {
   documentTheme,

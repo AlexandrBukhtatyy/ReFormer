@@ -46,7 +46,7 @@
 - 39-overview.md — Overview — карта @reformer/core
 - 40-app-state-store.md — Модель как стор приложения — createModel, createStore, useComputed
 - 41-resource.md — Загрузка на сигналах — resource
-- 43-ui-theme.md — Уровень темы — createTheme
+- 43-ui-theme.md — Уровень темы — createTheme, themeLevel
 - 44-ui-language.md — Уровень языка — createLanguage
 - 45-data-table.md — Уровень таблицы — createTable
 - 46-cross-level-rules.md — Правила между уровнями — defineBehavior, signalFrom
@@ -88,7 +88,7 @@
 | `createStore`, `createScope`, `onScopeDispose`, `getCurrentScope`, `shallowEqual`, `Store`, `Scope`    | `@reformer/core/model` (стор приложения)         |
 | `signalFrom` (сигнал над событийным источником), `defineBehavior` (правило между уровнями)             | `@reformer/core/model`                           |
 | `resource`, `Resource`, `ResourceOptions`, `AsyncResourceState`, `AsyncStatus`                         | `@reformer/core/resource`                        |
-| `createTheme`, `Theme`, `ThemePreference`, `documentTheme`, `mediaQuerySystemTheme`, `webStorage`      | `@reformer/core/theme`                           |
+| `createTheme`, `themeLevel`, `Theme`, `ThemePreference`, `documentTheme`, `mediaQuerySystemTheme`      | `@reformer/core/theme`                           |
 | `createLanguage`, `Language`, `browserLanguage`, `documentLang`, `textDirection`, `webStorage`         | `@reformer/core/language`                        |
 | `createTable`, `Table`, `ColumnDef`, `TableOptions`, `TableQuery`, `TableRow`, `TableSelection`        | `@reformer/core/table`                           |
 | `required`, `min`, `max`, `minLength`, `maxLength`, `email`, `pattern`, `url`, `phone`                 | `@reformer/core/validators`                      |
@@ -8073,7 +8073,7 @@ npm install @reformer/core
 | `@reformer/core/model`                             | модель без форм: `createModel`, `arrayOf`, `modelOf`, value-операции, `deepEqual`; стор приложения: `createStore`, `createScope`, `onScopeDispose`, `shallowEqual`, `signalFrom`, `defineBehavior` |
 | `@reformer/core/signals`                           | `signal`, `computed`, `effect`, `batch`, `untracked`, `isSignal` — единственная копия реактивного рантайма        |
 | `@reformer/core/resource`                          | `resource` — загрузка по реактивному ключу, устаревший запрос отменяется                                           |
-| `@reformer/core/theme`                             | `createTheme` — уровень темы: `light`, `dark`, `system`, привязка к полю модели                                      |
+| `@reformer/core/theme`                             | `createTheme`, `themeLevel` — уровень темы: `light`, `dark`, `system`, привязка к полю модели                       |
 | `@reformer/core/language`                          | `createLanguage` — уровень языка: загрузка словаря, `<html lang>`, направление текста                               |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим           |
 | `@reformer/core/app`                               | `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart` |
@@ -8573,7 +8573,7 @@ function User({ id }: { id: number }) {
 
 ## 134. Purpose
 
-**Уровень темы — createTheme**
+**Уровень темы — createTheme, themeLevel**
 
 `createTheme` из `@reformer/core/theme` — уровень UI над моделью приложения: выбор пользователя
 (`light | dark | system`), тема системы и действующая тема — сигналами. Каждая смена действующей
@@ -8582,26 +8582,47 @@ function User({ id }: { id: number }) {
 
 - Главный путь — привязка к полю модели: `createTheme({ preference: app.$.settings.theme })`.
   Форма настроек над `app.settings` меняет тему без всякого клея.
-- DOM, `matchMedia` и `localStorage` — только через адаптеры: на сервере и в тестах уровень
-  работает без них.
+- `themeLevel(options)` — тот же уровень как определение на `@reformer/core/app`
+  (`47-custom-level.md`): его собирает приложение, а `createTheme(options)` — это
+  `createLevel(themeLevel(options))`.
+- DOM, `matchMedia` и хранилище — только через адаптеры и только на старте уровня: на сервере и
+  в тестах уровень работает без них.
 
-## 135. API
+## 135. Key Concepts
+
+- **`setup` чистый.** При сборке уровень только объявляет сигналы и команды: не читает хранилище
+  и тему системы, не трогает документ и не пишет в привязанное поле. На сервере и до гидратации
+  `system` — `'light'`, а выбор — из поля модели или `initial`.
+- **Старт** (`ctx.onStart`, только клиент; вне приложения — сразу в `createTheme`): выбор
+  восстанавливается из хранилища командой `restore`, уровень подписывается на тему системы и
+  применяет действующую тему к документу. Перезапуск (`StrictMode`) подписки не удваивает.
+- **Хранилище** — опция `storage`; без неё — хранилище окружения приложения (`env.storage`), а вне
+  приложения его нет: выбор живёт до перезагрузки. `storage: null` — не помнить.
+- **Документ** — цель по умолчанию ставит маркер на корень документа окружения (`env.document`):
+  в приложении его можно подменить (превью, Shadow DOM), `null` — DOM не трогать.
+- **Снимок.** Свой сигнал выбора (без привязки) уходит в снимок приложения как `preference`;
+  привязанное поле — нет, его источник — модель.
+- **Команды** `set`, `toggle` и `restore` видны трассировке приложения (devtools, отмена).
+
+## 136. API
 
 ```typescript
 createTheme({
   preference?: Signal<ThemePreference>, // поле модели
   initial?: ThemePreference, // 'system'
   system?: SystemThemeSource | null, // mediaQuerySystemTheme(); null — светлая
-  target?: ThemeTarget | null, // documentTheme(); null — DOM не трогать
-  storage?: StorageAdapter | null, // webStorage()
+  target?: ThemeTarget | null, // documentTheme() на env.document; null — DOM не трогать
+  storage?: StorageAdapter | null, // не задано — env.storage (вне приложения — нет)
   storageKey?: string, // 'reformer.theme'
 }): Theme; // preference, system, resolved, set, toggle, dispose
+
+themeLevel(options?: ThemeOptions): LevelSpec; // то же для приложения, 'reformer/theme@1'
 
 documentTheme({ root?, attribute?: 'class' | 'data-theme', colorScheme?: boolean });
 mediaQuerySystemTheme(); fixedSystemTheme(initial?); isThemePreference(value);
 ```
 
-## 136. Examples
+## 137. Examples
 
 ### Тема в сторе приложения
 
@@ -8639,7 +8660,23 @@ function ThemeToggle() {
 </script>
 ```
 
-## 137. Anti-patterns
+### Тесты и сервер
+
+```typescript
+import { createLevel } from '@reformer/core/app';
+import { fixedSystemTheme, themeLevel } from '@reformer/core/theme';
+
+const system = fixedSystemTheme('dark');
+const theme = createLevel(themeLevel({ system, target: null, storage: null }));
+theme.resolved.value; // 'dark' — старт уже был: createLevel стартует сразу
+theme.dispose();
+
+// Сервер: setup без старта — system остаётся 'light', хранилище и документ не тронуты.
+const onServer = createLevel(themeLevel({ system }), { env: { ssr: true } });
+onServer.system.value; // 'light'
+```
+
+## 138. Anti-patterns
 
 ### Своя подписка на prefers-color-scheme и ручной classList
 
@@ -8655,11 +8692,19 @@ function ThemeToggle() {
 // ✅ useSignalSnapshot(app.theme.resolved) — компонент перерисуется только при смене темы
 ```
 
-## 138. See also
+### Тема из хранилища до старта
 
-- `44-ui-language.md`, `45-data-table.md`, `46-cross-level-rules.md`.
+```typescript
+// ❌ model.settings.theme = storage.get('reformer.theme') при создании стора — запись в модель до
+//    гидратации: клиент расходится с сервером, форма настроек сразу «грязная»
+// ✅ storage в опциях уровня: выбор восстанавливается на старте командой restore
+```
 
-## 139. Purpose
+## 139. See also
+
+- `44-ui-language.md`, `45-data-table.md`, `46-cross-level-rules.md`, `47-custom-level.md`.
+
+## 140. Purpose
 
 **Уровень языка — createLanguage**
 
@@ -8675,7 +8720,7 @@ function ThemeToggle() {
   не сохраняется.
 - В React — `<I18nProvider language={language}>`: компоненты cdk и ui-kit говорят этим языком.
 
-## 140. API
+## 141. API
 
 ```typescript
 createLanguage({
@@ -8700,7 +8745,7 @@ createLanguage({
 Промис `set` ждёт загрузки и внутри `batch`; если поле в том же `batch` переписали (сброс формы
 настроек, отмена), язык следует за полем. После `dispose` `set` и `retry` ничего не запрашивают.
 
-## 141. Examples
+## 142. Examples
 
 ### Язык в сторе приложения и провайдер
 
@@ -8733,7 +8778,7 @@ const title = computed(() => app.language.t('app.title')); // пересчита
 await app.language.set('en'); // промис — язык показан
 ```
 
-## 142. Anti-patterns
+## 143. Anti-patterns
 
 ### Язык в useState корня приложения
 
@@ -8742,11 +8787,11 @@ await app.language.set('en'); // промис — язык показан
 // ✅ createLanguage в сторе: язык меняют полем модели или set(), дерево сверху не перерисовывается
 ```
 
-## 143. See also
+## 144. See also
 
 - `43-ui-theme.md`, `46-cross-level-rules.md`.
 
-## 144. Purpose
+## 145. Purpose
 
 **Уровень таблицы — createTable**
 
@@ -8763,7 +8808,7 @@ await app.language.set('en'); // промис — язык показан
   номер страницы не дальше последней; пропавшие строки уходят из выбора.
 - Вид — `<DataGrid table={…} columns={…}>` из `@reformer/ui-kit/table` или своя разметка.
 
-## 145. API
+## 146. API
 
 ```typescript
 createTable({
@@ -8784,7 +8829,7 @@ table.selection; // keys, rows, allOnPage, someOnPage, toggleAllOnPage, clear
 table.query; // { filters, pagination, sorting } — ключ загрузки и источник для адреса
 ```
 
-## 146. Examples
+## 147. Examples
 
 ### Клиентская таблица над моделью
 
@@ -8827,7 +8872,7 @@ const table = createTable({ dataProvider, columns, state: { pageIndex } });
 // Страница из адреса не обрезается до первого ответа: число строк ещё неизвестно.
 ```
 
-## 147. Anti-patterns
+## 148. Anti-patterns
 
 ### Сброс страницы эффектом после смены фильтра
 
@@ -8843,17 +8888,17 @@ const table = createTable({ dataProvider, columns, state: { pageIndex } });
 // ✅ createTable({ data: model.$.users }) — сигнал массива
 ```
 
-## 148. Ограничения текущей версии
+## 149. Ограничения текущей версии
 
 - Состав колонок фиксируется при создании, как ключи модели.
 - Редактирование в таблице — позже, отдельным сабпатом `@reformer/core/table/edit`.
 - Клиентский режим пересчитывает снимок массива при правке ячейки — для больших наборов серверный.
 
-## 149. See also
+## 150. See also
 
 - `41-resource.md`, `46-cross-level-rules.md`.
 
-## 150. Purpose
+## 151. Purpose
 
 **Правила между уровнями — defineBehavior, signalFrom**
 
@@ -8869,7 +8914,7 @@ const table = createTable({ dataProvider, columns, state: { pageIndex } });
 `signalFrom(read, subscribe)` превращает событийный источник (`getState`/`subscribe`, события
 DOM) в сигнал только для чтения — так внешнее состояние входит в модель уровней.
 
-## 151. API
+## 152. API
 
 ```typescript
 defineBehavior<Ctx>(setup: (ctx: Ctx, scope: Scope) => void, options?: { name?: string }): {
@@ -8880,7 +8925,7 @@ defineBehavior<Ctx>(setup: (ctx: Ctx, scope: Scope) => void, options?: { name?: 
 signalFrom<T>(read: () => T, subscribe: (onChange) => (() => void) | { dispose(): void }): ReadonlySignal<T>;
 ```
 
-## 152. Examples
+## 153. Examples
 
 ### Язык → серверная таблица
 
@@ -8916,7 +8961,7 @@ export const tableInUrl = defineBehavior<{ table: Table<unknown>; param: string 
 );
 ```
 
-## 153. Anti-patterns
+## 154. Anti-patterns
 
 ### Правило там, где хватает привязки
 
@@ -8932,11 +8977,11 @@ export const tableInUrl = defineBehavior<{ table: Table<unknown>; param: string 
 // ✅ defineBehavior(...).attach(ctx) внутри createStore — снимется со стором
 ```
 
-## 154. See also
+## 155. See also
 
 - `40-app-state-store.md`, `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`.
 
-## 155. Purpose
+## 156. Purpose
 
 **Свой уровень — defineLevel, createLevel**
 
@@ -8959,7 +9004,7 @@ export const tableInUrl = defineBehavior<{ table: Table<unknown>; param: string 
 `createLevel(spec)` собирает уровень вне приложения и сразу стартует его. Фабрика уровня — одна
 строка: `createXxx = (options) => createLevel(xxxLevel(options))`.
 
-## 156. Key Concepts
+## 157. Key Concepts
 
 - **Определение — токен.** `xxxLevel.id` (`scope/name@major`) — ключ зависимости: другой уровень
   пишет `deps: { xxx: xxxLevel }` и получает лицо в `ctx.deps.xxx`. Токены сравниваются по ключу,
@@ -8982,7 +9027,7 @@ export const tableInUrl = defineBehavior<{ table: Table<unknown>; param: string 
 - **Хранилище** — `persistSignal(ctx, …)`, отдельная функция, а не метод контекста: её код грузят
   только уровни, которые что-то помнят.
 
-## 157. API Reference
+## 158. API Reference
 
 ```typescript
 defineLevel<F, O, D>({
@@ -9037,7 +9082,7 @@ webStorage(storage?): StorageAdapter;
   `ctx.env.storage`; вне приложения `env.storage` — `null`, поэтому уровень помнит выбор, только
   если хранилище передано. На сервере ничего не делает.
 
-## 158. Examples
+## 159. Examples
 
 ### Уровень плотности интерфейса
 
@@ -9194,7 +9239,7 @@ await vi.waitFor(() => expect(profile.status.value).toBe('ready'));
 profile.dispose(); // отменяет загрузку, если она ещё идёт
 ```
 
-## 159. Anti-patterns
+## 160. Anti-patterns
 
 ### Хранилище и платформа в setup
 
@@ -9245,12 +9290,12 @@ profile.dispose(); // отменяет загрузку, если она ещё 
 другого `onStart` — в том числе `ctx.target` и `persistSignal` там — принадлежит текущему запуску:
 снимается при остановке, а следующий старт объявляет его заново, поэтому эффекты не удваиваются.
 
-## 160. See also
+## 161. See also
 
 - `40-app-state-store.md` — модель и `createStore`; `43-ui-theme.md`, `44-ui-language.md`,
   `45-data-table.md` — готовые уровни; `46-cross-level-rules.md` — правила между уровнями.
 
-## 161. API Reference
+## 162. API Reference
 
 _Auto-generated from JSDoc on public exports._
 
@@ -11289,11 +11334,12 @@ _Source: src/table/create-table.ts_
 
 **Kind:** `function`
 
-Создать уровень темы.
+Создать уровень темы вне приложения: собирается и сразу стартует.
 
 Действующая тема — `computed` из выбора пользователя и темы системы; каждая её смена
 применяется к цели (по умолчанию — класс `dark` на `<html>`, как ждут стили `@reformer/ui-kit`).
-Уровень принадлежит текущей области (`createStore`) и снимается вместе с ней.
+Уровень принадлежит текущей области (`createStore`) и снимается вместе с ней. В приложении тот
+же уровень подключается определением {@link themeLevel}.
 
 **Signature:**
 ```typescript
@@ -11809,7 +11855,7 @@ export function documentTheme(options: DocumentThemeOptions = {}): ThemeTarget |
 **Parameters:**
 - `options` — - См. {@link DocumentThemeOptions}.
 
-**Returns:** Цель темы или `null` без `document` (сервер).
+**Returns:** Цель темы или `null`, если корня нет: `root` не задан, а `document` нет (сервер).
 
 **Examples:**
 
@@ -18515,7 +18561,7 @@ _Source: src/language/adapters.ts_
 export interface Theme {
   /** Выбор пользователя. Непонятное значение в привязанном поле читается как `'system'`. */
   readonly preference: ReadonlySignal<ThemePreference>;
-  /** Тема системы. */
+  /** Тема системы. До старта уровня (на сервере, до гидратации) — `'light'`. */
   readonly system: ReadonlySignal<ThemeKind>;
   /** Действующая тема: выбор пользователя, а при `'system'` — тема системы. */
   readonly resolved: ReadonlySignal<ThemeKind>;
@@ -18543,11 +18589,43 @@ export type ThemeKind = 'light' | 'dark';
 
 _Source: src/theme/adapters.ts_
 
+### themeLevel
+
+**Kind:** `const`
+
+Определение уровня темы для приложения (`@reformer/core/app`); вне приложения —
+{@link createTheme}.
+
+`setup` только объявляет: выбор (поле модели или свой сигнал), системную тему (до старта —
+`'light'`), действующую тему и команды `set`, `toggle`. На старте (`ctx.onStart`, только клиент)
+уровень восстанавливает выбор из хранилища командой `restore`, подписывается на системную тему
+и применяет действующую тему к документу. Свой сигнал выбора уходит в снимок приложения под
+именем `preference`; привязанное поле — нет, его источник — модель.
+
+**Signature:**
+```typescript
+export const themeLevel
+```
+
+**Examples:**
+
+```typescript
+import { createLevel } from '@reformer/core/app';
+import { themeLevel } from '@reformer/core/theme';
+
+// Сервер: setup без старта — ни matchMedia, ни хранилища, ни документа.
+const theme = createLevel(themeLevel({ initial: 'dark' }), { env: { ssr: true } });
+theme.resolved.value; // 'dark'
+theme.dispose();
+```
+
+_Source: src/theme/create-theme.ts_
+
 ### ThemeOptions
 
 **Kind:** `interface`
 
-Настройки {@link createTheme}.
+Настройки {@link createTheme} и {@link themeLevel}.
 
 **Signature:**
 ```typescript
@@ -18561,9 +18639,15 @@ export interface ThemeOptions {
   initial?: ThemePreference;
   /** Системная тема. По умолчанию {@link mediaQuerySystemTheme}; `null` — система светлая. */
   system?: SystemThemeSource | null;
-  /** Куда применять тему. По умолчанию {@link documentTheme}; `null` — DOM не трогать. */
+  /**
+   * Куда применять тему. По умолчанию — {@link documentTheme} на документе окружения; `null` —
+   * DOM не трогать.
+   */
   target?: ThemeTarget | null;
-  /** Где помнить выбор пользователя. Без хранилища выбор живёт до перезагрузки. */
+  /**
+   * Где помнить выбор пользователя. Не задано — хранилище окружения приложения; вне приложения
+   * его нет, и выбор живёт до перезагрузки. `null` — не помнить.
+   */
   storage?: StorageAdapter | null;
   /** Ключ в хранилище. По умолчанию `'reformer.theme'`. */
   storageKey?: string;

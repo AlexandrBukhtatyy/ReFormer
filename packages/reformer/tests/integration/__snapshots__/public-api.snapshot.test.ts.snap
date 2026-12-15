@@ -446,6 +446,7 @@ exports[`public API — входы сабпатов > PA-02 · ./theme — им�
   "fixedSystemTheme": "функция",
   "isThemePreference": "функция",
   "mediaQuerySystemTheme": "функция",
+  "themeLevel": "функция",
   "webStorage": "функция",
 }
 `;

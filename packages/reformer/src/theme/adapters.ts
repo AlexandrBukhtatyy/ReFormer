@@ -1,8 +1,9 @@
 /**
  * Адаптеры уровня темы: откуда берётся системная тема и куда применяется действующая.
  *
- * DOM и `matchMedia` уровень трогает только через них, поэтому тема работает и на сервере, и в
- * тестах: там адаптера нет (`null`) или он подменён ({@link fixedSystemTheme}).
+ * DOM и `matchMedia` уровень трогает только через них и только на старте (`ctx.onStart`), поэтому
+ * тема работает и на сервере, и в тестах: там адаптера нет (`null`) или он подменён
+ * ({@link fixedSystemTheme}).
  *
  * @module theme/adapters
  */
@@ -142,7 +143,7 @@ export interface DocumentThemeOptions {
  * Применять тему к корню документа тем же маркером, что читают стили `@reformer/ui-kit`.
  *
  * @param options - См. {@link DocumentThemeOptions}.
- * @returns Цель темы или `null` без `document` (сервер).
+ * @returns Цель темы или `null`, если корня нет: `root` не задан, а `document` нет (сервер).
  *
  * @example
  * ```typescript
@@ -153,8 +154,9 @@ export interface DocumentThemeOptions {
  * @group Theme
  */
 export function documentTheme(options: DocumentThemeOptions = {}): ThemeTarget | null {
-  if (typeof document === 'undefined') return null;
-  const root = options.root ?? document.documentElement;
+  const root =
+    options.root ?? (typeof document === 'undefined' ? undefined : document.documentElement);
+  if (!root) return null;
   const attribute = options.attribute ?? 'class';
   const colorScheme = options.colorScheme ?? true;
   return {
