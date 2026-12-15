@@ -1,18 +1,13 @@
 /**
- * Где уровень хранит выбор пользователя: тема, язык. Общий модуль уровней, своего сабпата нет —
- * `StorageAdapter` и `webStorage` реэкспортируют `@reformer/core/theme` и `@reformer/core/language`.
+ * Где уровень хранит выбор пользователя: тема, язык. `StorageAdapter` и `webStorage` отдают
+ * `@reformer/core/app`, `@reformer/core/theme` и `@reformer/core/language`.
  *
- * Публичного `persist()` для произвольных сигналов здесь нет намеренно: сохранение модели
- * приложения — отдельное решение (эпик «модель как стор» его не включает). Уровни сохраняют
- * только свой выбор, через опцию `storage`.
+ * Связь сигнала с ключом — `bindStorage` (модуль `levels/bind-storage`), на ней стоит
+ * `ctx.persist` уровня. Правки из других вкладок все хранилища над Web Storage получают через один
+ * общий слушатель события `storage` на рантайм, а не через слушатель на каждую подписку.
  *
  * @module levels/storage
  */
-
-import type { Signal } from '@preact/signals-core';
-import { watchField } from '../model/behaviors-value';
-import { onScopeDispose } from '../model/scope';
-import { canReadNodeEnvironment } from '../runtime-environment';
 
 /**
  * Хранилище выбора уровня: `localStorage`, настройки приложения, cookie.
@@ -20,7 +15,10 @@ import { canReadNodeEnvironment } from '../runtime-environment';
  * @group Levels
  */
 export interface StorageAdapter {
-  /** Сохранённое значение ключа; `undefined` — ничего не сохранено. */
+  /**
+   * Сохранённое значение ключа; `undefined` — ничего не сохранено. Асинхронное хранилище
+   * возвращает промис: уровень восстановит значение, когда хранилище ответит.
+   */
   get(key: string): unknown;
   /** Сохранить значение. Промис — для асинхронных хранилищ; ошибку уровень не ждёт. */
   set(key: string, value: unknown): void | Promise<void>;
@@ -34,10 +32,10 @@ export interface StorageAdapter {
  * Без `localStorage` (сервер, воркер, запрет политикой) хранилище пустое и ничего не пишет —
  * уровень работает, просто не помнит выбор. Битый JSON читается как «ничего не сохранено»,
  * ошибка записи (квота, приватный режим) молча пропускается. Правки из других вкладок приходят
- * событием `storage`.
+ * событием `storage`: на все подписки — один слушатель.
  *
  * @param storage - Web Storage; `null` — пустое хранилище. По умолчанию `localStorage`.
- * @returns Адаптер для опции `storage` уровней.
+ * @returns Адаптер для опции `storage` уровней и окружения приложения.
  *
  * @example
  * ```typescript
@@ -67,69 +65,41 @@ export function webStorage(storage: Storage | null = defaultStorage()): StorageA
     },
     subscribe(key, onChange) {
       if (storage === null || typeof window === 'undefined') return () => {};
-      const listener = (event: StorageEvent): void => {
-        const area = event.storageArea;
-        if (event.key === key && (area === null || area === storage)) onChange();
-      };
-      window.addEventListener('storage', listener);
-      return () => window.removeEventListener('storage', listener);
+      return listenStorage({ area: storage, key, onChange });
     },
   };
 }
 
-/**
- * Связать сигнал с ключом хранилища. Вызывать внутри области уровня: подписки снимаются с ней.
- *
- * - При старте валидное сохранённое значение записывается в сигнал.
- * - Каждое изменение сигнала пишется в хранилище; значение, которое только что пришло из
- *   хранилища, обратно не пишется.
- * - Правка ключа снаружи (`subscribe`) возвращается в сигнал.
- *
- * @param target - Сигнал выбора: свой сигнал уровня или поле модели приложения.
- * @param storage - Хранилище.
- * @param key - Ключ.
- * @param parse - Проверка сохранённого значения; `undefined` — значение не годится, его не читать.
- *
- * @internal
- */
-export function bindStorage<T>(
-  target: Signal<T>,
-  storage: StorageAdapter,
-  key: string,
-  parse: (raw: unknown) => T | undefined
-): void {
-  let synced: { value: T } | undefined;
-  const restore = (): void => {
-    const stored = parse(storage.get(key));
-    if (stored === undefined) return;
-    synced = { value: stored };
-    target.value = stored;
-  };
-  restore();
-  // Первый прогон watchField пропускает: начальное значение в хранилище не пишется.
-  watchField(target, (value) => {
-    if (synced !== undefined && Object.is(value, synced.value)) return;
-    synced = { value };
-    writeStorage(storage, key, value);
-  });
-  const stop = storage.subscribe?.(key, restore);
-  if (stop) onScopeDispose(stop);
+export { bindStorage, writeStorage } from './bind-storage';
+
+/** Подписка на правку ключа области хранения из другой вкладки. */
+interface StorageListener {
+  readonly area: Storage;
+  readonly key: string;
+  readonly onChange: () => void;
 }
 
-/**
- * Записать значение в хранилище. Отказ асинхронного хранилища выбор на экране не отменяет —
- * значение уже применено; в режиме разработки он попадает в консоль.
- *
- * @internal
- */
-export function writeStorage(storage: StorageAdapter, key: string, value: unknown): void {
-  Promise.resolve(storage.set(key, value)).catch(reportStorageError);
-}
+/** Подписки всех хранилищ рантайма: один слушатель события `storage` на всех. */
+const listeners = new Set<StorageListener>();
 
-function reportStorageError(error: unknown): void {
-  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
-    console.warn('[@reformer/core] хранилище уровня не сохранило выбор:', error);
+function onStorageEvent(event: StorageEvent): void {
+  for (const listener of [...listeners]) {
+    const area = event.storageArea;
+    if (event.key === listener.key && (area === null || area === listener.area)) {
+      listener.onChange();
+    }
   }
+}
+
+/** Подписаться на событие `storage`: слушатель окна ставится с первой подпиской и снимается с последней. */
+function listenStorage(listener: StorageListener): () => void {
+  if (listeners.size === 0) window.addEventListener('storage', onStorageEvent);
+  listeners.add(listener);
+  return () => {
+    if (listeners.delete(listener) && listeners.size === 0) {
+      window.removeEventListener('storage', onStorageEvent);
+    }
+  };
 }
 
 /** `localStorage`, если он есть и доступен; иначе `null`. */
