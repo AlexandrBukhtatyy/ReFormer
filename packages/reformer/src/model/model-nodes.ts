@@ -586,16 +586,13 @@ export class ModelGroupNode {
   /**
    * Полная установка: значение ожидается целиком. Ключи, которых в нём нет, остаются прежними —
    * как у {@link patch}, — но в dev о них сообщает предупреждение: неполный объект в `set` — почти
-   * всегда ошибка вызывающего кода, а не намерение.
-   *
-   * Не объект (`null`, `undefined`, примитив) на месте группы — самой этой, вложенной или группы
-   * строки массива, который значение заменяет целиком, — в dev ошибка, и ничего не записывается:
-   * группа такое значение не хранит, и запись молча потерялась бы. В production группа, как и
-   * прежде, остаётся прежней, а остальные поля записываются.
+   * всегда ошибка вызывающего кода, а не намерение. Не объект на месте группы в dev — ошибка до
+   * записи ({@link nonObjectGroups}).
    */
   set(value: unknown): void {
     if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
-      const rejected = nonObjectGroups(this, value, false, true);
+      const rejected: string[] = [];
+      nonObjectGroups(this, value, false, rejected, rejected);
       if (rejected.length > 0) {
         throw new TypeError(
           `[@reformer/core] ${modelPath(this.path)}.set(...): ` +
@@ -620,13 +617,19 @@ export class ModelGroupNode {
 
   /**
    * Частичное обновление: записываются только переданные ключи. Вложенная группа сливается так
-   * же, массив заменяется целиком. Не объект на месте группы группу не меняет — в dev об этом
-   * сообщает предупреждение. Строки массива, который значение заменяет, проверяет сам массив: не
-   * объект на месте группы строки в dev — ошибка (см. {@link ModelArrayNode.set}).
+   * же, массив заменяется целиком. Не объект на месте группы в dev — предупреждение, группа
+   * остаётся прежней; на месте группы строки массива — ошибка до записи ({@link nonObjectRows}).
    */
   patch(value: unknown): void {
     if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
-      const rejected = nonObjectGroups(this, value, true, false);
+      const rows: string[] = [];
+      const rejected = nonObjectGroups(this, value, true, rows);
+      if (rows.length > 0) {
+        throw new TypeError(
+          `[@reformer/core] ${modelPath(this.path)}.patch(...): ` +
+            nonObjectMessage(rows, 'ничего не записано')
+        );
+      }
       if (rejected.length > 0) {
         console.warn(
           `[@reformer/core] ${modelPath(this.path)}.patch(...): ` +
@@ -846,11 +849,8 @@ export class ModelArrayNode {
   /**
    * Новый состав массива. Элемент-объект без части ключей (строка заказа с сервера без колонки,
    * которой там нет) дополняется из шаблона, как у `push`: иначе у строки нет узлов этих полей, и
-   * разметка строки обращается к несуществующему полю.
-   *
-   * Не объект на месте группы прежней строки (`{ address: null }` вместо `{ address: { … } }`) в
-   * dev — ошибка, как при записи в саму группу, и ничего не записывается: иначе группа строки молча
-   * стала бы листом. Строка `null` целиком — законный элемент, не ошибка.
+   * разметка строки обращается к несуществующему полю. Не объект на месте группы строки в dev —
+   * ошибка до записи ({@link nonObjectRows}).
    */
   set(value: unknown): void {
     if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
@@ -899,14 +899,20 @@ export class ModelArrayNode {
 
 /**
  * Пути групп, на место которых значение кладёт не объект: самой группы и вложенных. Ключ, которого
- * в значении нет, и `undefined` при частичном обновлении — «не трогать», а не запись. С `rows`
- * проверяются и строки массивов, которые значение заменяет целиком ({@link nonObjectRows}).
+ * в значении нет, и `undefined` при частичном обновлении — «не трогать», а не запись.
+ *
+ * Группа такое значение не хранит, и запись молча потерялась бы, поэтому в dev `set` группы
+ * бросает и не пишет ничего, а `patch` предупреждает и оставляет группу прежней. В production
+ * проверки нет: группа остаётся прежней, остальные поля записываются.
+ *
+ * @param rows - Куда складывать пути групп строк массивов, которые значение заменяет целиком
+ *   ({@link nonObjectRows}); `undefined` — строки не проверяются.
  */
 function nonObjectGroups(
   group: ModelGroupNode,
   value: unknown,
   partial: boolean,
-  rows: boolean,
+  rows: string[] | undefined,
   found: string[] = []
 ): string[] {
   if (value == null || typeof value !== 'object') {
@@ -917,26 +923,46 @@ function nonObjectGroups(
   for (const [key, node] of group.children) {
     if (node.kind === 'leaf' || !(key in v) || (partial && v[key] === undefined)) continue;
     if (node.kind === 'group') nonObjectGroups(node, v[key], partial, rows, found);
-    else if (rows) nonObjectRows(node, v[key], found);
+    else if (rows) nonObjectRows(node, v[key], rows);
   }
   return found;
 }
 
 /**
- * Пути групп прежних строк, на место которых новый состав массива кладёт не объект. Сверка — с
- * прежней строкой того же индекса: запись в её группу. Строка `null` или новая строка за концом
- * прежних — не запись в группу. С шаблоном `undefined` — «взять из шаблона», а не запись.
+ * Пути групп строк, на место которых новый состав массива кладёт не объект: иначе группа строки
+ * молча стала бы листом. В dev такая запись — ошибка, и ничего не записывается: и присваивание
+ * массива, и `set`/`patch` с ним проверяют все строки до записи.
+ *
+ * Строка, у которой есть прежняя строка-группа того же индекса, сверяется с ней — это запись в её
+ * группы. Новая строка (за концом прежних или на месте строки-листа) собирается из шаблона
+ * `arrayOf`, и сверяется с ним ({@link nonObjectFields}); без шаблона её форма ничем не задана.
+ * Строка `null` целиком — законный элемент. С шаблоном ключ `undefined` — «взять из шаблона».
  */
 function nonObjectRows(array: ModelArrayNode, rows: unknown, found: string[] = []): string[] {
   if (!Array.isArray(rows)) return found;
-  const partial = array.template() !== undefined;
-  array.items.peek().forEach((node, index) => {
+  const blank = array.template();
+  const nodes = array.items.peek();
+  for (let index = 0; index < rows.length; index++) {
     const row: unknown = rows[index];
-    if (node.kind === 'group' && row !== null && typeof row === 'object') {
-      nonObjectGroups(node, row, partial, true, found);
-    }
-  });
+    if (row === null || typeof row !== 'object') continue;
+    const node = nodes[index];
+    if (node?.kind === 'group') nonObjectGroups(node, row, blank !== undefined, found, found);
+    else if (blank) nonObjectFields(blank(), row, joinPath(array.path, index), found);
+  }
   return found;
+}
+
+/**
+ * Пути групп образца новой строки (значения шаблона), на место которых значение кладёт не объект.
+ * `undefined` — «взять из шаблона», а не запись.
+ */
+function nonObjectFields(shape: unknown, value: object, path: string, found: string[]): void {
+  if (!isPlainObject(shape)) return;
+  for (const [key, part] of Object.entries(value)) {
+    if (!isPlainObject(shape[key]) || part === undefined) continue;
+    if (part === null || typeof part !== 'object') found.push(joinPath(path, key));
+    else nonObjectFields(shape[key], part, joinPath(path, key), found);
+  }
 }
 
 /** Идёт ли сборка узлов: вложенные узлы собираются без своей проверки на цикл. */

@@ -316,16 +316,29 @@ describe('замена массива целиком — группы строк
     expect(model.get()).toEqual(before);
   });
 
-  it('patch с такой строкой в dev — та же ошибка от массива', () => {
+  it('patch с такой строкой в dev — ошибка до записи: и поля до массива остаются прежними', () => {
     const model = createOrder();
+    const before = model.get();
 
-    expect(() => model.patch({ rows: withNullGroup() })).toThrow(
-      /в группу model\.rows\.0\.address передан не объект/
+    expect(() => model.patch({ title: 'другой', rows: withNullGroup() })).toThrow(
+      /^\[@reformer\/core\] model\.patch\(\.\.\.\): в группу model\.rows\.0\.address передан не объект.*ничего не записано/
     );
-    expect(model.rows.at(0)?.address.city).toBe('Казань');
+    expect(model.get()).toEqual(before);
   });
 
-  it('строка null, новая строка за концом прежних и полный объект — не ошибка', () => {
+  it('patch: строка массива во вложенной группе тоже проверяется до записи', () => {
+    const model = createModel<{ title: string; order: { rows: Order['rows'] } }>({
+      title: 'заказ',
+      order: { rows: [{ name: 'первая', address: { city: 'Казань' } }] },
+    });
+
+    expect(() => model.patch({ title: 'другой', order: { rows: withNullGroup() } })).toThrow(
+      /в группу model\.order\.rows\.0\.address передан не объект/
+    );
+    expect(model.title).toBe('заказ');
+  });
+
+  it('без шаблона строка null, новая строка за концом прежних и полный объект — не ошибка', () => {
     const model = createOrder();
 
     model.rows = [null, { name: 'вторая', address: null }] as never;
@@ -344,6 +357,44 @@ describe('замена массива целиком — группы строк
     expect(() => {
       model.rows = withNullGroup();
     }).toThrow(/в группу model\.rows\.0\.address передан не объект/);
+  });
+
+  it('с шаблоном новая строка сверяется с ним: за концом прежних и на месте строки null', () => {
+    const model = createOrder(true);
+    const before = model.get();
+
+    // За концом прежних: строки 1 не было — её группы задаёт шаблон.
+    expect(() => {
+      model.rows = [before.rows[0], { name: 'вторая', address: null }] as never;
+    }).toThrow(/в группу model\.rows\.1\.address передан не объект/);
+    expect(() => model.patch({ rows: [null, { name: 'вторая', address: 5 }] as never })).toThrow(
+      /в группу model\.rows\.1\.address передан не объект/
+    );
+    expect(model.get()).toEqual(before);
+
+    // Строка null — законный элемент; новое значение на её месте тоже сверяется с шаблоном.
+    model.rows = [null] as never;
+    expect(() => {
+      model.rows = [{ name: 'снова', address: null }] as never;
+    }).toThrow(/в группу model\.rows\.0\.address передан не объект/);
+
+    // Полная новая строка и строка с undefined на месте группы — без ошибки.
+    model.rows = [null, { name: 'вторая', address: undefined }] as never;
+    expect(model.get().rows).toEqual([null, { name: 'вторая', address: { city: '' } }]);
+  });
+
+  it('вложенная группа шаблона новой строки проверяется на любой глубине', () => {
+    const model = createModel<{ rows: Array<{ contact: { address: { city: string } } }> }>({
+      rows: arrayOf(() => ({ contact: { address: { city: '' } } })),
+    });
+
+    expect(() => {
+      model.rows = [{ contact: { address: null } }] as never;
+    }).toThrow(/в группу model\.rows\.0\.contact\.address передан не объект/);
+    expect(model.get().rows).toEqual([]);
+
+    model.rows = [{ contact: { address: { city: 'Казань' } } }] as never;
+    expect(model.rows.at(0)?.contact.address.city).toBe('Казань');
   });
 
   it('сброс к снимку, в котором группа строки была листом, проходит без ошибки', () => {
