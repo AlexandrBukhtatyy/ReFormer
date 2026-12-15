@@ -91,10 +91,8 @@ class ScopeImpl implements Scope {
     ) {
       silenceRejection(result);
       throw new TypeError(
-        '[@reformer/core] scope.run(fn): fn вернула промис (async-функция?). Область захватывает ' +
-          'только созданное синхронно: реакции после await ей не принадлежат, и dispose() их не ' +
-          'снимет. Создавайте реакции в run до первого await, а асинхронную работу запускайте ' +
-          'без await внутри run или вне области.'
+        '[@reformer/core] scope.run(fn): fn вернула промис (async-функция?). Реакции после await ' +
+          'области не принадлежат, и dispose() их не снимет: создавайте их до первого await.'
       );
     }
     return result;
@@ -333,10 +331,9 @@ export function createStore<T extends object>(setup: (scope: Scope) => T): Store
     silenceRejection(api);
     scope.dispose();
     throw new TypeError(
-      '[@reformer/core] createStore: setup вернул промис (async-функция?). setup должен быть ' +
-        'синхронным: созданное после await области стора не принадлежит, и store.dispose() его ' +
-        'не снимет. Верните API сразу, а загрузку запускайте внутри setup без await — например, ' +
-        'через resource или scope.effect.'
+      '[@reformer/core] createStore: setup вернул промис (async-функция?). Созданное после await ' +
+        'области стора не принадлежит, и store.dispose() его не снимет: верните API сразу, а ' +
+        'загрузку запускайте без await — через resource или scope.effect.'
     );
   }
   if (!isExtensibleObject(api)) {

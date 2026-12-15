@@ -76,9 +76,8 @@ function warnClassInstance(value: object, path: string): void {
   if (warnedClasses.has(proto)) return;
   warnedClasses.add(proto);
   const name = (proto as { constructor?: { name?: string } }).constructor?.name || 'без имени';
-  const at = path === '' ? 'model' : `model.${path}`;
   console.warn(
-    `[@reformer/core] ${at}: экземпляр класса ${name} разобран в группу полей — прототип и ` +
+    `[@reformer/core] ${modelPath(path)}: экземпляр класса ${name} разобран в группу полей — прототип и ` +
       'методы в модели потеряны. Передайте в модель данные (plain-объект), а экземпляр храните ' +
       'вне модели.'
   );
@@ -87,8 +86,8 @@ function warnClassInstance(value: object, path: string): void {
 const joinPath = (base: string, key: string | number): string =>
   base === '' ? String(key) : `${base}.${key}`;
 
-/** Путь узла так, как его пишут в коде: `model`, `model.address`. */
-const modelPath = (path: string): string => (path === '' ? 'model' : `model.${path}`);
+/** Путь узла так, как его пишут в коде: `model`, `model.address`. @internal */
+export const modelPath = (path: string): string => (path === '' ? 'model' : `model.${path}`);
 
 /**
  * Сообщение о записи не объекта в группы: что случилось, чем кончилось (`outcome`) и как хранить
@@ -98,8 +97,8 @@ function nonObjectMessage(paths: readonly string[], outcome: string): string {
   return (
     `${paths.length === 1 ? 'в группу' : 'в группы'} ${paths.map(modelPath).join(', ')} ` +
     `передан не объект (null, undefined или примитив) — ${outcome}. Группа хранит только объект ` +
-    'своих полей, их состав задан начальным значением модели. Поле, которое бывает null, задайте ' +
-    'в начальном значении как null — тогда это лист, и объект хранится в нём целиком.'
+    'своих полей. Поле, которое бывает null, начните с null: тогда это лист, и объект хранится в ' +
+    'нём целиком.'
   );
 }
 
@@ -231,8 +230,8 @@ function cycleErrorOr(error: unknown, values: readonly unknown[], path?: string)
     if (cycle) {
       return new TypeError(
         `[@reformer/core] циклическая структура: ${label(cycle.at)} ссылается на ` +
-          `${label(cycle.target)}. Модель хранит данные без циклов — plain-объекты, массивы и ` +
-          'листья; DOM-элемент, ref компонента или объект с обратной ссылкой держите вне модели.'
+          `${label(cycle.target)}. DOM-элемент, ref компонента и объект с обратной ссылкой ` +
+          'держите вне модели.'
       );
     }
   }
@@ -787,10 +786,9 @@ export class ModelArrayNode {
    * другой индекс, и вызывающий код получал бы путь, которого не просил.
    */
   private beyondEnd(op: string, index: number, last: number): RangeError {
-    const at = this.path === '' ? 'model' : `model.${this.path}`;
     const length = this.items.peek().length;
     return new RangeError(
-      `[@reformer/core] ${at}.${op}: индекс ${index} за концом массива (длина ${length}, ` +
+      `[@reformer/core] ${modelPath(this.path)}.${op}: индекс ${index} за концом массива (длина ${length}, ` +
         `наибольший допустимый — ${last}).` +
         (op.startsWith('insertAt') ? ' Добавить в конец — push(…) или insertAt(length, …).' : '')
     );

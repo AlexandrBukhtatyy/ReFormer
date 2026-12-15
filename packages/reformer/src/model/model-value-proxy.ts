@@ -18,6 +18,7 @@ import {
   ModelArrayNode,
   MODEL_METHODS,
   blankFrom,
+  modelPath,
   isIndexKey,
   leafOfSignal,
 } from './model-nodes';
@@ -111,7 +112,6 @@ function arrayValueProxy(arr: ModelArrayNode): any {
       return undefined;
     },
     set: (_target, key, value) => {
-      const at = arr.path === '' ? 'model' : `model.${arr.path}`;
       if (typeof key === 'string' && isIndexKey(key)) {
         const item = arr.items.peek()[Number(key)];
         if (item) {
@@ -119,11 +119,12 @@ function arrayValueProxy(arr: ModelArrayNode): any {
           return true;
         }
         throw new TypeError(
-          `[@reformer/core] ${at}[${key}]: элемента нет — добавляйте через push(…) / insertAt(…).`
+          `[@reformer/core] ${modelPath(arr.path)}[${key}]: элемента нет — добавляйте через ` +
+            'push(…) / insertAt(…).'
         );
       }
       throw new TypeError(
-        `[@reformer/core] ${at}: запись в «${String(key)}» невозможна — элементы пишутся по ` +
+        `[@reformer/core] ${modelPath(arr.path)}: запись в «${String(key)}» невозможна — элементы пишутся по ` +
           'индексу или через push / insertAt / removeAt / move / swap / clear.'
       );
     },
@@ -204,9 +205,8 @@ export function makeFormModel(group: ModelGroupNode): any {
         }
         // Бросаем сами: `return false` — TypeError движка без пояснения в строгом режиме и молча
         // потерянная запись в нестрогом.
-        const at = group.path === '' ? 'model' : `model.${group.path}`;
         throw new TypeError(
-          `[@reformer/core] ${at}: поля «${String(key)}» в модели нет — запись невозможна. ` +
+          `[@reformer/core] ${modelPath(group.path)}: поля «${String(key)}» в модели нет — запись невозможна. ` +
             'Состав полей задаёт начальное значение модели' +
             (typeof key === 'string' && MODEL_METHODS.has(key)
               ? `; «${key}» — метод API модели.`
