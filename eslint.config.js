@@ -309,8 +309,33 @@ export default defineConfig([
     },
   },
 
-  // Уровни над моделью (src/{levels,theme,language,table,resource,auth,permissions,notifications,
-  // router,persist,undo}): строятся на модели, сигналах и наборе уровня (src/levels), без формы,
+  // Набор уровня (src/levels): строится только на модели (src/model, проверка среды
+  // src/runtime-environment) и сигналах. Ни уровней, ни их токенов, ни загрузки (resource), ни
+  // формы, локализации, контейнера и платформ — на наборе стоят уровни, а не наоборот. Запрет —
+  // регулярным выражением на любой выход из каталога, кроме модели: так под него попадают и
+  // каталоги, которых ещё нет. Каталог плоский, поэтому `../` из него — всегда выход наружу.
+  {
+    files: ['packages/reformer/src/levels/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^\\.\\./(?!model(?:/|$)|runtime-environment$)',
+              message:
+                'Набор уровня (src/levels) импортирует только модель: уровни, их токены, загрузка ' +
+                '(resource), форма, локализация, контейнер и платформы стоят над ним.',
+            },
+          ],
+          paths: NO_REACT_PATHS,
+        },
+      ],
+    },
+  },
+
+  // Уровни над моделью (src/{theme,language,table,resource,auth,permissions,notifications,router,
+  // persist,undo}): строятся на модели, сигналах и наборе уровня (src/levels), без формы,
   // React и платформ, и не импортируют друг друга — их связывает модель приложения, правила и
   // зависимости по токенам. Чужой уровень виден только через свой `token.ts` (`../auth/token`):
   // токен — ключ и тип лица, без реализации. Таблица опирается на загрузку (resource) — это
@@ -318,7 +343,6 @@ export default defineConfig([
   // инструменты (src/devtools) стоят над уровнями — уровни о них не знают.
   {
     files: [
-      'packages/reformer/src/levels/**/*.ts',
       'packages/reformer/src/theme/**/*.ts',
       'packages/reformer/src/language/**/*.ts',
       'packages/reformer/src/table/**/*.ts',
