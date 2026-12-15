@@ -325,6 +325,15 @@ describe('createStore', () => {
     expect(() => createScope().run(() => hostile)).toThrow(/fn вернула промис/);
   });
 
+  it('then «ленивого» thenable не вызывается: работа на нём не запускается после ошибки', () => {
+    // Построитель запроса: работа начинается, только когда у него вызвали then.
+    const lazy = { then: vi.fn() };
+
+    expect(() => createStore(() => lazy)).toThrow(/createStore: setup вернул промис/);
+    expect(() => createScope().run(() => lazy)).toThrow(/fn вернула промис/);
+    expect(lazy.then).not.toHaveBeenCalled();
+  });
+
   it('thenable без async-функции — тоже промис', () => {
     const thenable = { then: (resolve: (value: unknown) => void) => resolve({}) };
     expect(() => createStore(() => thenable)).toThrow(/setup вернул промис/);

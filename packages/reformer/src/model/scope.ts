@@ -152,15 +152,13 @@ const isThenable = (value: unknown): boolean =>
 
 /**
  * Погасить отказ промиса, который область отбросила: об этом промисе уже сообщает ошибка, и его
- * поздний отказ не должен всплыть вторым сбоем — `unhandledRejection` без связи с причиной. Если
- * `then` чужого thenable бросит сам, сообщение о промисе важнее — исключение `then` глотается.
+ * поздний отказ не должен всплыть вторым сбоем — `unhandledRejection` без связи с причиной.
+ *
+ * Только у промиса: `unhandledRejection` бывает лишь у него. Чужой thenable `then` не вызывается —
+ * «ленивый» (построитель запроса) запустил бы на нём работу уже после ошибки разработчика.
  */
 function silenceRejection(thenable: unknown): void {
-  try {
-    (thenable as PromiseLike<unknown>).then(undefined, noop);
-  } catch {
-    // См. выше: ошибка о промисе уже летит вызывающему.
-  }
+  if (thenable instanceof Promise) thenable.then(undefined, noop);
 }
 
 /**
