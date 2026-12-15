@@ -158,6 +158,12 @@ export function useSignalSubscription<
     cacheRef.current = { ...initialValues, __snapshot: null, __used: new Set() } as CacheType;
   }
 
+  // subscriptionKey намеренно не читается в теле — он здесь КЛЮЧ ИДЕНТИЧНОСТИ подписки (см. JSDoc
+  // параметра). Убрать его (как предлагает автофикс) значит получить subscribe, созданный один раз
+  // навсегда: подмена контрола на другой узел перестанет пересоздавать effect. Тот же приём ниже
+  // у getSnapshot. Пояснение и отключение правила — над вызовом, а не в списке зависимостей:
+  // комментарий внутри выражения сборка оставляет в пакете.
+  /* eslint-disable react-hooks/exhaustive-deps */
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
       let isFirstRun = true;
@@ -192,13 +198,9 @@ export function useSignalSubscription<
 
       return dispose;
     },
-    // subscriptionKey намеренно не читается в теле — он здесь КЛЮЧ ИДЕНТИЧНОСТИ подписки (см. JSDoc
-    // параметра). Убрать его (как предлагает автофикс) значит получить subscribe, созданный один раз
-    // навсегда: подмена контрола на другой узел перестанет пересоздавать effect. Тот же приём ниже
-    // у getSnapshot.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [subscriptionKey]
   );
+  /* eslint-enable react-hooks/exhaustive-deps */
 
   const getSnapshot = useCallback((): TSnapshot => {
     const cache = cacheRef.current!;

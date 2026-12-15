@@ -49,6 +49,9 @@ function useFieldControl<T>(control: FormControl<T>): FieldControlState<T> {
     path: control.path,
   };
 
+  // `componentProps` сравнивается поверхностно: `updateComponentProps` всегда отдаёт новый объект,
+  // а те же значения поле не перерисовывают. `path` — в подписке, потому что путь строки массива
+  // меняется с её индексом, а из него выводят `data-testid` и `id`.
   const configs: SignalConfig<keyof typeof signals>[] = [
     { key: 'value' },
     { key: 'disabled' },
@@ -60,9 +63,7 @@ function useFieldControl<T>(control: FormControl<T>): FieldControlState<T> {
     { key: 'dirty' },
     { key: 'shouldShowError' },
     { key: 'shouldShowIssues' },
-    // `updateComponentProps` всегда отдаёт новый объект: те же значения поле не перерисовывают.
     { key: 'componentProps', useShallowObjectEqual: true },
-    // Путь строки массива меняется с её индексом: из него выводят `data-testid` и `id`.
     { key: 'path' },
   ];
 
@@ -413,14 +414,15 @@ export function useFormControl(
   // Rules of Hooks: каждая ветка вызывает ОДИНАКОВУЮ последовательность хуков
   // (useSignalSubscription), поэтому переключение control между undefined / полем / массивом
   // НЕ меняет число/порядок хуков (иначе React крашит «Rendered more hooks than previous render»).
+  // Правило отключено на весь оператор, а не перед каждой веткой: комментарий внутри выражения
+  // сборка оставляет в пакете.
+  /* eslint-disable react-hooks/rules-of-hooks */
   const state = !control
-    ? // eslint-disable-next-line react-hooks/rules-of-hooks
-      useEmptyControl()
+    ? useEmptyControl()
     : isFormArray(control)
-      ? // eslint-disable-next-line react-hooks/rules-of-hooks
-        useArrayControl(control)
-      : // eslint-disable-next-line react-hooks/rules-of-hooks
-        useFieldControl(control);
+      ? useArrayControl(control)
+      : useFieldControl(control);
+  /* eslint-enable react-hooks/rules-of-hooks */
 
   // Описатели сообщений (`msg('profile.email.label')`) в `componentProps` раскрываются по активной
   // локали: подпись, плейсхолдер и подписи опций приходят компоненту строками. Хук — после ветвления,

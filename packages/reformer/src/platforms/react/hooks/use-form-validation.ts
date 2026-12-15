@@ -76,10 +76,11 @@ export function useFormValidation<T>(args: UseFormValidationArgs<T>): UseFormVal
   // Арм реактивной стратегии только на клиенте (эффект не бежит при SSR); cleanup → dispose.
   useEffect(() => controller.start(), [controller]);
 
+  // Снимок для SSR — false: на сервере прогон не идёт.
   const isValidating = useSyncExternalStore(
     useCallback((onChange) => controller.validating.subscribe(onChange), [controller]),
     () => controller.validating.peek(),
-    () => false // SSR: прогон не идёт
+    () => false
   );
 
   const submit = useCallback(
