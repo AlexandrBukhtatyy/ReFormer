@@ -21,6 +21,7 @@ import {
   type ThemePreference,
   type ThemeTarget,
 } from './adapters';
+import { themeScript, type ThemeScriptOptions } from './inline-script';
 
 /**
  * Настройки {@link createTheme} и {@link themeLevel}.
@@ -38,10 +39,21 @@ export interface ThemeOptions {
   /** Системная тема. По умолчанию {@link mediaQuerySystemTheme}; `null` — система светлая. */
   system?: SystemThemeSource | null;
   /**
-   * Куда применять тему. По умолчанию — {@link documentTheme} на документе окружения; `null` —
-   * DOM не трогать.
+   * Куда применять тему. По умолчанию — {@link documentTheme} на документе окружения с маркером
+   * из `attribute` и `colorScheme`; `null` — DOM не трогать.
    */
   target?: ThemeTarget | null;
+  /**
+   * Маркер тёмной темы на корне: `'class'` — класс `dark`, `'data-theme'` — атрибут. Его ставят
+   * цель по умолчанию и {@link Theme.inlineScript}. С явной `target` задайте тот же маркер, что у
+   * неё: иначе скрипт против мигания поставит другой. По умолчанию `'class'`.
+   */
+  attribute?: 'class' | 'data-theme';
+  /**
+   * Ставить `color-scheme`: так делают цель по умолчанию и {@link Theme.inlineScript}. По умолчанию
+   * `true`.
+   */
+  colorScheme?: boolean;
   /**
    * Где помнить выбор пользователя. Не задано — хранилище окружения приложения; вне приложения
    * его нет, и выбор живёт до перезагрузки. `null` — не помнить.
@@ -67,6 +79,16 @@ export interface Theme {
   set(preference: ThemePreference): void;
   /** Переключить действующую тему на противоположную (выбор становится явным). */
   toggle(): void;
+  /**
+   * Код скрипта против мигания для `<head>` (без тега `<script>`): до первой отрисовки ставит на
+   * `<html>` маркер действующей темы — сохранённый выбор, а без него выбор уровня на момент
+   * вызова; «как в системе» — по `prefers-color-scheme`. Ключ хранилища, маркер и `color-scheme` —
+   * из опций уровня. Безопасен для вставки в `<script>`: `</script>` в ключе экранирован.
+   *
+   * @param options - Где скрипт читает сохранённый выбор.
+   * @returns Код скрипта.
+   */
+  inlineScript(options?: ThemeScriptOptions): string;
   /** Снять подписки (система, хранилище) и перестать применять тему. Маркер с корня не снимается. */
   dispose(): void;
 }
@@ -93,6 +115,7 @@ const parsePreference = (value: unknown): ThemePreference | undefined =>
  * // Сервер: setup без старта — ни matchMedia, ни хранилища, ни документа.
  * const theme = createLevel(themeLevel({ initial: 'dark' }), { env: { ssr: true } });
  * theme.resolved.value; // 'dark'
+ * const head = `<script>${theme.inlineScript()}</script>`;
  * theme.dispose();
  * ```
  *
@@ -131,7 +154,9 @@ export const themeLevel = defineLevel({
       () => {
         // Документ окружения, а не глобальный: в приложении его задаёт env (Shadow DOM, тесты).
         const root = ctx.env.document?.documentElement;
-        return root ? documentTheme({ root }) : null;
+        return root
+          ? documentTheme({ root, attribute: options.attribute, colorScheme: options.colorScheme })
+          : null;
       }
     );
 
@@ -145,6 +170,19 @@ export const themeLevel = defineLevel({
       toggle: ctx.command('toggle', (): void => {
         choice.write.value = resolved.peek() === 'dark' ? 'light' : 'dark';
       }),
+      inlineScript(scriptOptions = {}) {
+        // По умолчанию скрипт читает хранилище, только если уровень помнит выбор: иначе скрипт
+        // поставил бы сохранённую когда-то тему, а уровень на старте — свою.
+        const storage = options.storage !== undefined ? options.storage : ctx.env.storage;
+        return themeScript({
+          key: storageKey,
+          storage:
+            scriptOptions.storage !== undefined ? scriptOptions.storage : storage && 'localStorage',
+          fallback: preference.peek(),
+          attribute: options.attribute ?? 'class',
+          colorScheme: options.colorScheme ?? true,
+        });
+      },
     };
   },
 });

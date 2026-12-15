@@ -8073,7 +8073,7 @@ npm install @reformer/core
 | `@reformer/core/model`                             | модель без форм: `createModel`, `arrayOf`, `modelOf`, value-операции, `deepEqual`; стор приложения: `createStore`, `createScope`, `onScopeDispose`, `shallowEqual`, `signalFrom`, `defineBehavior` |
 | `@reformer/core/signals`                           | `signal`, `computed`, `effect`, `batch`, `untracked`, `isSignal` — единственная копия реактивного рантайма        |
 | `@reformer/core/resource`                          | `resource` — загрузка по реактивному ключу, устаревший запрос отменяется                                           |
-| `@reformer/core/theme`                             | `createTheme`, `themeLevel` — уровень темы: `light`, `dark`, `system`, привязка к полю модели                       |
+| `@reformer/core/theme`                             | `createTheme`, `themeLevel` — тема `light`, `dark`, `system` над полем модели, `inlineScript()` против мигания     |
 | `@reformer/core/language`                          | `createLanguage` — уровень языка: загрузка словаря, `<html lang>`, направление текста                               |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим           |
 | `@reformer/core/app`                               | `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart` |
@@ -8612,11 +8612,14 @@ createTheme({
   initial?: ThemePreference, // 'system'
   system?: SystemThemeSource | null, // mediaQuerySystemTheme(); null — светлая
   target?: ThemeTarget | null, // documentTheme() на env.document; null — DOM не трогать
+  attribute?: 'class' | 'data-theme', // маркер цели по умолчанию и inlineScript(); 'class'
+  colorScheme?: boolean, // color-scheme у цели по умолчанию и inlineScript(); true
   storage?: StorageAdapter | null, // не задано — env.storage (вне приложения — нет)
   storageKey?: string, // 'reformer.theme'
-}): Theme; // preference, system, resolved, set, toggle, dispose
+}): Theme; // preference, system, resolved, set, toggle, inlineScript, dispose
 
 themeLevel(options?: ThemeOptions): LevelSpec; // то же для приложения, 'reformer/theme@1'
+theme.inlineScript({ storage?: 'localStorage' | 'sessionStorage' | 'cookie' | null }): string;
 
 documentTheme({ root?, attribute?: 'class' | 'data-theme', colorScheme?: boolean });
 mediaQuerySystemTheme(); fixedSystemTheme(initial?); isThemePreference(value);
@@ -8650,15 +8653,38 @@ function ThemeToggle() {
 
 ### Без мигания до гидратации (SSR, статический сайт)
 
-```html
-<script>
-  try {
-    var p = JSON.parse(localStorage.getItem('reformer.theme'));
-    var dark = p === 'dark' || (p !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.classList.toggle('dark', dark);
-  } catch (e) {}
-</script>
+Уровень применяет тему на старте — после гидратации. Чтобы страница не показалась светлой и не
+перекрасилась, в `<head>` ставится скрипт `theme.inlineScript()`: он синхронно делает то же, что
+уровень на старте. Ключ хранилища, маркер (`class` или `data-theme`) и `color-scheme` — из опций
+уровня, поэтому скрипт и уровень не расходятся.
+
+```tsx
+// Сервер: уровень без старта — ни хранилища, ни matchMedia, ни документа.
+import { createLevel, webStorage } from '@reformer/core/app';
+import { themeLevel } from '@reformer/core/theme';
+
+const theme = createLevel(themeLevel({ attribute: 'data-theme', storage: webStorage() }), {
+  env: { ssr: true },
+});
+
+export function Head({ nonce }: { nonce: string }) {
+  return (
+    <head>
+      <script nonce={nonce} dangerouslySetInnerHTML={{ __html: theme.inlineScript() }} />
+    </head>
+  );
+}
 ```
+
+- Скрипт читает сохранённый выбор там же, где его пишет уровень: по умолчанию `localStorage` (если
+  уровень помнит выбор), без хранилища — выбор уровня на момент вызова (`initial` или поле модели).
+- **SSR с хранилищем на cookie** — `theme.inlineScript({ storage: 'cookie' })`: скрипт читает cookie
+  с именем `storageKey`, значение в JSON или строкой (`theme=dark`, `theme=%22dark%22`). Cookie
+  приходит и серверу с запросом, а `localStorage` ему не виден.
+- Скрипт безопасен для вставки: `</script>` в ключе экранирован, отказ хранилища и среда без
+  `matchMedia` его не роняют. Тег `<script>` (и CSP-`nonce`) ставит приложение.
+- С явной `target: documentTheme({ attribute: 'data-theme' })` задайте тот же `attribute` в опциях
+  уровня: скрипт берёт маркер оттуда.
 
 ### Тесты и сервер
 
@@ -8690,6 +8716,14 @@ onServer.system.value; // 'light'
 ```tsx
 // ❌ <ThemeContext.Provider value={theme}> ради чтения
 // ✅ useSignalSnapshot(app.theme.resolved) — компонент перерисуется только при смене темы
+```
+
+### Рукописный скрипт против мигания
+
+```html
+<!-- ❌ ключ 'reformer.theme' и маркер class зашиты: свой storageKey или data-theme — и скрипт
+     ставит не то, что уровень после старта (мигание и смена маркера) -->
+<!-- ✅ <script>${theme.inlineScript()}</script> — ключ, маркер и color-scheme из опций уровня -->
 ```
 
 ### Тема из хранилища до старта
@@ -18569,6 +18603,16 @@ export interface Theme {
   set(preference: ThemePreference): void;
   /** Переключить действующую тему на противоположную (выбор становится явным). */
   toggle(): void;
+  /**
+   * Код скрипта против мигания для `<head>` (без тега `<script>`): до первой отрисовки ставит на
+   * `<html>` маркер действующей темы — сохранённый выбор, а без него выбор уровня на момент
+   * вызова; «как в системе» — по `prefers-color-scheme`. Ключ хранилища, маркер и `color-scheme` —
+   * из опций уровня. Безопасен для вставки в `<script>`: `</script>` в ключе экранирован.
+   *
+   * @param options - Где скрипт читает сохранённый выбор.
+   * @returns Код скрипта.
+   */
+  inlineScript(options?: ThemeScriptOptions): string;
   /** Снять подписки (система, хранилище) и перестать применять тему. Маркер с корня не снимается. */
   dispose(): void;
 }
@@ -18616,6 +18660,7 @@ import { themeLevel } from '@reformer/core/theme';
 // Сервер: setup без старта — ни matchMedia, ни хранилища, ни документа.
 const theme = createLevel(themeLevel({ initial: 'dark' }), { env: { ssr: true } });
 theme.resolved.value; // 'dark'
+const head = `<script>${theme.inlineScript()}</script>`;
 theme.dispose();
 ```
 
@@ -18640,10 +18685,21 @@ export interface ThemeOptions {
   /** Системная тема. По умолчанию {@link mediaQuerySystemTheme}; `null` — система светлая. */
   system?: SystemThemeSource | null;
   /**
-   * Куда применять тему. По умолчанию — {@link documentTheme} на документе окружения; `null` —
-   * DOM не трогать.
+   * Куда применять тему. По умолчанию — {@link documentTheme} на документе окружения с маркером
+   * из `attribute` и `colorScheme`; `null` — DOM не трогать.
    */
   target?: ThemeTarget | null;
+  /**
+   * Маркер тёмной темы на корне: `'class'` — класс `dark`, `'data-theme'` — атрибут. Его ставят
+   * цель по умолчанию и {@link Theme.inlineScript}. С явной `target` задайте тот же маркер, что у
+   * неё: иначе скрипт против мигания поставит другой. По умолчанию `'class'`.
+   */
+  attribute?: 'class' | 'data-theme';
+  /**
+   * Ставить `color-scheme`: так делают цель по умолчанию и {@link Theme.inlineScript}. По умолчанию
+   * `true`.
+   */
+  colorScheme?: boolean;
   /**
    * Где помнить выбор пользователя. Не задано — хранилище окружения приложения; вне приложения
    * его нет, и выбор живёт до перезагрузки. `null` — не помнить.
@@ -18668,6 +18724,45 @@ export type ThemePreference = ThemeKind | 'system';
 ```
 
 _Source: src/theme/adapters.ts_
+
+### ThemeScriptOptions
+
+**Kind:** `interface`
+
+Настройки {@link Theme.inlineScript}.
+
+**Signature:**
+```typescript
+export interface ThemeScriptOptions {
+  /**
+   * Где скрипт читает сохранённый выбор. По умолчанию `'localStorage'`, если уровень помнит выбор
+   * (опция `storage` или хранилище окружения приложения), иначе `null`. Уровень с хранилищем на
+   * cookie передаёт `'cookie'`.
+   */
+  storage?: ThemeScriptStorage;
+}
+```
+
+_Source: src/theme/inline-script.ts_
+
+### ThemeScriptStorage
+
+**Kind:** `type`
+
+Где скрипт против мигания читает сохранённый выбор.
+
+- `'localStorage'`, `'sessionStorage'` — Web Storage, значение в JSON (как пишет `webStorage`).
+- `'cookie'` — cookie с именем ключа хранилища: значение в JSON или строкой, закодированное
+  `encodeURIComponent` или нет (`theme=dark`, `theme=%22dark%22`). Для SSR: сервер и клиент
+  читают выбор из одного места.
+- `null` — ничего не читать: действует выбор уровня на момент вызова.
+
+**Signature:**
+```typescript
+export type ThemeScriptStorage = 'localStorage' | 'sessionStorage' | 'cookie' | null;
+```
+
+_Source: src/theme/inline-script.ts_
 
 ### ThemeTarget
 

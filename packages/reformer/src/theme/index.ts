@@ -2,7 +2,8 @@
  * `@reformer/core/theme` — уровень темы над моделью приложения.
  *
  * - `createTheme({ preference?, system?, target?, storage? })` — выбор пользователя
- *   (`light | dark | system`), тема системы и действующая тема сигналами; команды `set`/`toggle`.
+ *   (`light | dark | system`), тема системы и действующая тема сигналами; команды `set`/`toggle`;
+ *   `inlineScript()` — скрипт против мигания для `<head>` из конфига уровня.
  * - `themeLevel(options)` — тот же уровень для приложения (`@reformer/core/app`): `setup` чистый,
  *   хранилище, система и документ — только на старте.
  * - Адаптеры: `mediaQuerySystemTheme` (`prefers-color-scheme`), `fixedSystemTheme` (тесты, SSR),
@@ -19,6 +20,7 @@
 
 export { createTheme, themeLevel } from './create-theme';
 export type { Theme, ThemeOptions } from './create-theme';
+export type { ThemeScriptOptions, ThemeScriptStorage } from './inline-script';
 export {
   documentTheme,
   fixedSystemTheme,

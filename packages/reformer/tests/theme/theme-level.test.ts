@@ -5,8 +5,8 @@
  * `setup` темы только объявляет: на сервере и до гидратации он не читает хранилище, системную
  * тему и документ и не пишет в привязанное поле модели. Всё это делает старт — `onStart`, только на
  * клиенте: восстановление выбора (команда `restore`), подписка на систему, применение к документу.
- * Ещё здесь — снимок своего выбора, трассировка команд, перезапуск (`StrictMode`) и окружение
- * приложения (хранилище, документ).
+ * Ещё здесь — снимок своего выбора, трассировка команд, перезапуск (`StrictMode`), окружение
+ * приложения (хранилище, документ) и скрипт против мигания `inlineScript()` из конфига уровня.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -260,6 +260,21 @@ describe('themeLevel — окружение приложения', () => {
     level.dispose();
   });
 
+  it('маркер и color-scheme цели по умолчанию — из опций уровня', () => {
+    const level = build({
+      system: null,
+      initial: 'dark',
+      attribute: 'data-theme',
+      colorScheme: false,
+    });
+    level.start();
+    const root = document.documentElement;
+    expect(root.getAttribute('data-theme')).toBe('dark');
+    expect(root.classList.contains('dark')).toBe(false);
+    expect(root.style.colorScheme).toBe('');
+    level.dispose();
+  });
+
   it('env.document: null — документ не трогается', () => {
     const level = build({ system: null, initial: 'dark' }, { env: { document: null } });
     level.start();
@@ -278,5 +293,137 @@ describe('themeLevel — окружение приложения', () => {
     documentTheme({ root })!.apply('dark');
     expect(root.classList.contains('dark')).toBe(true);
     expect(root.style.colorScheme).toBe('dark');
+  });
+});
+
+/** Выполнить скрипт против мигания на текущем документе — как его выполнит браузер в `<head>`. */
+function runScript(script: string): void {
+  new Function(script)();
+}
+
+/** Подменить `matchMedia`: системная тема скрипта. */
+function stubSystem(dark: boolean): void {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({ matches: dark }))
+  );
+}
+
+/** Подменить `document.cookie` на чтение. */
+function stubCookie(value: string): void {
+  Object.defineProperty(document, 'cookie', { configurable: true, get: () => value });
+}
+
+describe('themeLevel — inlineScript()', () => {
+  afterEach(() => {
+    delete (document as { cookie?: string }).cookie;
+  });
+
+  /** Скрипт уровня на сервере: setup без старта, как при рендере страницы. */
+  function scriptOf(options: ThemeOptions, env: Partial<AppEnv> = {}, script = {}): string {
+    const theme = createLevel(themeLevel(options), { env: { ssr: true, ...env } });
+    const code = theme.inlineScript(script);
+    theme.dispose();
+    return code;
+  }
+
+  it('без хранилища — выбор уровня на момент вызова; «как в системе» — по matchMedia', () => {
+    stubSystem(true);
+    localStorage.setItem('reformer.theme', '"light"'); // уровень ничего не помнит — скрипт тоже
+    runScript(scriptOf({}));
+    const root = document.documentElement;
+    expect(root.classList.contains('dark')).toBe(true);
+    expect(root.style.colorScheme).toBe('dark');
+
+    const model = createModel({ settings: { theme: 'light' as ThemePreference } });
+    runScript(scriptOf({ preference: model.$.settings.theme }));
+    expect(root.classList.contains('dark')).toBe(false);
+    expect(root.style.colorScheme).toBe('light');
+  });
+
+  it('с хранилищем — localStorage по ключу из конфига; негодное значение — выбор уровня', () => {
+    stubSystem(false);
+    localStorage.setItem('ui.theme', '"dark"');
+    const script = scriptOf({ storage: webStorage(), storageKey: 'ui.theme' });
+    expect(script).toContain('"ui.theme"');
+    runScript(script);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+    localStorage.setItem('ui.theme', '"blue"');
+    runScript(scriptOf({ storageKey: 'ui.theme', initial: 'light' }, { storage: webStorage() }));
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+    localStorage.setItem('ui.theme', '{битый');
+    runScript(scriptOf({ storage: webStorage(), storageKey: 'ui.theme', initial: 'dark' }));
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+  });
+
+  it('sessionStorage и отказ хранилища: скрипт не бросает и ставит маркер', () => {
+    sessionStorage.setItem('reformer.theme', '"dark"');
+    runScript(scriptOf({ storage: webStorage(sessionStorage) }, {}, { storage: 'sessionStorage' }));
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    runScript(scriptOf({ storage: webStorage(), initial: 'light' }));
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('маркер data-theme и color-scheme: false — из опций уровня', () => {
+    stubSystem(false);
+    const root = document.documentElement;
+    runScript(scriptOf({ initial: 'dark', attribute: 'data-theme', colorScheme: false }));
+    expect(root.getAttribute('data-theme')).toBe('dark');
+    expect(root.classList.contains('dark')).toBe(false);
+    expect(root.style.colorScheme).toBe('');
+    runScript(scriptOf({ attribute: 'data-theme' })); // система светлая
+    expect(root.getAttribute('data-theme')).toBe('light');
+    expect(root.style.colorScheme).toBe('light');
+  });
+
+  it('cookie (SSR): значение в JSON или строкой, закодированное или нет', () => {
+    stubSystem(false);
+    const cookie = { storage: 'cookie' as const };
+    const root = document.documentElement;
+    stubCookie('a=1; reformer.theme=%22dark%22; b=2');
+    runScript(scriptOf({}, { storage: webStorage() }, cookie));
+    expect(root.classList.contains('dark')).toBe(true);
+
+    stubCookie('reformer.theme=light');
+    runScript(scriptOf({ initial: 'dark' }, {}, cookie));
+    expect(root.classList.contains('dark')).toBe(false);
+
+    stubCookie('xreformer.theme=dark; reformer.theme=%E0%A4%A'); // битое кодирование — выбор уровня
+    runScript(scriptOf({ initial: 'light' }, {}, cookie));
+    expect(root.classList.contains('dark')).toBe(false);
+
+    stubCookie('');
+    runScript(scriptOf({ initial: 'dark' }, {}, cookie));
+    expect(root.classList.contains('dark')).toBe(true);
+  });
+
+  it('storage: null — скрипт не читает хранилище даже у уровня с хранилищем', () => {
+    localStorage.setItem('reformer.theme', '"dark"');
+    const script = scriptOf({ storage: webStorage(), initial: 'light' }, {}, { storage: null });
+    expect(script).not.toContain('reformer.theme');
+    runScript(script);
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('без matchMedia «как в системе» — светлая, как у уровня', () => {
+    vi.stubGlobal('matchMedia', undefined);
+    runScript(scriptOf({}));
+    expect(document.documentElement.style.colorScheme).toBe('light');
+  });
+
+  it('ключ с </script> не закрывает тег, но читается тем же', () => {
+    const key = '</script><script>alert(1)</script>';
+    const script = scriptOf({ storage: webStorage(), storageKey: key });
+    expect(script).not.toContain('</script');
+    stubSystem(false);
+    localStorage.setItem(key, '"dark"');
+    runScript(script);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
   });
 });

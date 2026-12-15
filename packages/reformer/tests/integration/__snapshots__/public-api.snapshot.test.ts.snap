@@ -440,6 +440,8 @@ exports[`public API — входы сабпатов > PA-02 · ./theme — им�
   "ThemeKind": "тип",
   "ThemeOptions": "тип",
   "ThemePreference": "тип",
+  "ThemeScriptOptions": "тип",
+  "ThemeScriptStorage": "тип",
   "ThemeTarget": "тип",
   "createTheme": "функция",
   "documentTheme": "функция",
