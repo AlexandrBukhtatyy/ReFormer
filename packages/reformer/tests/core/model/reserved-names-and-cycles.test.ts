@@ -175,6 +175,15 @@ describe('циклические структуры — ошибка с путё
     );
   });
 
+  it('объект с циклом в листе строки массива: снимок называет путь от модели', () => {
+    const model = createModel<{ rows: unknown[] }>({ rows: ['первая', null] });
+    (model.rows as unknown as unknown[])[1] = selfReferencing();
+
+    expect(() => model.captureInitial()).toThrow(
+      /циклическая структура: model\.rows\.1\.self ссылается на model\.rows\.1\./
+    );
+  });
+
   it('deepEqual двух циклических значений — путь от значения', () => {
     expect(() => deepEqual(selfReferencing(), selfReferencing())).toThrow(
       /циклическая структура: значение\.self ссылается на значение\./

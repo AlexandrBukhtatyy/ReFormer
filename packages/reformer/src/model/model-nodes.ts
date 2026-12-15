@@ -866,7 +866,8 @@ export class ModelArrayNode {
     this.set(clone(this.initial));
   }
   captureInitial(): void {
-    this.initial = clone(this.peek());
+    // Путь — для сообщения о цикле: лист строки пишут целиком, и объект в нём бывает циклическим.
+    this.initial = clone(this.peek(), this.path);
   }
   /** Элементы точки отсчёта — копия: правка полученного снимок не трогает. */
   reference(): unknown[] {
