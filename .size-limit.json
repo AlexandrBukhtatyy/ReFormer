@@ -40,6 +40,15 @@
     "limit": "6 kB"
   },
   {
+    "name": "@reformer/core (app: набор уровня)",
+    "path": [
+      "packages/reformer/dist/app.js",
+      "packages/reformer/dist/levels-*.js",
+      "packages/reformer/dist/storage-*.js"
+    ],
+    "limit": "3.5 kB"
+  },
+  {
     "name": "@reformer/core (i18n only)",
     "path": "packages/reformer/dist/i18n.js",
     "limit": "4 kB"

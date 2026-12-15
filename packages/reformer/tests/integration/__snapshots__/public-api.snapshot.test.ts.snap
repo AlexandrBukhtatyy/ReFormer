@@ -105,6 +105,29 @@ exports[`public API — входы сабпатов > PA-02 · . — имена 
 }
 `;
 
+exports[`public API — входы сабпатов > PA-02 · ./app — имена и виды экспортов 1`] = `
+{
+  "AppEnv": "тип",
+  "Clock": "тип",
+  "DepsMap": "тип",
+  "FaceOf": "тип",
+  "LevelContext": "тип",
+  "LevelDef": "тип",
+  "LevelError": "тип",
+  "LevelErrorCode": "тип",
+  "LevelSpec": "тип",
+  "Optional": "тип",
+  "ResolvedDeps": "тип",
+  "StorageAdapter": "тип",
+  "Token": "тип",
+  "createLevel": "функция",
+  "defineLevel": "функция",
+  "defineToken": "функция",
+  "optional": "функция",
+  "webStorage": "функция",
+}
+`;
+
 exports[`public API — входы сабпатов > PA-02 · ./behaviors — имена и виды экспортов 1`] = `
 {
   "BehaviorCleanup": "тип",
@@ -587,6 +610,6 @@ exports[`public API — входы сабпатов > PA-03: одно имя в 
   "syncFields": "./model ./behaviors — разные значения",
   "transformValue": "./model ./behaviors — разные значения",
   "unmarkDerived": ". ./model — одно значение",
-  "webStorage": "./theme ./language — одно значение",
+  "webStorage": "./theme ./language ./app — одно значение",
 }
 `;

@@ -77,7 +77,7 @@ const built = existsSync(distIndex) && existsSync(distModel) && existsSync(distS
       const core = (await import(pathToFileURL(distIndex).href)) as unknown as {
         CORE_RUNTIME_TOKEN: object;
       };
-      for (const entry of ['model', 'resource', 'theme', 'language', 'table', 'render']) {
+      for (const entry of ['model', 'resource', 'theme', 'language', 'table', 'app', 'render']) {
         await import(pathToFileURL(resolve(__dirname, `../../dist/${entry}.js`)).href);
       }
 

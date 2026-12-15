@@ -50,6 +50,10 @@ export default defineConfig({
         theme: resolve(__dirname, 'src/theme/index.ts'),
         language: resolve(__dirname, 'src/language/index.ts'),
         table: resolve(__dirname, 'src/table/index.ts'),
+        // Состояние приложения на модели: набор для своих уровней (defineLevel, createLevel,
+        // токены зависимостей). Тема, язык, таблица и загрузка стоят на том же наборе → общий
+        // chunk `levels-*` (одна копия трассировки команд и строителя уровня).
+        app: resolve(__dirname, 'src/app/index.ts'),
         // Декларативный контракт схемы поведения. Импортирует примитивы из index → общий chunk
         // (единый реестр сигнал→нода и единый ambient-сток).
         behaviors: resolve(__dirname, 'src/form/behaviors/index.ts'),
@@ -115,7 +119,13 @@ export default defineConfig({
         // Раскладку чанков это не меняет — только имена. `manualChunks` здесь не годится: он
         // затягивает в ручной чанк и незакреплённые зависимости, и вход `signals` стал бы
         // фасадом над всей моделью.
+        //
+        // Общий чанк набора уровня (src/levels: определение, контекст, токены, окружение) получает
+        // префикс `levels-` по той же причине: его лимит в size-limit ищется по имени.
         chunkFileNames(chunk) {
+          if (chunk.moduleIds.some((id) => /[\\/]src[\\/]levels[\\/]define-level\.ts$/.test(id))) {
+            return 'levels-[hash].js';
+          }
           const modelOnly =
             chunk.moduleIds.length > 0 &&
             chunk.moduleIds.every((id) =>

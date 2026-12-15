@@ -61,6 +61,10 @@
       "types": "./dist/table.d.ts",
       "import": "./dist/table.js"
     },
+    "./app": {
+      "types": "./dist/app.d.ts",
+      "import": "./dist/app.js"
+    },
     "./behaviors": {
       "types": "./dist/behaviors.d.ts",
       "import": "./dist/behaviors.js"

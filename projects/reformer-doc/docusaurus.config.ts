@@ -187,6 +187,7 @@ const config: Config = {
           '../../packages/reformer/src/theme/index.ts',
           '../../packages/reformer/src/language/index.ts',
           '../../packages/reformer/src/table/index.ts',
+          '../../packages/reformer/src/app/index.ts',
         ],
         tsconfig: '../../packages/reformer/tsconfig.typedoc.json',
         readme: 'none',
