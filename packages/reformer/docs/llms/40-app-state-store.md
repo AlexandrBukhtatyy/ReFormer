@@ -34,9 +34,11 @@
 | `useStore(factory)`                    | `@reformer/core/react`   | стор, которым владеет компонент; переживает StrictMode            |
 | `useSignalSnapshot(signal)`            | `@reformer/core/react`   | значение одного сигнала или `computed`                            |
 
-Что захватывает область: операторы модели и `scope.effect`, созданные синхронно внутри
-`scope.run(...)` или `setup` у `createStore`. Не захватывает: созданное в колбэке эффекта, после
-`await`, а также поведение формы, собранной внутри стора, — его снимает сама форма.
+Что захватывает область: операторы модели, `scope.effect` и сборки `createForm`, созданные
+синхронно внутри `scope.run(...)` или `setup` у `createStore`. Форма, собранная внутри стора,
+снимается вместе с ним целиком: поведение, подписки нод, живая проверка. Поведение формы самой
+области не принадлежит — его снимает форма, поэтому форма, снятая раньше стора (`bundle.dispose()`),
+в его области ничего не оставляет. Не захватывает: созданное в колбэке эффекта и после `await`.
 
 Map, Set, RegExp, типизированные массивы — листья модели: значение хранится целиком,
 `isDirty`/`reset` сравнивают Map и Set по содержимому. Меняйте их заменой
@@ -184,6 +186,25 @@ const profile = createForm<App['user']>({ model: app.user });
 await profile.submission.submit(async (values) => {
   await saveUser(values);
 });
+```
+
+### Форма в сторе
+
+```typescript
+import { createForm } from '@reformer/core';
+import { createModel, createStore } from '@reformer/core/model';
+
+export function createSettingsStore() {
+  return createStore(() => {
+    const model = createModel<Settings>({ theme: 'light', lang: 'ru' });
+    // Сборка принадлежит стору — её снимет settings.dispose().
+    const form = createForm<Settings>({ model, behavior: settingsBehavior });
+    return { model, form };
+  });
+}
+
+const settings = createSettingsStore();
+settings.dispose(); // форма снята: поведение, подписки нод, живая проверка; значения модели остаются
 ```
 
 ## Anti-patterns

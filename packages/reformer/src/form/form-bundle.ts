@@ -15,6 +15,7 @@
 
 import { createModel } from '../model/create-model';
 import { runAssemblyWrites } from '../model/safe-effect';
+import { getCurrentScope } from '../model/scope';
 import type { FormModel } from '../model/types';
 import { createFormFromCompiled, disposeForm } from './create-form';
 import type { FormBehavior } from './behaviors';
@@ -110,7 +111,9 @@ export interface FormBundle<T> extends FormLevel<T> {
    * отправки — получают `cancelled`. Значения модели остаются. Идемпотентно.
    *
    * Владелец сборки — тот, кто вызвал `createForm`: вне React (тесты, сервер, своя оболочка)
-   * снимайте её этим вызовом, когда форма больше не нужна.
+   * снимайте её этим вызовом, когда форма больше не нужна. Сборка, созданная внутри области
+   * (`setup` у `createStore`, `scope.run`), принадлежит ей и снимается вместе с ней; снятая раньше
+   * области сборка убирает себя из неё.
    */
   dispose(): void;
 }
@@ -246,6 +249,10 @@ function resolveTree<T>(config: CreateFormConfig<T>, model: FormModel<T>): Parti
  * Собрать модель, форму, уровень формы (проверка, отправка, поток шагов) и дерево для рендера за
  * один проход.
  *
+ * Внутри области (`setup` у `createStore`, `scope.run`) сборка принадлежит ей: снятие области
+ * снимает и форму. Поведение формы подключается вне области — его снимает сама форма, поэтому
+ * сборка, снятая раньше области, не оставляет в ней своих операторов.
+ *
  * @typeParam T - Форма данных модели.
  * @param config - {@link CreateFormConfig}: (`initial` | `model`) + опц. `schema`, `registry`,
  *   `behavior`, `validation`, `flow`, `seed`, `setup`.
@@ -335,6 +342,8 @@ export function createForm<T extends object>(config: CreateFormConfig<T>): FormB
     checkSelectors(compiled, root.__overrideMaps, config.flow);
   }
 
+  // Убрать снятие сборки из области, в которой её собрали; вне области — `undefined`.
+  let leaveScope: (() => void) | undefined;
   const bundle: FormBundle<T> = {
     ...level,
     model,
@@ -349,10 +358,17 @@ export function createForm<T extends object>(config: CreateFormConfig<T>): FormB
     },
     // После `...level`: уровень снимает только себя, сборка — ещё и форму.
     dispose() {
+      // Снятая раньше области сборка уходит из неё: долгоживущий стор не копит ссылки на неё.
+      leaveScope?.();
+      leaveScope = undefined;
       disposeForm(form);
       level.dispose();
     },
   };
+  // Сборка принадлежит области, в которой её собрали (`createStore`, `scope.run`): снятие области
+  // снимает и форму. Регистрация — до `setup`: то, что `setup` создаст в области, зависит от
+  // сборки и снимается раньше неё (область снимает очистки в обратном порядке).
+  leaveScope = getCurrentScope()?.add(() => bundle.dispose());
   try {
     config.setup?.(bundle);
   } catch (error) {

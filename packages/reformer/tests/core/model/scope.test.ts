@@ -2,7 +2,8 @@
  * Область жизни реакций модели (`createScope`) и стор приложения (`createStore`) [ReFormer-lywn.2].
  *
  * Область собирает отписки операторов модели и эффектов, созданных внутри `run`, и снимает их одним
- * `dispose()`. Поведение формы, собранной внутри области, области не принадлежит — его снимает форма.
+ * `dispose()`. Форма, собранная внутри области, принадлежит ей и снимается вместе с ней; её поведение
+ * области не принадлежит — его снимает сама форма.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -22,7 +23,7 @@ import {
   watchField,
 } from '../../../src/model/index';
 import { createForm } from '../../../src/form/form-bundle';
-import { defineFormBehavior } from '../../../src/form/behaviors';
+import { compute, defineFormBehavior, onDispose } from '../../../src/form/behaviors';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -305,26 +306,77 @@ describe('createStore', () => {
     await expect(store).resolves.toEqual({ ready: true });
   });
 
-  it('форма, собранная в сторе, живёт своим поведением после снятия стора', () => {
+  it('форма, собранная в сторе, снимается вместе со стором', () => {
     interface Loan {
       type: 'consumer' | 'mortgage';
       rate: number;
     }
+    const released = vi.fn();
     const store = createStore(() => {
       const bundle = createForm<Loan>({
         initial: { type: 'consumer', rate: 0 },
         behavior: defineFormBehavior<Loan>(({ model }) => {
-          computeFrom([model.$.type], model.$.rate, (t) => (t === 'consumer' ? 15.9 : 9.9));
+          compute(model.$.rate, () => (model.type === 'consumer' ? 15.9 : 9.9));
+          onDispose(released);
         }),
       });
       return { bundle };
     });
     const { model } = store.bundle;
-    expect(model.rate).toBe(15.9);
-
-    store.dispose();
     model.type = 'mortgage';
     expect(model.rate).toBe(9.9);
+
+    store.dispose();
+    expect(released).toHaveBeenCalledTimes(1);
+    model.type = 'consumer';
+    expect(model.rate).toBe(9.9);
+  });
+
+  it('scope.run: форма, собранная внутри, снимается вместе с областью', () => {
+    const released = vi.fn();
+    const scope = createScope();
+    scope.run(() =>
+      createForm({ initial: { name: '' }, behavior: defineFormBehavior(() => onDispose(released)) })
+    );
+
+    scope.dispose();
+    expect(released).toHaveBeenCalledTimes(1);
+  });
+
+  it('форма, снятая раньше стора, уходит из его области — стор её повторно не снимает', () => {
+    const store = createStore(() => ({ bundle: createForm({ initial: { name: '' } }) }));
+    const dispose = vi.spyOn(store.bundle, 'dispose');
+
+    store.bundle.dispose();
+    store.dispose();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('форма, собранная вне области, стору не принадлежит', () => {
+    const released = vi.fn();
+    const bundle = createForm({
+      initial: { name: '' },
+      behavior: defineFormBehavior(() => onDispose(released)),
+    });
+    createStore(() => ({ bundle })).dispose();
+    expect(released).not.toHaveBeenCalled();
+
+    bundle.dispose();
+    expect(released).toHaveBeenCalledTimes(1);
+  });
+
+  it('setup стора упал после сборки формы — форма снята вместе с ним', () => {
+    const released = vi.fn();
+    expect(() =>
+      createStore(() => {
+        createForm({
+          initial: { name: '' },
+          behavior: defineFormBehavior(() => onDispose(released)),
+        });
+        throw new Error('setup');
+      })
+    ).toThrow('setup');
+    expect(released).toHaveBeenCalledTimes(1);
   });
 });
 

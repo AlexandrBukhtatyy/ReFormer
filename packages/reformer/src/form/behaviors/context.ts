@@ -251,8 +251,9 @@ export function defineFormBehavior<T>(setup: (scope: BehaviorScope<T>) => void):
       current = ctx;
       try {
         // Поведение принадлежит форме: его снимает отписка, которую вернёт `__run`. Если форму
-        // собирают внутри области модели (`createStore`, `scope.run`), операторы поведения в эту
-        // область не попадают — иначе её снятие оборвало бы поведение живой формы.
+        // собирают внутри области модели (`createStore`, `scope.run`), области принадлежит сама
+        // сборка, а операторы поведения в область не попадают — иначе форма, снятая раньше
+        // области, оставила бы их в ней до снятия области.
         runWithoutScope(() =>
           withDeferSink(ctx.deferred, () => setup(scopeOf(ctx) as BehaviorScope<T>))
         );
