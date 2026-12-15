@@ -126,9 +126,20 @@ import {
 import { resource, resourceLevel } from '@reformer/core/resource';
 
 // Уровни UI над моделью приложения — каждый своим входом
-import { createTheme } from '@reformer/core/theme';
-import { createLanguage } from '@reformer/core/language';
-import { createTable, tableLevel } from '@reformer/core/table'; // tableLevel — для createLevel и приложения
+import { createTheme, themeLevel } from '@reformer/core/theme';
+import { createLanguage, languageLevel } from '@reformer/core/language';
+import { createTable, tableLevel } from '@reformer/core/table';
+// xxxLevel — определение того же уровня для createLevel и приложения
+
+// Свой уровень: определение, уровень вне приложения, токены, хранилище — из /app
+import {
+  defineLevel, // определение уровня: чистый setup, onLoad, onStart
+  createLevel, // уровень вне приложения: собирается и сразу стартует; env: { ssr: true } — сервер
+  defineToken, // абстрактный токен лица для зависимостей
+  optional, // необязательная зависимость
+  persistSignal, // помнить сигнал уровня в хранилище (восстановление — на старте)
+  webStorage, // хранилище над localStorage
+} from '@reformer/core/app';
 ```
 
 ### Форма данных — `interface` или `type`
