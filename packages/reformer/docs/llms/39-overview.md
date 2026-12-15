@@ -27,8 +27,9 @@
 Модель живёт и без формы. В ней держат состояние приложения: стор с реакциями и их снятием —
 `createStore` (`40-app-state-store.md`). Над той же моделью стоят готовые уровни UI: загрузка
 `resource` (`41-resource.md`), тема, язык и таблица (`43-ui-theme.md`, `44-ui-language.md`,
-`45-data-table.md`), правила между ними — `defineBehavior` (`46-cross-level-rules.md`). Форма
-собирается над частью этой модели: `createForm({ model: app.user })`.
+`45-data-table.md`), правила между ними — `defineBehavior` (`46-cross-level-rules.md`). Свой
+уровень — `defineLevel` из `@reformer/core/app` (`47-custom-level.md`). Форма собирается над
+частью этой модели: `createForm({ model: app.user })`.
 
 ## Installation
 
@@ -54,6 +55,7 @@ npm install @reformer/core
 | `@reformer/core/theme`                             | `createTheme` — уровень темы: `light`, `dark`, `system`, привязка к полю модели                                      |
 | `@reformer/core/language`                          | `createLanguage` — уровень языка: загрузка словаря, `<html lang>`, направление текста                               |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим           |
+| `@reformer/core/app`                               | `defineLevel`, `createLevel`, `defineToken`, `optional`, `webStorage` — набор для своих уровней: чистый `setup`, клиентская часть в `onStart` |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
 | `@reformer/core/locale`                            | `loadCoreLocale` — загрузчик встроенных локалей (`en`, `ru`) по чанку на язык                                       |
 | `@reformer/core/locale/en`, `/locale/ru`           | синхронные модули локали — для SSR и тестов                                                                         |
@@ -138,4 +140,5 @@ export function ContactForm() {
 | Состояние приложения в модели, стор, селекторы | `app-state-store`                       |
 | Загрузка данных по ключу из модели             | `resource`                              |
 | Тема, язык, таблица над моделью приложения     | `ui-theme`, `ui-language`, `data-table`, `cross-level-rules` |
+| Свой уровень: чистый setup, хранилище, SSR     | `custom-level`                          |
 | Частые ошибки                                  | `common-mistakes`, `troubleshooting`    |

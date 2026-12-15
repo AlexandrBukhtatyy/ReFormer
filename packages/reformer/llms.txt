@@ -50,6 +50,7 @@
 - 44-ui-language.md — Уровень языка — createLanguage
 - 45-data-table.md — Уровень таблицы — createTable
 - 46-cross-level-rules.md — Правила между уровнями — defineBehavior, signalFrom
+- 47-custom-level.md — Свой уровень — defineLevel, createLevel
 - API Reference (auto-generated from JSDoc)
 
 ## 1. 1. API Reference
@@ -8047,8 +8048,9 @@ await credit.submission.submit(sendApplication);
 Модель живёт и без формы. В ней держат состояние приложения: стор с реакциями и их снятием —
 `createStore` (`40-app-state-store.md`). Над той же моделью стоят готовые уровни UI: загрузка
 `resource` (`41-resource.md`), тема, язык и таблица (`43-ui-theme.md`, `44-ui-language.md`,
-`45-data-table.md`), правила между ними — `defineBehavior` (`46-cross-level-rules.md`). Форма
-собирается над частью этой модели: `createForm({ model: app.user })`.
+`45-data-table.md`), правила между ними — `defineBehavior` (`46-cross-level-rules.md`). Свой
+уровень — `defineLevel` из `@reformer/core/app` (`47-custom-level.md`). Форма собирается над
+частью этой модели: `createForm({ model: app.user })`.
 
 ## 119. Installation
 
@@ -8074,6 +8076,7 @@ npm install @reformer/core
 | `@reformer/core/theme`                             | `createTheme` — уровень темы: `light`, `dark`, `system`, привязка к полю модели                                      |
 | `@reformer/core/language`                          | `createLanguage` — уровень языка: загрузка словаря, `<html lang>`, направление текста                               |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим           |
+| `@reformer/core/app`                               | `defineLevel`, `createLevel`, `defineToken`, `optional`, `webStorage` — набор для своих уровней: чистый `setup`, клиентская часть в `onStart` |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
 | `@reformer/core/locale`                            | `loadCoreLocale` — загрузчик встроенных локалей (`en`, `ru`) по чанку на язык                                       |
 | `@reformer/core/locale/en`, `/locale/ru`           | синхронные модули локали — для SSR и тестов                                                                         |
@@ -8158,6 +8161,7 @@ export function ContactForm() {
 | Состояние приложения в модели, стор, селекторы | `app-state-store`                       |
 | Загрузка данных по ключу из модели             | `resource`                              |
 | Тема, язык, таблица над моделью приложения     | `ui-theme`, `ui-language`, `data-table`, `cross-level-rules` |
+| Свой уровень: чистый setup, хранилище, SSR     | `custom-level`                          |
 | Частые ошибки                                  | `common-mistakes`, `troubleshooting`    |
 
 ## 123. Purpose
@@ -8932,7 +8936,263 @@ export const tableInUrl = defineBehavior<{ table: Table<unknown>; param: string 
 
 - `40-app-state-store.md`, `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`.
 
-## 155. API Reference
+## 155. Purpose
+
+**Свой уровень — defineLevel, createLevel**
+
+Уровень — состояние приложения над моделью со своими командами: тема, язык, таблица, вход,
+уведомления. `defineLevel` из `@reformer/core/app` описывает уровень так, что его можно собрать на
+сервере, гидратировать и подключить к другим уровням по зависимостям.
+
+Уровень живёт в два этапа:
+
+1. **`setup(ctx, options)`** — синхронный и чистый. Объявляет сигналы, `computed`, команды,
+   состояние для снимка и то, что сделать на клиенте. Безопасен на сервере и при двойном вызове.
+2. **`ctx.onStart(fn)`** — клиентская часть: хранилище, DOM, `matchMedia`, `navigator`, таймеры,
+   первые загрузки. Вызывается после монтирования (вне приложения — сразу), на сервере никогда.
+
+`createLevel(spec)` собирает уровень вне приложения и сразу стартует его. Фабрика уровня — одна
+строка: `createXxx = (options) => createLevel(xxxLevel(options))`.
+
+## 156. Key Concepts
+
+- **Определение — токен.** `xxxLevel.id` (`scope/name@major`) — ключ зависимости: другой уровень
+  пишет `deps: { xxx: xxxLevel }` и получает лицо в `ctx.deps.xxx`. Токены сравниваются по ключу,
+  поэтому определение из второго бандла (микрофронтенд) — тот же токен.
+- **Абстрактный токен** — `defineToken<Face>('acme/auth@1')`: контракт лица без реализации.
+  Уровень реализует его через `provides`. `optional(token)` — зависимость, которой может не быть
+  (`undefined`).
+- **Спецификация** — `xxxLevel(options)` или `xxxLevel.with(deps, (faces) => options)`: опции,
+  которые зависят от лиц других уровней.
+- **Лицо** — то, что вернул `setup`: сигналы только для чтения (`view`, `owned().view`) и команды.
+- **Правила `setup`:** не пишет в привязанные поля модели, не трогает DOM, хранилище, `matchMedia`,
+  `navigator`, не запускает загрузку. Промис из `setup` — ошибка `ASYNC_SETUP` в режиме
+  разработки, запись в привязанное поле во время `setup` — предупреждение.
+
+## 157. API Reference
+
+```typescript
+defineLevel<F, O, D>({
+  id: string,                       // 'scope/name@major'
+  deps?: D,                         // { имя: токен | optional(токен) }
+  provides?: Token<F>,              // абстрактный токен, который реализует уровень
+  setup(ctx: LevelContext<ResolvedDeps<D>>, options: O): F,
+}): LevelDef<F, O, D>;              // def(options) → LevelSpec; def.with(deps, fn) → LevelSpec
+
+createLevel(spec, { deps?: Record<string, face>, env?: Partial<AppEnv> }): F & { dispose(): void };
+defineToken<F>(id: string): Token<F>;
+optional(token): Optional<typeof token>;
+webStorage(storage?): StorageAdapter;
+```
+
+Контекст `setup`:
+
+| Хелпер                                                 | Что делает                                                                                          |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `ctx.key`, `ctx.deps`, `ctx.env`, `ctx.scope`          | ключ уровня, лица зависимостей, окружение (`ssr`, `storage`, `clock`, `fetch`, `document`), область |
+| `ctx.replaying`                                        | идёт гидратация: правила уровня пропускают реакцию                                                  |
+| `ctx.bind(field, initial, { parse })`                  | поле модели или свой сигнал → `{ write, view, bound }`; наружу — `view`                             |
+| `ctx.owned(initial)`                                   | `{ view, set }`: снаружи только чтение (статус, ошибка, системная тема)                             |
+| `ctx.adapter(option, fallback)`                        | адаптер платформы: заданный, `null` — выключен, не задан — `fallback()`; вызывать в `onStart`       |
+| `ctx.state(name, signal, { ssr, serialize, parse })`   | состояние для снимка SSR и devtools; значение из снимка пишется до эффектов                         |
+| `ctx.persist(signal, key, parse, { storage, source })` | хранилище: восстановление в `onStart`, запись изменений, правка из другой вкладки                   |
+| `ctx.command(name, fn, { batch })`                     | команда, трассируемая для плагинов; `batch` — только по `{ batch: true }`                           |
+| `ctx.target(target, read, fallback)`                   | применять `read()` к цели (документ) в `onStart` и на каждое изменение                              |
+| `ctx.onStart(fn)`                                      | клиентская часть; возвращённая функция — очистка при остановке                                      |
+| `ctx.track(promise)`                                   | первая загрузка — вклад в готовность приложения                                                     |
+| `ctx.settle(() => promise \| undefined)`               | идущая работа — вклад в ожидание `settled()`                                                        |
+| `ctx.onDispose(fn)`                                    | очистка при снятии уровня                                                                           |
+
+## 158. Examples
+
+### Уровень плотности интерфейса
+
+```typescript
+import { computed, type Signal } from '@reformer/core/signals';
+import { createLevel, defineLevel, type StorageAdapter } from '@reformer/core/app';
+
+export type Density = 'compact' | 'comfortable';
+const isDensity = (raw: unknown): raw is Density => raw === 'compact' || raw === 'comfortable';
+
+export interface DensityOptions {
+  /** Поле модели настроек: форма настроек меняет плотность без клея. */
+  density?: Signal<Density>;
+  storage?: StorageAdapter | null;
+  /** Куда ставить атрибут; по умолчанию — корень документа. */
+  root?: { apply(density: Density): void } | null;
+}
+
+export const densityLevel = defineLevel({
+  id: 'acme/density@1',
+  setup(ctx, options: DensityOptions) {
+    // Свой сигнал или поле модели; непонятное значение в поле читается как 'comfortable'.
+    const density = ctx.bind(options.density, 'comfortable', {
+      parse: (raw) => (isDensity(raw) ? raw : undefined),
+    });
+    // Восстановление из хранилища — в onStart: setup в привязанное поле не пишет.
+    ctx.persist(density.write, 'acme.density', (raw) => (isDensity(raw) ? raw : undefined), {
+      storage: options.storage,
+    });
+    // DOM — только в onStart; адаптер по умолчанию тоже создаётся там.
+    ctx.target(
+      options.root,
+      () => density.view.value,
+      () =>
+        ctx.env.document
+          ? {
+              apply: (value) =>
+                ctx.env.document!.documentElement.setAttribute('data-density', value),
+            }
+          : null
+    );
+    return {
+      density: density.view,
+      compact: computed(() => density.view.value === 'compact'),
+      set: ctx.command('set', (next: Density) => {
+        density.write.value = next;
+      }),
+    };
+  },
+});
+
+// Фабрика вне приложения: собирается и сразу стартует.
+export const createDensity = (options: DensityOptions = {}) => createLevel(densityLevel(options));
+```
+
+### Зависимость от другого уровня и опции из `with`
+
+```typescript
+import { computed, type ReadonlySignal } from '@reformer/core/signals';
+import { createLevel, defineLevel, defineToken, optional } from '@reformer/core/app';
+
+interface LocaleFace {
+  readonly code: ReadonlySignal<string>;
+}
+export const LocaleToken = defineToken<LocaleFace>('acme/locale@1');
+
+export const clockLevel = defineLevel({
+  id: 'acme/clock@1',
+  deps: { locale: optional(LocaleToken) },
+  setup(ctx, options: { tickMs?: number }) {
+    // Время читается в onStart: прочитанное в setup на сервере и на клиенте разошлось бы.
+    const now = ctx.owned<number | null>(null);
+    const label = computed(() =>
+      now.view.value === null
+        ? ''
+        : new Date(now.view.value).toLocaleTimeString(ctx.deps.locale?.code.value)
+    );
+    ctx.onStart(() => {
+      let cancel = () => {};
+      const tick = () => {
+        now.set(ctx.env.clock.now());
+        cancel = ctx.env.clock.setTimeout(tick, options.tickMs ?? 1000);
+      };
+      tick();
+      return () => cancel(); // остановка снимает таймер
+    });
+    return { now: now.view, label };
+  },
+});
+
+// Опции по лицам других уровней:
+const spec = clockLevel.with({ locale: LocaleToken }, ({ locale }) => ({
+  tickMs: locale.code.value === 'ru' ? 1000 : 500,
+}));
+// Вне приложения лицо зависимости передаётся по имени (здесь — уровень языка).
+const clock = createLevel(spec, { deps: { locale: language } });
+```
+
+### Загрузка: track и состояние для снимка
+
+```typescript
+import { defineLevel } from '@reformer/core/app';
+
+interface User {
+  id: string;
+  name: string;
+}
+
+export const profileLevel = defineLevel({
+  id: 'acme/profile@1',
+  setup(ctx, options: { userId: string }) {
+    const status = ctx.owned<'idle' | 'loading' | 'ready' | 'error'>('idle');
+    const user = ctx.owned<User | null>(null);
+    ctx.state('status', status.view);
+    ctx.state('user', user.view); // на клиенте после SSR — из снимка, без повторной загрузки
+    ctx.onStart(() => {
+      if (status.view.peek() === 'ready') return;
+      const controller = new AbortController();
+      status.set('loading');
+      ctx.track(
+        ctx.env
+          .fetch(`/api/users/${options.userId}`, { signal: controller.signal })
+          .then((response) => response.json())
+          .then((data: User) => (user.set(data), status.set('ready')))
+          .catch(() => status.set('error'))
+      );
+      return () => controller.abort();
+    });
+    return { status: status.view, user: user.view };
+  },
+});
+```
+
+### Тесты уровня
+
+```typescript
+import { createModel } from '@reformer/core/model';
+import { createLevel, webStorage } from '@reformer/core/app';
+
+const model = createModel({ settings: { density: 'compact' as Density } });
+const density = createLevel(
+  densityLevel({ density: model.$.settings.density, root: null, storage: null })
+);
+model.settings.density = 'comfortable';
+expect(density.compact.value).toBe(false);
+density.set('compact');
+expect(model.settings.density).toBe('compact');
+density.dispose();
+
+// Сервер: setup без onStart — хранилище и DOM не тронуты.
+const onServer = createLevel(densityLevel({}), { env: { ssr: true, storage: webStorage() } });
+expect(onServer.density.value).toBe('comfortable');
+```
+
+## 159. Anti-patterns
+
+### Хранилище и платформа в setup
+
+```typescript
+// ❌ setup: options.density.value = storage.get('density') — запись в привязанное поле до гидратации
+// ❌ setup: const system = matchMedia('(prefers-color-scheme: dark)') — на сервере его нет
+// ✅ ctx.persist(...) и ctx.adapter(option, fallback) внутри ctx.onStart
+```
+
+### Асинхронный setup
+
+```typescript
+// ❌ async setup(ctx) { const data = await load(); return { data } } — ошибка ASYNC_SETUP
+// ✅ setup возвращает лицо сразу, загрузка — в ctx.onStart и ctx.track(promise)
+```
+
+### Сигнал на запись в лице
+
+```typescript
+// ❌ return { status } — где status = signal('idle'): потребитель запишет его мимо команд
+// ✅ return { status: status.view } — ctx.owned(...) или ctx.bind(...).view
+```
+
+### Порядок onStart
+
+`onStart` выполняются в порядке объявления. `ctx.persist` объявляют до `ctx.target`: тогда к
+документу сразу применяется восстановленное значение, а не начальное.
+
+## 160. See also
+
+- `40-app-state-store.md` — модель и `createStore`; `43-ui-theme.md`, `44-ui-language.md`,
+  `45-data-table.md` — готовые уровни; `46-cross-level-rules.md` — правила между уровнями.
+
+## 161. API Reference
 
 _Auto-generated from JSDoc on public exports._
 
@@ -8983,6 +9243,30 @@ aggregateInto(model.$.rows, (rows) => {
 });
 
 _Source: src/form/behaviors/collections.ts_
+
+### AppEnv
+
+**Kind:** `interface`
+
+Окружение уровней.
+
+**Signature:**
+```typescript
+export interface AppEnv {
+  /** Сборка на сервере: `onStart` уровней не вызывается. */
+  readonly ssr: boolean;
+  /** Хранилище по умолчанию для `persist`; `null` — уровни ничего не помнят. */
+  readonly storage: StorageAdapter | null;
+  /** Часы: таймеры и время. */
+  readonly clock: Clock;
+  /** Сеть. По умолчанию — глобальный `fetch` на момент вызова. */
+  readonly fetch: typeof fetch;
+  /** Документ, к которому уровни применяют состояние; `null` — DOM не трогать. */
+  readonly document: Document | null;
+}
+```
+
+_Source: src/levels/env.ts_
 
 ### apply
 
@@ -9688,6 +9972,28 @@ export interface ClientTableOptions<Row, Id extends string> extends TableCommonO
 ```
 
 _Source: src/table/types.ts_
+
+### Clock
+
+**Kind:** `interface`
+
+Часы уровня: текущее время и отложенный вызов.
+
+**Signature:**
+```typescript
+export interface Clock {
+  /** Текущее время, мс с начала эпохи. */
+  now(): number;
+  /**
+   * Вызвать `callback` через `ms` миллисекунд.
+   *
+   * @returns Отмена вызова.
+   */
+  setTimeout(callback: () => void, ms: number): () => void;
+}
+```
+
+_Source: src/levels/env.ts_
 
 ### ColumnDef
 
@@ -10545,6 +10851,47 @@ await app.language.set('en'); // словарь загружен, <html lang="en
 
 _Source: src/language/create-language.ts_
 
+### createLevel
+
+**Kind:** `function`
+
+Уровень вне приложения: собирается и сразу стартует, снимается `dispose()`.
+
+Так живут прежние фабрики уровней (`createTheme = (o) => createLevel(themeLevel(o))`):
+клиентская часть запускается сразу, поэтому их наблюдаемое поведение не меняется. Внутри
+`createStore` или `scope.run` уровень снимается вместе с областью. Хранилище по умолчанию вне
+приложения — `null`: уровень помнит выбор, только если хранилище передано опцией.
+
+**Signature:**
+```typescript
+export function createLevel<F extends object>(
+  spec: LevelSpec<F>,
+  options: { deps?: Readonly<Record<string, unknown>>; env?: Partial<AppEnv> } = {}
+): Store<F>
+```
+
+**Parameters:**
+- `spec` — - Спецификация: `xxxLevel(options)` или `xxxLevel.with(deps, options)`.
+- `options` — - Лица зависимостей по именам и окружение.
+
+**Returns:** Лицо уровня с `dispose()`.
+
+**Examples:**
+
+```typescript
+const counter = createLevel(counterLevel({ start: 1 }));
+counter.add();
+counter.count.value; // 2
+counter.dispose();
+
+// Зависимость вне приложения — лицо по имени.
+const table = createLevel(usersLevel.with({ language: LanguageToken }, ({ language }) => ({
+  locale: () => language.code.value,
+})), { deps: { language } });
+```
+
+_Source: src/levels/define-level.ts_
+
 ### createLocaleLoader
 
 **Kind:** `function`
@@ -11156,6 +11503,63 @@ export const loanMessages = defineIssueMessages({
 
 _Source: src/i18n/validation-message.ts_
 
+### defineLevel
+
+**Kind:** `function`
+
+Определить уровень.
+
+`setup` объявляет лицо уровня: сигналы, `computed`, команды, состояние для снимка и клиентскую
+часть (`ctx.onStart`). Он синхронный и чистый — безопасен на сервере и при двойном вызове:
+
+- не пишет в привязанные поля модели (значение из хранилища или определения — в `onStart`);
+- не трогает DOM, хранилище, `matchMedia`, `navigator` и не запускает загрузку — это делает
+  `ctx.onStart`, а загрузку отдаёт в `ctx.track`.
+
+**Signature:**
+```typescript
+export function defineLevel<F extends object, O = void, const D extends DepsMap = Empty>(config: {
+  /** Ключ определения: `scope/name@major`. */
+  id: string;
+  /** Зависимости `setup`: имя → токен (определение уровня или `defineToken`) или `optional(…)`. */
+  deps?: D;
+  /** Абстрактный токен, который реализует уровень. */
+  provides?: Token<F>;
+  /** Чистая сборка лица: синхронная, промис — ошибка. */
+  setup(context: LevelContext<ResolvedDeps<D>>, options: O): NotThenable<F>;
+}): LevelDef<F, O, D>
+```
+
+**Parameters:**
+- `config` — - Ключ (`scope/name@major`), зависимости, абстрактный токен и `setup`.
+
+**Returns:** Определение: вызов с опциями — спецификация для приложения или `createLevel`.
+
+**Examples:**
+
+```typescript
+import { computed } from '@reformer/core/signals';
+import { createLevel, defineLevel } from '@reformer/core/app';
+
+export const counterLevel = defineLevel({
+  id: 'demo/counter@1',
+  setup(ctx, options: { start?: number; count?: Signal<number> }) {
+    const count = ctx.bind(options.count, options.start ?? 0);
+    ctx.persist(count.write, 'demo.counter', (raw) => (typeof raw === 'number' ? raw : undefined));
+    return {
+      count: count.view,
+      double: computed(() => count.view.value * 2),
+      add: ctx.command('add', (step: number = 1) => (count.write.value += step)),
+    };
+  },
+});
+
+export const createCounter = (options: { start?: number } = {}) =>
+  createLevel(counterLevel(options));
+```
+
+_Source: src/levels/define-level.ts_
+
 ### defineMessages
 
 **Kind:** `function`
@@ -11187,6 +11591,42 @@ msg('profile.email.label'); // опечатка в ключе — ошибка �
 
 _Source: src/i18n/descriptor.ts_
 
+### defineToken
+
+**Kind:** `function`
+
+Абстрактный токен лица: контракт, который реализует уровень через `provides`.
+
+Нужен, когда зависимому уровню важно лицо, а не конкретная реализация: вход через свой
+сервер или через OAuth, права из правил или из ответа сервера. Токены сравниваются по ключу,
+поэтому общий пакет контракта (`@acme/app-contract`) может объявить токен, а микрофронтенды —
+получить его каждый своей копией.
+
+**Signature:**
+```typescript
+export function defineToken<F extends object>(id: string): Token<F>
+```
+
+**Parameters:**
+- `id` — - Ключ по соглашению `scope/name@major`.
+
+**Returns:** Замороженный токен.
+
+**Examples:**
+
+```typescript
+import { defineToken } from '@reformer/core/app';
+
+interface Session {
+  readonly user: ReadonlySignal<User | null>;
+  logout(): Promise<void>;
+}
+
+export const SessionToken = defineToken<Session>('acme/session@1');
+```
+
+_Source: src/levels/token.ts_
+
 ### defineValidation
 
 **Kind:** `function`
@@ -11207,6 +11647,19 @@ export const step1 = defineValidation<LoanForm>(({ model }) => {
 ```
 
 _Source: src/form/validation/run.ts_
+
+### DepsMap
+
+**Kind:** `type`
+
+Зависимости уровня: имя в `ctx.deps` → токен или {@link Optional}.
+
+**Signature:**
+```typescript
+export type DepsMap = Readonly<Record<string, Token<object> | Optional<Token<object>>>>;
+```
+
+_Source: src/levels/token.ts_
 
 ### disableWhen
 
@@ -11500,6 +11953,19 @@ const appRu = extendLocale(ru, {
 ```
 
 _Source: src/i18n/locale.ts_
+
+### FaceOf
+
+**Kind:** `type`
+
+Лицо по токену.
+
+**Signature:**
+```typescript
+export type FaceOf<T> = T extends Token<infer F> ? F : never;
+```
+
+_Source: src/levels/token.ts_
 
 ### fetchMessages
 
@@ -13943,6 +14409,219 @@ export interface LanguageTarget {
 
 _Source: src/language/adapters.ts_
 
+### LevelContext
+
+**Kind:** `interface`
+
+Контекст `setup` уровня: зависимости, окружение и хелперы объявления.
+
+Всё, что трогает платформу (DOM, хранилище, таймеры, сеть), объявляется в `setup`, а
+выполняется в {@link LevelContext.onStart}: только на клиенте и после монтирования.
+
+**Signature:**
+```typescript
+export interface LevelContext<Deps = Record<string, never>> {
+  /** Ключ уровня: имя в приложении, вне приложения — `id` определения. */
+  readonly key: string;
+  /** Область уровня: всё созданное в `setup` снимается с уровнем. */
+  readonly scope: Scope;
+  /** Лица зависимостей по именам из `deps` определения и `with`. */
+  readonly deps: Deps;
+  /** Окружение: сервер или клиент, хранилище, часы, сеть, документ. */
+  readonly env: AppEnv;
+  /** Идёт гидратация (перемотка в devtools): правила уровня пропускают реакцию на неё. */
+  readonly replaying: boolean;
+  /**
+   * Состояние уровня, которое можно привязать к полю модели.
+   *
+   * С привязкой `write` — само поле, без неё — свой сигнал с `initial`. Наружу отдаётся `view`:
+   * значение `write`, а непонятное для `parse` — `initial`. В привязанное поле `setup` не пишет:
+   * значение из хранилища или определения записывается в `onStart`.
+   *
+   * @param binding - Поле модели (`model.$.settings.theme`) или `undefined`.
+   * @param initial - Начальное значение своего сигнала и значение `view` вместо непонятного.
+   * @param options - `parse` — проверка значения поля; `undefined` — значение не годится.
+   */
+  bind<T>(
+    binding: Signal<T> | undefined,
+    initial: T,
+    options?: { parse?(value: unknown): T | undefined }
+  ): { readonly write: Signal<T>; readonly view: ReadonlySignal<T>; readonly bound: boolean };
+  /**
+   * Сигнал уровня, который снаружи только читается: статус, ошибка, системная тема.
+   *
+   * @param initial - Начальное значение.
+   * @returns `view` — для лица, `set` — для кода уровня.
+   */
+  owned<T>(initial: T): { readonly view: ReadonlySignal<T>; set(value: T): void };
+  /**
+   * Адаптер платформы из опции уровня: заданный — он сам, `null` — выключен, не задан — `fallback()`.
+   * Вызывается в `onStart`: фабрика по умолчанию трогает платформу (`matchMedia`, `document`). На
+   * сервере без заданного адаптера — `null`.
+   *
+   * @param value - Опция уровня.
+   * @param fallback - Адаптер по умолчанию.
+   */
+  adapter<A>(value: A | null | undefined, fallback: () => A | null): A | null;
+  /**
+   * Состояние для снимка SSR и devtools. Значение из снимка записывается в сигнал сразу, до
+   * эффектов уровня. Сигнал, привязанный через {@link LevelContext.bind}, в снимок уровня не
+   * попадает: его источник — модель.
+   *
+   * @param name - Имя в снимке уровня.
+   * @param source - Сигнал состояния: свой сигнал или `view` из {@link LevelContext.owned}.
+   * @param options - `ssr: false` — не отдавать в снимок SSR (секреты); `serialize`/`parse` —
+   *   значение в снимке и проверка значения из снимка.
+   */
+  state<T>(
+    name: string,
+    source: Signal<T> | ReadonlySignal<T>,
+    options?: {
+      ssr?: boolean;
+      serialize?(value: T): unknown;
+      parse?(raw: unknown): T | undefined;
+    }
+  ): void;
+  /**
+   * Помнить сигнал в хранилище. Восстановление — в `onStart` (командой `restore`), правка ключа
+   * из другой вкладки возвращается в сигнал, каждое изменение пишется. Без хранилища (опция
+   * `storage` и `env.storage` — `null`) ничего не делает.
+   *
+   * @param source - Сигнал или поле модели.
+   * @param key - Ключ в хранилище.
+   * @param parse - Проверка сохранённого значения; `undefined` — не годится.
+   * @param options - `storage` — хранилище вместо `env.storage`; `source` — что сохранять вместо
+   *   сигнала (`null` — нечего).
+   */
+  persist<T>(
+    source: Signal<T>,
+    key: string,
+    parse: (raw: unknown) => T | undefined,
+    options?: { storage?: StorageAdapter | null; source?: ReadonlySignal<T | null> }
+  ): void;
+  /**
+   * Команда уровня: трассируется событиями `start`/`end`/`error` для плагинов приложения
+   * (devtools, undo). В `batch` — только по `{ batch: true }`.
+   *
+   * @param name - Имя команды в трассе.
+   * @param fn - Тело команды.
+   * @param options - `batch: true` — выполнить в `batch`.
+   */
+  command<A extends unknown[], R>(
+    name: string,
+    fn: (...args: A) => R,
+    options?: { batch?: boolean }
+  ): (...args: A) => R;
+  /**
+   * Применять значение к цели (документ, контейнер): в `onStart` и на каждое изменение `read`.
+   *
+   * @param target - Цель; `undefined` — `fallback()` в `onStart`, `null` — не применять.
+   * @param read - Значение для цели; читается реактивно.
+   * @param fallback - Цель по умолчанию; фабрика вызывается в `onStart`.
+   */
+  target<V>(
+    target: { apply(value: V): void } | null | undefined,
+    read: () => V,
+    fallback?: () => { apply(value: V): void } | null
+  ): void;
+  /**
+   * Клиентская часть уровня: вызывается при старте (после монтирования; вне приложения — сразу),
+   * на сервере — никогда. Возвращённая функция вызывается при остановке и снятии. Реакции,
+   * созданные внутри, снимаются при остановке.
+   */
+  onStart(fn: () => void | (() => void)): void;
+  /** Промис первой загрузки: вклад в готовность приложения (`app.ready`). Ошибки не всплывают. */
+  track(promise: PromiseLike<unknown>): void;
+  /** Хук ожидания: промис идущей работы или `undefined` — вклад в `app.settled()`. */
+  settle(fn: () => PromiseLike<unknown> | undefined): void;
+  /** Очистка при снятии уровня. */
+  onDispose(fn: () => void): void;
+}
+```
+
+_Source: src/levels/context.ts_
+
+### LevelDef
+
+**Kind:** `interface`
+
+Определение уровня: само является токеном (`id`), вызов с опциями даёт {@link LevelSpec}.
+
+**Signature:**
+```typescript
+export interface LevelDef<
+  F extends object = object,
+  O = never,
+  D extends DepsMap = DepsMap,
+> extends Token<F> {
+  /** Спецификация с опциями. Опции, все поля которых необязательны, можно не передавать. */
+  (...args: Empty extends O ? [options?: O] : [options: O]): LevelSpec<F>;
+  /**
+   * Спецификация, опции которой зависят от других уровней: `deps` разрешаются приложением (или
+   * передаются в `createLevel`), и `options` получает их лица.
+   *
+   * @param deps - Зависимости опций: имя → токен.
+   * @param options - Опции по лицам зависимостей.
+   */
+  with<E extends DepsMap>(deps: E, options: (deps: ResolvedDeps<E>) => O): LevelSpec<F>;
+  /** Зависимости `setup`. */
+  readonly deps: D;
+  /** Абстрактный токен, который реализует уровень (кроме своего `id`). */
+  readonly provides?: Token<F>;
+  /** Чистая сборка лица — её вызывает строитель уровня. */
+  readonly setup: (context: LevelContext<ResolvedDeps<D>>, options: O) => F;
+}
+```
+
+_Source: src/levels/define-level.ts_
+
+### LevelError
+
+**Kind:** `type`
+
+Ошибка уровня с кодом: `error.code === 'MISSING_DEP'`.
+
+**Signature:**
+```typescript
+export type LevelError = Error & { readonly code: LevelErrorCode };
+```
+
+_Source: src/levels/context.ts_
+
+### LevelErrorCode
+
+**Kind:** `type`
+
+Ошибка набора уровня и приложения.
+
+**Signature:**
+```typescript
+export type LevelErrorCode = 'MISSING_DEP' | 'ASYNC_SETUP';
+```
+
+_Source: src/levels/context.ts_
+
+### LevelSpec
+
+**Kind:** `interface`
+
+Уровень с опциями, готовый к сборке приложением или {@link createLevel}.
+
+**Signature:**
+```typescript
+export interface LevelSpec<F = object> {
+  /** Определение. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- опции и зависимости стёрты
+  readonly def: LevelDef<F & object, any, any>;
+  /** Все зависимости: определения и `with`. */
+  readonly deps: DepsMap;
+  /** Опции по лицам зависимостей. */
+  readonly options: (deps: Readonly<Record<string, unknown>>) => unknown;
+}
+```
+
+_Source: src/levels/define-level.ts_
+
 ### loadCoreLocale
 
 **Kind:** `const`
@@ -15592,6 +16271,52 @@ onUnmount(schema.node('wizard'), () => saveDraft(model.get()));
 
 _Source: src/form/behaviors/schema-operators.ts_
 
+### optional
+
+**Kind:** `function`
+
+Отметить зависимость необязательной: без уровня с этим токеном зависимость — `undefined`.
+
+**Signature:**
+```typescript
+export function optional<T extends Token<object>>(token: T): Optional<T>
+```
+
+**Parameters:**
+- `token` — - Токен или определение уровня.
+
+**Returns:** Метка необязательной зависимости.
+
+**Examples:**
+
+```typescript
+const noticeLevel = defineLevel({
+  id: 'acme/notice@1',
+  deps: { language: optional(LanguageToken) },
+  setup: (ctx) => ({
+    title: computed(() => ctx.deps.language?.t('notice.title') ?? 'Notice'),
+  }),
+});
+```
+
+_Source: src/levels/token.ts_
+
+### Optional
+
+**Kind:** `interface`
+
+Необязательная зависимость: если уровня с таким токеном нет, вместо лица приходит `undefined`.
+
+**Signature:**
+```typescript
+export interface Optional<T extends Token<object>> {
+  /** Токен зависимости. */
+  readonly optional: T;
+}
+```
+
+_Source: src/levels/token.ts_
+
 ### overrideWithEvents
 
 **Kind:** `function`
@@ -15979,6 +16704,21 @@ export type ResetWhenOptionsArg<T> = null extends T
 ```
 
 _Source: src/model/behaviors-value.ts_
+
+### ResolvedDeps
+
+**Kind:** `type`
+
+Разрешённые зависимости: имя → лицо; необязательная зависимость — лицо или `undefined`.
+
+**Signature:**
+```typescript
+export type ResolvedDeps<D> = {
+  readonly [K in keyof D]: D[K] extends Optional<infer T> ? FaceOf<T> | undefined : FaceOf<D[K]>;
+};
+```
+
+_Source: src/levels/token.ts_
 
 ### ResolvedSchema
 
@@ -17177,7 +17917,10 @@ _Source: src/render/array-items.ts_
 **Signature:**
 ```typescript
 export interface StorageAdapter {
-  /** Сохранённое значение ключа; `undefined` — ничего не сохранено. */
+  /**
+   * Сохранённое значение ключа; `undefined` — ничего не сохранено. Асинхронное хранилище
+   * возвращает промис: уровень восстановит значение, когда хранилище ответит.
+   */
   get(key: string): unknown;
   /** Сохранить значение. Промис — для асинхронных хранилищ; ошибку уровень не ждёт. */
   set(key: string, value: unknown): void | Promise<void>;
@@ -17686,6 +18429,27 @@ export function toFileArray(value: unknown): FileLike[] | null
 **Returns:** Массив файлоподобных элементов или `null`
 
 _Source: src/form/validators/file-utils.ts_
+
+### Token
+
+**Kind:** `interface`
+
+Токен лица уровня: строковый ключ и тип лица `F`.
+
+Определение уровня само является токеном (`themeLevel.id`). Абстрактный токен, который
+реализуют разные уровни, — {@link defineToken}.
+
+**Signature:**
+```typescript
+export interface Token<F> {
+  /** Ключ: `scope/name@major`. Токены с одним ключом — один и тот же токен. */
+  readonly id: string;
+  /** Только для типов: лицо уровня. В рантайме поля нет. */
+  readonly __face?: F;
+}
+```
+
+_Source: src/levels/token.ts_
 
 ### transformValue
 
@@ -19258,7 +20022,7 @@ _Source: src/platforms/react/hooks/useSignalSubscription.ts_
 Без `localStorage` (сервер, воркер, запрет политикой) хранилище пустое и ничего не пишет —
 уровень работает, просто не помнит выбор. Битый JSON читается как «ничего не сохранено»,
 ошибка записи (квота, приватный режим) молча пропускается. Правки из других вкладок приходят
-событием `storage`.
+событием `storage`: на все подписки — один слушатель.
 
 **Signature:**
 ```typescript
@@ -19268,7 +20032,7 @@ export function webStorage(storage: Storage | null = defaultStorage()): StorageA
 **Parameters:**
 - `storage` — - Web Storage; `null` — пустое хранилище. По умолчанию `localStorage`.
 
-**Returns:** Адаптер для опции `storage` уровней.
+**Returns:** Адаптер для опции `storage` уровней и окружения приложения.
 
 **Examples:**
 
