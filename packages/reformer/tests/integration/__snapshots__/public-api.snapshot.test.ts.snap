@@ -386,12 +386,14 @@ exports[`public API — входы сабпатов > PA-02 · ./resource — и
   "AsyncResourceState": "тип",
   "AsyncStatus": "тип",
   "Resource": "тип",
+  "ResourceLevel": "тип",
   "ResourceOptions": "тип",
   "asyncResourceReducer": "функция",
   "defaultToError": "функция",
   "initialAsyncResourceState": "функция",
   "rejectionMessage": "функция",
   "resource": "функция",
+  "resourceLevel": "функция",
 }
 `;
 

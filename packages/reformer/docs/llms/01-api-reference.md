@@ -30,7 +30,7 @@
 | `onDeferredWriteError` (сбои отложенных записей — обработчику, и в production)                        | `@reformer/core/model`                           |
 | `createStore`, `createScope`, `onScopeDispose`, `getCurrentScope`, `shallowEqual`, `Store`, `Scope`    | `@reformer/core/model` (стор приложения)         |
 | `signalFrom` (сигнал над событийным источником), `defineBehavior` (правило между уровнями)             | `@reformer/core/model`                           |
-| `resource`, `Resource`, `ResourceOptions`, `AsyncResourceState`, `AsyncStatus`                         | `@reformer/core/resource`                        |
+| `resource`, `resourceLevel`, `Resource`, `ResourceOptions`, `AsyncResourceState`, `AsyncStatus`        | `@reformer/core/resource`                        |
 | `createTheme`, `themeLevel`, `Theme`, `ThemePreference`, `documentTheme`, `mediaQuerySystemTheme`      | `@reformer/core/theme`                           |
 | `createLanguage`, `languageLevel`, `Language`, `browserLanguage`, `documentLang`, `textDirection`, `webStorage` | `@reformer/core/language`                        |
 | `createTable`, `Table`, `ColumnDef`, `TableOptions`, `TableQuery`, `TableRow`, `TableSelection`        | `@reformer/core/table`                           |

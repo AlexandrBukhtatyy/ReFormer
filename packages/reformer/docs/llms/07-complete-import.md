@@ -123,7 +123,7 @@ import {
 } from '@reformer/core/model';
 
 // Загрузка по реактивному ключу — из /resource
-import { resource } from '@reformer/core/resource';
+import { resource, resourceLevel } from '@reformer/core/resource';
 
 // Уровни UI над моделью приложения — каждый своим входом
 import { createTheme } from '@reformer/core/theme';

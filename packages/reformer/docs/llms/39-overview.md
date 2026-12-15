@@ -51,7 +51,7 @@ npm install @reformer/core
 | `@reformer/core/behaviors`                         | `defineFormBehavior`, `compute`, `computeFrom`, `copyFrom`, `onChange`, `enableWhen`, `disableWhen`, `resetWhen`, `syncFields`, `transformValue`, `revalidateWhen`, `applyEach`, `apply`, `hideWhen`, `onComponentEvent` |
 | `@reformer/core/model`                             | модель без форм: `createModel`, `arrayOf`, `modelOf`, value-операции, `deepEqual`; стор приложения: `createStore`, `createScope`, `onScopeDispose`, `shallowEqual`, `signalFrom`, `defineBehavior` |
 | `@reformer/core/signals`                           | `signal`, `computed`, `effect`, `batch`, `untracked`, `isSignal` — единственная копия реактивного рантайма        |
-| `@reformer/core/resource`                          | `resource` — загрузка по реактивному ключу, устаревший запрос отменяется                                           |
+| `@reformer/core/resource`                          | `resource`, `resourceLevel` — загрузка по реактивному ключу, устаревший запрос отменяется                          |
 | `@reformer/core/theme`                             | `createTheme`, `themeLevel` — тема `light`, `dark`, `system` над полем модели, `inlineScript()` против мигания     |
 | `@reformer/core/language`                          | `createLanguage` и `languageLevel` — уровень языка: загрузка словаря, `<html lang>`, направление текста              |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим           |

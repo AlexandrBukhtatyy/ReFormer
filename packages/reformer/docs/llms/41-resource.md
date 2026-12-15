@@ -7,7 +7,7 @@
 Ответ устаревшего запроса не применяется, даже если `load` сигнал отмены не слушает.
 
 - Состояние — сигналы `state`, `data`, `status` (`idle | loading | ready | error`), `error`,
-  `refreshing`, `isFetching`.
+  `refreshing`, `isFetching` и `pending` (то же, что `isFetching`, — имя по соглашению уровней).
 - Несколько смен ключа в одном тике дают один запрос — с последним ключом.
 - `mutate(next)` — оптимистичная правка. Перезапрос загруженного ключа отменяется, и его поздний
   ответ правку не перезапишет. Загрузка ключа, на который ответа ещё не было (первая загрузка,
@@ -17,6 +17,10 @@
   любого сигнала, который читают `key` или `enabled`, запустит загрузку снова.
 - Ресурс принадлежит текущей области (`createStore`) и снимается вместе с ней.
 - На нём стоит серверный режим таблицы (`@reformer/core/table`).
+
+Загрузка — уровень набора (`47-custom-level.md`): `resourceLevel(options)` — та же загрузка для
+приложения, а `resource(options)` — это `createLevel(resourceLevel(options))`, уровень вне
+приложения, который собирается и сразу грузит.
 
 ## API
 
@@ -32,10 +36,28 @@ resource<T, K = void, E = unknown>({
   onSuccess?: (data: T) => void,
   onError?: (error: E) => void,
 }): Resource<T, E>; // + reload, abort, mutate, settled, dispose
+
+resourceLevel<T, K, E>(options): LevelSpec<Resource<T, E>>; // те же опции; id — 'reformer/resource@1'
+resourceLevel.with(deps, (faces) => options): LevelSpec<Resource<T, E>>;
+resourceLevel.setup(ctx, options): Omit<Resource<T, E>, 'dispose'>; // внутри setup другого уровня
 ```
 
 Машина состояний (`asyncResourceReducer`, `initialAsyncResourceState`, `defaultToError`,
 `rejectionMessage`) — та же, что у `AsyncBoundary` в `@reformer/cdk`.
+
+## Уровень приложения — resourceLevel
+
+- **`setup` чистый.** Он объявляет состояние и команды и ничего не грузит. Первая загрузка — в
+  `ctx.onLoad`: на сервере — сразу после сборки (готовность приложения ждёт её до снимка), на
+  клиенте — при старте. Готовность ждёт первую загрузку, ожидание (`settled`) — любую идущую.
+- **Снимок.** В него попадают `state` (состояние загрузки) и `request` — ключ и признак «на него
+  есть ответ». После гидратации тот же ключ повторно не загружается, данные из снимка видны сразу.
+  Новый ключ грузится поверх них. Если сервер не дождался ответа, клиент догружает тот же ключ.
+  Ключ и данные должны переживать сериализацию снимка; ошибку, которой это не под силу, приводит
+  к данным `toError` (например, `defaultToError` — к строке).
+- **Команды.** `reload`, `abort`, `mutate` трассируются приложением (devtools, отмена) и
+  выполняются без `batch`.
+- **Снятие.** `dispose` уровня отменяет идущую загрузку через `AbortSignal`.
 
 ## Examples
 
@@ -72,6 +94,45 @@ function User({ id }: { id: number }) {
 }
 ```
 
+### На сервере
+
+```typescript
+import { createLevel } from '@reformer/core/app';
+import { defaultToError, resourceLevel } from '@reformer/core/resource';
+
+// С env.ssr — только первая загрузка, без клиентской части.
+const user = createLevel(
+  resourceLevel({
+    key: () => 7,
+    load: (id, { signal }) => fetch(`/api/users/${id}`, { signal }).then((r) => r.json()),
+    toError: defaultToError, // ошибка — строка: переживёт снимок
+  }),
+  { env: { ssr: true } }
+);
+await user.settled();
+user.state.value; // { status: 'ready', data: {...}, error: null, refreshing: false }
+user.dispose(); // отменяет загрузку, если она ещё идёт
+```
+
+### Загрузка внутри своего уровня
+
+```typescript
+import { defineLevel } from '@reformer/core/app';
+import { resourceLevel } from '@reformer/core/resource';
+
+export const ordersLevel = defineLevel({
+  id: 'acme/orders@1',
+  setup(ctx, options: { customerId: () => string | null }) {
+    // Состояние, первая загрузка и команды ресурса — часть этого уровня и его снимка.
+    const orders = resourceLevel.setup(ctx, {
+      key: options.customerId,
+      load: (id, { signal }) => api.orders(id, { signal }),
+    });
+    return { orders: orders.data, status: orders.status, reload: orders.reload };
+  },
+});
+```
+
 ## Anti-patterns
 
 ### Своя проверка «ответ устарел»
@@ -81,7 +142,16 @@ function User({ id }: { id: number }) {
 // ✅ resource(): отмена и отсев устаревших ответов уже внутри
 ```
 
+### resource() внутри setup своего уровня
+
+```typescript
+// ❌ setup(ctx) { const orders = resource({ ... }) } — уровень вне приложения: стартует и грузит
+//    прямо в setup, на сервере тоже, а в снимок своего уровня не попадает
+// ✅ setup(ctx) { const orders = resourceLevel.setup(ctx, { ... }) } — загрузка в ctx.onLoad
+```
+
 ## See also
 
 - `45-data-table.md` — серверная таблица поверх `resource()`.
+- `47-custom-level.md` — набор уровня: `defineLevel`, `onLoad`, снимок.
 - `40-app-state-store.md` — стор приложения.

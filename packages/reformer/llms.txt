@@ -87,7 +87,7 @@
 | `onDeferredWriteError` (сбои отложенных записей — обработчику, и в production)                        | `@reformer/core/model`                           |
 | `createStore`, `createScope`, `onScopeDispose`, `getCurrentScope`, `shallowEqual`, `Store`, `Scope`    | `@reformer/core/model` (стор приложения)         |
 | `signalFrom` (сигнал над событийным источником), `defineBehavior` (правило между уровнями)             | `@reformer/core/model`                           |
-| `resource`, `Resource`, `ResourceOptions`, `AsyncResourceState`, `AsyncStatus`                         | `@reformer/core/resource`                        |
+| `resource`, `resourceLevel`, `Resource`, `ResourceOptions`, `AsyncResourceState`, `AsyncStatus`        | `@reformer/core/resource`                        |
 | `createTheme`, `themeLevel`, `Theme`, `ThemePreference`, `documentTheme`, `mediaQuerySystemTheme`      | `@reformer/core/theme`                           |
 | `createLanguage`, `languageLevel`, `Language`, `browserLanguage`, `documentLang`, `textDirection`, `webStorage` | `@reformer/core/language`                        |
 | `createTable`, `Table`, `ColumnDef`, `TableOptions`, `TableQuery`, `TableRow`, `TableSelection`        | `@reformer/core/table`                           |
@@ -1392,7 +1392,7 @@ import {
 } from '@reformer/core/model';
 
 // Загрузка по реактивному ключу — из /resource
-import { resource } from '@reformer/core/resource';
+import { resource, resourceLevel } from '@reformer/core/resource';
 
 // Уровни UI над моделью приложения — каждый своим входом
 import { createTheme } from '@reformer/core/theme';
@@ -8076,7 +8076,7 @@ npm install @reformer/core
 | `@reformer/core/behaviors`                         | `defineFormBehavior`, `compute`, `computeFrom`, `copyFrom`, `onChange`, `enableWhen`, `disableWhen`, `resetWhen`, `syncFields`, `transformValue`, `revalidateWhen`, `applyEach`, `apply`, `hideWhen`, `onComponentEvent` |
 | `@reformer/core/model`                             | модель без форм: `createModel`, `arrayOf`, `modelOf`, value-операции, `deepEqual`; стор приложения: `createStore`, `createScope`, `onScopeDispose`, `shallowEqual`, `signalFrom`, `defineBehavior` |
 | `@reformer/core/signals`                           | `signal`, `computed`, `effect`, `batch`, `untracked`, `isSignal` — единственная копия реактивного рантайма        |
-| `@reformer/core/resource`                          | `resource` — загрузка по реактивному ключу, устаревший запрос отменяется                                           |
+| `@reformer/core/resource`                          | `resource`, `resourceLevel` — загрузка по реактивному ключу, устаревший запрос отменяется                          |
 | `@reformer/core/theme`                             | `createTheme`, `themeLevel` — тема `light`, `dark`, `system` над полем модели, `inlineScript()` против мигания     |
 | `@reformer/core/language`                          | `createLanguage` и `languageLevel` — уровень языка: загрузка словаря, `<html lang>`, направление текста              |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим           |
@@ -8496,7 +8496,7 @@ const store = createStore(() => {
 Ответ устаревшего запроса не применяется, даже если `load` сигнал отмены не слушает.
 
 - Состояние — сигналы `state`, `data`, `status` (`idle | loading | ready | error`), `error`,
-  `refreshing`, `isFetching`.
+  `refreshing`, `isFetching` и `pending` (то же, что `isFetching`, — имя по соглашению уровней).
 - Несколько смен ключа в одном тике дают один запрос — с последним ключом.
 - `mutate(next)` — оптимистичная правка. Перезапрос загруженного ключа отменяется, и его поздний
   ответ правку не перезапишет. Загрузка ключа, на который ответа ещё не было (первая загрузка,
@@ -8506,6 +8506,10 @@ const store = createStore(() => {
   любого сигнала, который читают `key` или `enabled`, запустит загрузку снова.
 - Ресурс принадлежит текущей области (`createStore`) и снимается вместе с ней.
 - На нём стоит серверный режим таблицы (`@reformer/core/table`).
+
+Загрузка — уровень набора (`47-custom-level.md`): `resourceLevel(options)` — та же загрузка для
+приложения, а `resource(options)` — это `createLevel(resourceLevel(options))`, уровень вне
+приложения, который собирается и сразу грузит.
 
 ## 130. API
 
@@ -8521,12 +8525,30 @@ resource<T, K = void, E = unknown>({
   onSuccess?: (data: T) => void,
   onError?: (error: E) => void,
 }): Resource<T, E>; // + reload, abort, mutate, settled, dispose
+
+resourceLevel<T, K, E>(options): LevelSpec<Resource<T, E>>; // те же опции; id — 'reformer/resource@1'
+resourceLevel.with(deps, (faces) => options): LevelSpec<Resource<T, E>>;
+resourceLevel.setup(ctx, options): Omit<Resource<T, E>, 'dispose'>; // внутри setup другого уровня
 ```
 
 Машина состояний (`asyncResourceReducer`, `initialAsyncResourceState`, `defaultToError`,
 `rejectionMessage`) — та же, что у `AsyncBoundary` в `@reformer/cdk`.
 
-## 131. Examples
+## 131. Уровень приложения — resourceLevel
+
+- **`setup` чистый.** Он объявляет состояние и команды и ничего не грузит. Первая загрузка — в
+  `ctx.onLoad`: на сервере — сразу после сборки (готовность приложения ждёт её до снимка), на
+  клиенте — при старте. Готовность ждёт первую загрузку, ожидание (`settled`) — любую идущую.
+- **Снимок.** В него попадают `state` (состояние загрузки) и `request` — ключ и признак «на него
+  есть ответ». После гидратации тот же ключ повторно не загружается, данные из снимка видны сразу.
+  Новый ключ грузится поверх них. Если сервер не дождался ответа, клиент догружает тот же ключ.
+  Ключ и данные должны переживать сериализацию снимка; ошибку, которой это не под силу, приводит
+  к данным `toError` (например, `defaultToError` — к строке).
+- **Команды.** `reload`, `abort`, `mutate` трассируются приложением (devtools, отмена) и
+  выполняются без `batch`.
+- **Снятие.** `dispose` уровня отменяет идущую загрузку через `AbortSignal`.
+
+## 132. Examples
 
 ### Загрузка по полю модели
 
@@ -8561,7 +8583,46 @@ function User({ id }: { id: number }) {
 }
 ```
 
-## 132. Anti-patterns
+### На сервере
+
+```typescript
+import { createLevel } from '@reformer/core/app';
+import { defaultToError, resourceLevel } from '@reformer/core/resource';
+
+// С env.ssr — только первая загрузка, без клиентской части.
+const user = createLevel(
+  resourceLevel({
+    key: () => 7,
+    load: (id, { signal }) => fetch(`/api/users/${id}`, { signal }).then((r) => r.json()),
+    toError: defaultToError, // ошибка — строка: переживёт снимок
+  }),
+  { env: { ssr: true } }
+);
+await user.settled();
+user.state.value; // { status: 'ready', data: {...}, error: null, refreshing: false }
+user.dispose(); // отменяет загрузку, если она ещё идёт
+```
+
+### Загрузка внутри своего уровня
+
+```typescript
+import { defineLevel } from '@reformer/core/app';
+import { resourceLevel } from '@reformer/core/resource';
+
+export const ordersLevel = defineLevel({
+  id: 'acme/orders@1',
+  setup(ctx, options: { customerId: () => string | null }) {
+    // Состояние, первая загрузка и команды ресурса — часть этого уровня и его снимка.
+    const orders = resourceLevel.setup(ctx, {
+      key: options.customerId,
+      load: (id, { signal }) => api.orders(id, { signal }),
+    });
+    return { orders: orders.data, status: orders.status, reload: orders.reload };
+  },
+});
+```
+
+## 133. Anti-patterns
 
 ### Своя проверка «ответ устарел»
 
@@ -8570,12 +8631,21 @@ function User({ id }: { id: number }) {
 // ✅ resource(): отмена и отсев устаревших ответов уже внутри
 ```
 
-## 133. See also
+### resource() внутри setup своего уровня
+
+```typescript
+// ❌ setup(ctx) { const orders = resource({ ... }) } — уровень вне приложения: стартует и грузит
+//    прямо в setup, на сервере тоже, а в снимок своего уровня не попадает
+// ✅ setup(ctx) { const orders = resourceLevel.setup(ctx, { ... }) } — загрузка в ctx.onLoad
+```
+
+## 134. See also
 
 - `45-data-table.md` — серверная таблица поверх `resource()`.
+- `47-custom-level.md` — набор уровня: `defineLevel`, `onLoad`, снимок.
 - `40-app-state-store.md` — стор приложения.
 
-## 134. Purpose
+## 135. Purpose
 
 **Уровень темы — createTheme, themeLevel**
 
@@ -8592,7 +8662,7 @@ function User({ id }: { id: number }) {
 - DOM, `matchMedia` и хранилище — только через адаптеры и только на старте уровня: на сервере и
   в тестах уровень работает без них.
 
-## 135. Key Concepts
+## 136. Key Concepts
 
 - **`setup` чистый.** При сборке уровень только объявляет сигналы и команды: не читает хранилище
   и тему системы, не трогает документ и не пишет в привязанное поле. На сервере и до гидратации
@@ -8608,7 +8678,7 @@ function User({ id }: { id: number }) {
   привязанное поле — нет, его источник — модель.
 - **Команды** `set`, `toggle` и `restore` видны трассировке приложения (devtools, отмена).
 
-## 136. API
+## 137. API
 
 ```typescript
 createTheme({
@@ -8629,7 +8699,7 @@ documentTheme({ root?, attribute?: 'class' | 'data-theme', colorScheme?: boolean
 mediaQuerySystemTheme(); fixedSystemTheme(initial?); isThemePreference(value);
 ```
 
-## 137. Examples
+## 138. Examples
 
 ### Тема в сторе приложения
 
@@ -8706,7 +8776,7 @@ const onServer = createLevel(themeLevel({ system }), { env: { ssr: true } });
 onServer.system.value; // 'light'
 ```
 
-## 138. Anti-patterns
+## 139. Anti-patterns
 
 ### Своя подписка на prefers-color-scheme и ручной classList
 
@@ -8738,11 +8808,11 @@ onServer.system.value; // 'light'
 // ✅ storage в опциях уровня: выбор восстанавливается на старте командой restore
 ```
 
-## 139. See also
+## 140. See also
 
 - `44-ui-language.md`, `45-data-table.md`, `46-cross-level-rules.md`, `47-custom-level.md`.
 
-## 140. Purpose
+## 141. Purpose
 
 **Уровень языка — createLanguage, languageLevel**
 
@@ -8761,7 +8831,7 @@ onServer.system.value; // 'light'
   `47-custom-level.md`): для приложения и зависимостей других уровней. `createLanguage(options)` —
   это `createLevel(languageLevel(options))`: уровень вне приложения, собран и сразу запущен.
 
-## 141. API
+## 142. API
 
 ```typescript
 createLanguage({
@@ -8804,7 +8874,7 @@ languageLevel(options): LevelSpec; // то же для createLevel и прило
 настроек, отмена), язык следует за полем. После `dispose` `set` и `retry` ничего не запрашивают, а
 идущая загрузка отменяется: загрузчик получает `signal`, а её поздний отказ `onError` не вызывает.
 
-## 142. Жизненный цикл: сервер и клиент
+## 143. Жизненный цикл: сервер и клиент
 
 Уровень собран на наборе уровня, поэтому его `setup` чистый: он не пишет в привязанное поле, не
 читает хранилище и `navigator`, не трогает документ и не грузит словарь.
@@ -8820,7 +8890,7 @@ languageLevel(options): LevelSpec; // то же для createLevel и прило
 загрузите словарь до гидратации — `await load.preload(code)`: локаль из кэша загрузчика
 показывается синхронно.
 
-## 143. Examples
+## 144. Examples
 
 ### Язык в сторе приложения и провайдер
 
@@ -8903,7 +8973,7 @@ export function mount(element: HTMLElement, { language }: { language: Language }
   `I18nProvider` с отдельным загрузчиком заменил бы локаль поддерева целиком, и тексты хоста и
   кита пришлось бы грузить ещё раз.
 
-## 144. Anti-patterns
+## 145. Anti-patterns
 
 ### Язык в useState корня приложения
 
@@ -8927,11 +8997,11 @@ export function mount(element: HTMLElement, { language }: { language: Language }
 // ✅ languageLevel сам восстанавливает язык при старте; своё — persistSignal(ctx, ...) в setup
 ```
 
-## 145. See also
+## 146. See also
 
 - `43-ui-theme.md`, `46-cross-level-rules.md`, `47-custom-level.md`, `34-i18n.md`.
 
-## 146. Purpose
+## 147. Purpose
 
 **Уровень таблицы — createTable**
 
@@ -8948,7 +9018,7 @@ export function mount(element: HTMLElement, { language }: { language: Language }
   номер страницы не дальше последней; пропавшие строки уходят из выбора.
 - Вид — `<DataGrid table={…} columns={…}>` из `@reformer/ui-kit/table` или своя разметка.
 
-## 147. API
+## 148. API
 
 ```typescript
 createTable({
@@ -8969,7 +9039,7 @@ table.selection; // keys, rows, allOnPage, someOnPage, toggleAllOnPage, clear
 table.query; // { filters, pagination, sorting } — ключ загрузки и источник для адреса
 ```
 
-## 148. Examples
+## 149. Examples
 
 ### Клиентская таблица над моделью
 
@@ -9012,7 +9082,7 @@ const table = createTable({ dataProvider, columns, state: { pageIndex } });
 // Страница из адреса не обрезается до первого ответа: число строк ещё неизвестно.
 ```
 
-## 149. Anti-patterns
+## 150. Anti-patterns
 
 ### Сброс страницы эффектом после смены фильтра
 
@@ -9028,17 +9098,17 @@ const table = createTable({ dataProvider, columns, state: { pageIndex } });
 // ✅ createTable({ data: model.$.users }) — сигнал массива
 ```
 
-## 150. Ограничения текущей версии
+## 151. Ограничения текущей версии
 
 - Состав колонок фиксируется при создании, как ключи модели.
 - Редактирование в таблице — позже, отдельным сабпатом `@reformer/core/table/edit`.
 - Клиентский режим пересчитывает снимок массива при правке ячейки — для больших наборов серверный.
 
-## 151. See also
+## 152. See also
 
 - `41-resource.md`, `46-cross-level-rules.md`.
 
-## 152. Purpose
+## 153. Purpose
 
 **Правила между уровнями — defineBehavior, signalFrom**
 
@@ -9054,7 +9124,7 @@ const table = createTable({ dataProvider, columns, state: { pageIndex } });
 `signalFrom(read, subscribe)` превращает событийный источник (`getState`/`subscribe`, события
 DOM) в сигнал только для чтения — так внешнее состояние входит в модель уровней.
 
-## 153. API
+## 154. API
 
 ```typescript
 defineBehavior<Ctx>(setup: (ctx: Ctx, scope: Scope) => void, options?: { name?: string }): {
@@ -9065,7 +9135,7 @@ defineBehavior<Ctx>(setup: (ctx: Ctx, scope: Scope) => void, options?: { name?: 
 signalFrom<T>(read: () => T, subscribe: (onChange) => (() => void) | { dispose(): void }): ReadonlySignal<T>;
 ```
 
-## 154. Examples
+## 155. Examples
 
 ### Язык → серверная таблица
 
@@ -9101,7 +9171,7 @@ export const tableInUrl = defineBehavior<{ table: Table<unknown>; param: string 
 );
 ```
 
-## 155. Anti-patterns
+## 156. Anti-patterns
 
 ### Правило там, где хватает привязки
 
@@ -9117,11 +9187,11 @@ export const tableInUrl = defineBehavior<{ table: Table<unknown>; param: string 
 // ✅ defineBehavior(...).attach(ctx) внутри createStore — снимется со стором
 ```
 
-## 156. See also
+## 157. See also
 
 - `40-app-state-store.md`, `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`.
 
-## 157. Purpose
+## 158. Purpose
 
 **Свой уровень — defineLevel, createLevel**
 
@@ -9144,7 +9214,7 @@ export const tableInUrl = defineBehavior<{ table: Table<unknown>; param: string 
 `createLevel(spec)` собирает уровень вне приложения и сразу стартует его. Фабрика уровня — одна
 строка: `createXxx = (options) => createLevel(xxxLevel(options))`.
 
-## 158. Key Concepts
+## 159. Key Concepts
 
 - **Определение — токен.** `xxxLevel.id` (`scope/name@major`) — ключ зависимости: другой уровень
   пишет `deps: { xxx: xxxLevel }` и получает лицо в `ctx.deps.xxx`. Токены сравниваются по ключу,
@@ -9167,7 +9237,7 @@ export const tableInUrl = defineBehavior<{ table: Table<unknown>; param: string 
 - **Хранилище** — `persistSignal(ctx, …)`, отдельная функция, а не метод контекста: её код грузят
   только уровни, которые что-то помнят.
 
-## 159. API Reference
+## 160. API Reference
 
 ```typescript
 defineLevel<F, O, D>({
@@ -9222,7 +9292,7 @@ webStorage(storage?): StorageAdapter;
   `ctx.env.storage`; вне приложения `env.storage` — `null`, поэтому уровень помнит выбор, только
   если хранилище передано. На сервере ничего не делает.
 
-## 160. Examples
+## 161. Examples
 
 ### Уровень плотности интерфейса
 
@@ -9379,7 +9449,7 @@ await vi.waitFor(() => expect(profile.status.value).toBe('ready'));
 profile.dispose(); // отменяет загрузку, если она ещё идёт
 ```
 
-## 161. Anti-patterns
+## 162. Anti-patterns
 
 ### Хранилище и платформа в setup
 
@@ -9430,12 +9500,12 @@ profile.dispose(); // отменяет загрузку, если она ещё 
 другого `onStart` — в том числе `ctx.target` и `persistSignal` там — принадлежит текущему запуску:
 снимается при остановке, а следующий старт объявляет его заново, поэтому эффекты не удваиваются.
 
-## 162. See also
+## 163. See also
 
 - `40-app-state-store.md` — модель и `createStore`; `43-ui-theme.md`, `44-ui-language.md`,
   `45-data-table.md` — готовые уровни; `46-cross-level-rules.md` — правила между уровнями.
 
-## 163. API Reference
+## 164. API Reference
 
 _Auto-generated from JSDoc on public exports._
 
@@ -17297,7 +17367,8 @@ _Source: src/i18n/resolve-localized.ts_
 Запрос уходит в микрозадаче: несколько смен ключа в одном тике (фильтр и сброс страницы)
 дают один запрос — с последним ключом. Статус `loading` (или `refreshing`) виден сразу.
 
-Ресурс принадлежит текущей области (`createStore`, `scope.run`) и снимается вместе с ней.
+Ресурс принадлежит текущей области (`createStore`, `scope.run`) и снимается вместе с ней. Это
+уровень {@link resourceLevel} вне приложения: `createLevel(resourceLevel(options))`.
 
 **Signature:**
 ```typescript
@@ -17351,6 +17422,8 @@ export interface Resource<T, E = unknown> {
   readonly refreshing: ReadonlySignal<boolean>;
   /** Идёт любая загрузка: первая (`loading`) или фоновая (`refreshing`). */
   readonly isFetching: ReadonlySignal<boolean>;
+  /** То же, что `isFetching`, — имя по соглашению уровней (`status`, `error`, `pending`, `refreshing`). */
+  readonly pending: ReadonlySignal<boolean>;
   /** Перезапросить текущий ключ. Без ключа (`idle`) — no-op. */
   reload(): void;
   /**
@@ -17364,13 +17437,97 @@ export interface Resource<T, E = unknown> {
    * Заменить данные без запроса (оптимистичное обновление). Перезапрос загруженного ключа, если
    * идёт или запланирован, отменяется: его поздний ответ правку не перезапишет, `refreshing`
    * опускается. Загрузка ключа, на который ответа ещё не было (первая загрузка, новый ключ),
-   * не отменяется: правка видна до ответа (`ready` + `refreshing`), а ответ её заменяет.
+   * не отменяется: правка видна до ответа (`ready` + `refreshing`), ответ её заменяет.
    */
   mutate(next: T | ((previous: T | undefined) => T)): void;
   /** Дождаться, пока не останется запланированных и идущих запросов. */
   settled(): Promise<void>;
   /** Отменить запрос и перестать следить за ключом. */
   dispose(): void;
+}
+```
+
+_Source: src/resource/resource.ts_
+
+### resourceLevel
+
+**Kind:** `const`
+
+Уровень загрузки: `resource()` как уровень приложения.
+
+- `setup` чистый: объявляет состояние и команды, ничего не грузит.
+- Первая загрузка — в `onLoad`: на сервере приложение ждёт её до снимка, на клиенте она идёт при
+  старте. Готовность приложения (`app.ready`) ждёт первую загрузку, ожидание (`app.settled()`)
+  — любую идущую.
+- В снимке — состояние загрузки и ключ, на который получен ответ. После гидратации тот же ключ
+  повторно не загружается, новый — загружается. Ключ и данные должны переживать сериализацию
+  снимка; ошибку, которой это не под силу, приводит к данным `toError`.
+- Команды `reload`, `abort`, `mutate` трассируются приложением и выполняются без `batch`.
+- Снятие уровня отменяет идущую загрузку через `AbortSignal`.
+
+**Signature:**
+```typescript
+export const resourceLevel
+```
+
+**Examples:**
+
+```typescript
+import { createLevel } from '@reformer/core/app';
+import { createModel } from '@reformer/core/model';
+import { resourceLevel } from '@reformer/core/resource';
+
+const model = createModel({ userId: 7 });
+const user = resourceLevel({
+  key: () => model.userId,
+  load: (id, { signal }) => fetch(`/api/users/${id}`, { signal }).then((r) => r.json()),
+});
+
+// Сервер: только первая загрузка, без клиентской части.
+const onServer = createLevel(user, { env: { ssr: true } });
+await onServer.settled(); // данные пользователя — в состоянии для снимка
+onServer.dispose(); // отменяет загрузку, если она ещё идёт
+```
+
+_Source: src/resource/resource.ts_
+
+### ResourceLevel
+
+**Kind:** `interface`
+
+Определение уровня загрузки: типы данных, ключа и ошибки выводятся из опций.
+
+`resourceLevel(options)` — спецификация для приложения или `createLevel`,
+`resourceLevel.with(deps, (faces) => options)` — опции по лицам других уровней. Определение —
+токен зависимости с ключом `reformer/resource@1`.
+
+**Signature:**
+```typescript
+export interface ResourceLevel extends Token<Resource<unknown, unknown>> {
+  /** Спецификация ресурса с опциями. */
+  <T, K = void, E = unknown>(options: ResourceOptions<T, K, E>): LevelSpec<Resource<T, E>>;
+  /**
+   * Спецификация, опции которой зависят от других уровней.
+   *
+   * @param deps - Зависимости опций: имя → токен.
+   * @param options - Опции по лицам зависимостей.
+   */
+  with<D extends DepsMap, T, K = void, E = unknown>(
+    deps: D,
+    options: (deps: ResolvedDeps<D>) => ResourceOptions<T, K, E>
+  ): LevelSpec<Resource<T, E>>;
+  /** Зависимостей у загрузки нет. */
+  readonly deps: Readonly<Record<never, never>>;
+  /** Абстрактного токена у загрузки нет. */
+  readonly provides?: Token<Resource<unknown, unknown>>;
+  /**
+   * Сборка лица в контексте уровня: уровень, внутри которого идёт загрузка (серверная таблица),
+   * вызывает её в своём `setup`, и загрузка становится частью его жизни и снимка.
+   */
+  readonly setup: <T, K = void, E = unknown>(
+    context: LevelContext<unknown>,
+    options: ResourceOptions<T, K, E>
+  ) => Omit<Resource<T, E>, 'dispose'>;
 }
 ```
 

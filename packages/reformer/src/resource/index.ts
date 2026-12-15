@@ -13,8 +13,8 @@
  * @module resource
  */
 
-export { resource } from './resource';
-export type { Resource, ResourceOptions } from './resource';
+export { resource, resourceLevel } from './resource';
+export type { Resource, ResourceLevel, ResourceOptions } from './resource';
 export {
   asyncResourceReducer,
   initialAsyncResourceState,
