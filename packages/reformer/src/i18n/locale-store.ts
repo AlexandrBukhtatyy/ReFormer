@@ -10,7 +10,9 @@
  * - **применяется только последний запрос**: ответ для языка, с которого уже ушли, отбрасывается;
  * - **ошибка язык не меняет**: `locale` остаётся прежней, ошибка кладётся в `error`;
  * - **локаль из кэша загрузчика применяется синхронно** — без кадра ожидания;
- * - **отказ можно повторить**: {@link LocaleStore.retry} снова запрашивает тот же язык.
+ * - **отказ можно повторить**: {@link LocaleStore.retry} снова запрашивает тот же язык;
+ * - **ненужный запрос отменяется**: загрузчик получает `AbortSignal`, который срабатывает, когда с
+ *   языка ушли или хранилище сняли ({@link LocaleStore.dispose}).
  *
  * @module i18n/locale-store
  */
@@ -19,7 +21,13 @@ import type { FormLocale } from './locale';
 
 /** Функция загрузки локали. `peek` — необязательный синхронный кэш (есть у `createLocaleLoader`). */
 export interface LocaleLoad {
-  (code: string): Promise<FormLocale>;
+  /**
+   * @param code - Код языка.
+   * @param options - `signal` срабатывает, когда запрос больше не нужен: с языка ушли или хранилище
+   *   сняли. Загрузчик может прервать по нему сетевой запрос; ответ такого запроса хранилище и так
+   *   не применяет.
+   */
+  (code: string, options?: { readonly signal?: AbortSignal }): Promise<FormLocale>;
   peek?(code: string): FormLocale | undefined;
 }
 
@@ -43,6 +51,12 @@ export interface LocaleStore {
   setLang(lang: string): void;
   /** Повторить запрос языка, загрузка которого упала. Без ошибки — no-op. */
   retry(): void;
+  /**
+   * Снять хранилище: идущий запрос отменяется (`signal` загрузчика), его поздний ответ и отказ уже
+   * ничего не меняют — `onError` не вызывается. `setLang` и `retry` после снятия ничего не делают.
+   * Если запрос шёл, последнее уведомление снимает `pending`: ждущим его больше нечего ждать.
+   */
+  dispose(): void;
 }
 
 /** Настройки хранилища. */
@@ -78,17 +92,23 @@ export function createLocaleStore(
     pending: cached === undefined,
     error: undefined,
   };
-  /** Язык, чей запрос сейчас в пути; `null` — запросов нет. */
-  let requested: string | null = null;
+  /** Запрос в пути: язык и его отмена; `undefined` — запросов нет. */
+  let inFlight: { readonly lang: string; readonly controller: AbortController } | undefined;
   /**
    * Язык, чья локаль сейчас на экране. Отдельно от `locale.code`: свой загрузчик вправе вернуть
    * локаль с другим кодом (`ru` на запрос `ru-RU`), и сравнение по коду перезагружало бы её.
    */
   let shown: string | null = cached === undefined ? null : lang;
+  let disposed = false;
 
   const set = (next: LocaleStoreState): void => {
     state = next;
     for (const listener of [...listeners]) listener();
+  };
+  /** Отменить запрос в пути: его ответ больше не нужен. */
+  const cancel = (): void => {
+    inFlight?.controller.abort();
+    inFlight = undefined;
   };
 
   return {
@@ -102,11 +122,11 @@ export function createLocaleStore(
     },
 
     setLang(next) {
-      if (requested === next) return;
+      if (disposed || inFlight?.lang === next) return;
 
       if (shown === next) {
         // Вернулись к языку, который на экране: идущий запрос другого языка больше не нужен.
-        requested = null;
+        cancel();
         if (state.lang !== next || state.pending || state.error !== undefined) {
           set({ ...state, lang: next, pending: false, error: undefined });
         }
@@ -115,7 +135,7 @@ export function createLocaleStore(
 
       const ready = load.peek?.(next);
       if (ready !== undefined) {
-        requested = null;
+        cancel();
         shown = next;
         set({ lang: next, locale: ready, pending: false, error: undefined });
         return;
@@ -125,24 +145,34 @@ export function createLocaleStore(
     },
 
     retry() {
-      if (state.error === undefined || requested !== null) return;
+      if (disposed || state.error === undefined || inFlight !== undefined) return;
       request(state.lang);
+    },
+
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      const loading = inFlight !== undefined;
+      cancel();
+      if (loading) set({ ...state, pending: false });
+      listeners.clear();
     },
   };
 
   function request(next: string): void {
-    requested = next;
+    cancel();
+    const own = (inFlight = { lang: next, controller: new AbortController() });
     set({ ...state, lang: next, pending: true, error: undefined });
-    load(next).then(
+    load(next, { signal: own.controller.signal }).then(
       (locale) => {
-        if (requested !== next) return; // с этого языка уже ушли
-        requested = null;
+        if (inFlight !== own) return; // с этого языка ушли или хранилище сняли
+        inFlight = undefined;
         shown = next;
         set({ lang: next, locale, pending: false, error: undefined });
       },
       (error: unknown) => {
-        if (requested !== next) return;
-        requested = null;
+        if (inFlight !== own) return;
+        inFlight = undefined;
         set({ ...state, pending: false, error });
         options.onError?.(error, next);
       }

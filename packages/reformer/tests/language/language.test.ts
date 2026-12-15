@@ -175,7 +175,7 @@ describe('createLanguage — set внутри batch', () => {
     await settle();
     expect(settled).toBe(false);
     expect(language.pending.value).toBe(true);
-    expect(load).toHaveBeenCalledWith('en');
+    expect(load).toHaveBeenCalledWith('en', { signal: expect.any(AbortSignal) });
     await resolve('en', EN);
     await done;
     expect(language.code.value).toBe('en');

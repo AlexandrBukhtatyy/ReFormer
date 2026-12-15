@@ -10,6 +10,7 @@ import {
   fetchMessages,
   type LocaleSource,
 } from '../../src/i18n/loader';
+import { LOCALE_CACHE_LIMIT } from '../../src/i18n/bounded-cache';
 import type { FormLocale } from '../../src/i18n/locale';
 
 afterEach(() => {
@@ -105,6 +106,33 @@ describe('createLocaleLoader', () => {
     await expect(createLocaleLoader([(() => []) as unknown as LocaleSource])('ru')).rejects.toThrow(
       TypeError
     );
+  });
+
+  it('кэш ограничен: язык, который дольше всех не читали, вытесняется и грузится заново', async () => {
+    const source = vi.fn((code: string) => ({ hello: code }));
+    const load = createLocaleLoader([source]);
+    await load('ru');
+    // Код языка может прийти из запроса: каждый новый код — запись кэша, но не больше границы.
+    for (let index = 0; index < LOCALE_CACHE_LIMIT; index++) await load(`x-${index}`);
+
+    expect(load.peek('ru')).toBeUndefined();
+    expect(load.peek(`x-${LOCALE_CACHE_LIMIT - 1}`)?.messages).toEqual({
+      hello: `x-${LOCALE_CACHE_LIMIT - 1}`,
+    });
+    await load('ru');
+    expect(source).toHaveBeenCalledTimes(LOCALE_CACHE_LIMIT + 2);
+  });
+
+  it('отмена вызывающего общий запрос не прерывает: его результат нужен кэшу', async () => {
+    const source = vi.fn(async () => ({ a: 'A' }));
+    const load = createLocaleLoader([source]);
+    const controller = new AbortController();
+    const first = load('ru', { signal: controller.signal });
+    controller.abort();
+
+    expect((await first).messages).toEqual({ a: 'A' });
+    expect(load.peek('ru')?.messages).toEqual({ a: 'A' });
+    expect(source).toHaveBeenCalledTimes(1);
   });
 });
 
