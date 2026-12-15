@@ -23,12 +23,15 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { tick } from '../test-utils/async';
 import { InputStub, SectionStub } from '../test-utils/stubs';
+import { forgetRuntimeStamps } from '../test-utils/runtime-realm';
 import type { FormModel } from '../../src/model/types';
 import type { CompiledChild } from '../../src/form/schema/compiled';
 
 /** Модули ядра, загруженные заново — под текущим значением `NODE_ENV`. */
 async function loadCore() {
   vi.resetModules();
+  // Свежая загрузка — вторая копия ядра; её предупреждение о дубле здесь не предмет проверки.
+  forgetRuntimeStamps();
   const model = await import('../../src/model/index');
   const bundle = await import('../../src/form/form-bundle');
   const behaviors = await import('../../src/form/behaviors');

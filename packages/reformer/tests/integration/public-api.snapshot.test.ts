@@ -25,6 +25,7 @@ import ts from 'typescript';
 import * as preactSignals from '@preact/signals-core';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disposeForm } from '../test-utils/dispose-form';
+import { forgetRuntimeStamps } from '../test-utils/runtime-realm';
 import * as root from '../../src/index';
 import * as model from '../../src/model/index';
 import * as resource from '../../src/resource/index';
@@ -415,6 +416,7 @@ describe('public API — React только во входе ./react', () => {
   afterEach(() => {
     for (const id of REACT_MODULES) vi.doUnmock(id);
     vi.resetModules();
+    forgetRuntimeStamps();
   });
 
   it('PA-04: без React грузятся все входы, кроме ./react', async () => {
@@ -424,6 +426,7 @@ describe('public API — React только во входе ./react', () => {
       });
     }
     vi.resetModules();
+    forgetRuntimeStamps();
 
     const loaded: Record<string, string> = {};
     for (const [subpath, entry] of Object.entries(ENTRIES)) {
@@ -462,6 +465,7 @@ describe('public API — React только во входе ./react', () => {
 describe('public API — ./signals и CORE_RUNTIME_TOKEN', () => {
   afterEach(() => {
     vi.resetModules();
+    forgetRuntimeStamps();
   });
 
   it('PA-06: ./signals — рантайм @preact/signals-core как есть, плюс метка isSignal', () => {
@@ -526,6 +530,7 @@ describe('public API — ./signals и CORE_RUNTIME_TOKEN', () => {
     const payment = bundle.model.$.loan.monthlyPayment;
 
     vi.resetModules();
+    forgetRuntimeStamps();
     const copy = (await import('../../src/index')) as typeof root;
 
     expect(Object.isFrozen(root.CORE_RUNTIME_TOKEN)).toBe(true);

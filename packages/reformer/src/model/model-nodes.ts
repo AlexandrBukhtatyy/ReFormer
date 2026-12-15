@@ -13,6 +13,12 @@
 import { batch, signal, type ReadonlySignal, type Signal } from '@preact/signals-core';
 import type { PathAwareSignal } from './types';
 import { isDerived } from './derived-registry';
+import { stampCoreRuntime } from '../runtime-realm';
+
+// Штамп копии ядра в общий слот страницы. Модуль входит в общий чанк рантайма — его грузит любой
+// сабпат с состоянием модели, поэтому копия штампуется один раз; вторая копия ядра на странице
+// даёт предупреждение в разработке, а guard `@reformer/form-registry/guard` видит обе.
+stampCoreRuntime();
 
 // ============================================================================
 // Утилиты
@@ -232,8 +238,12 @@ export type ModelNode = ModelLeafNode | ModelGroupNode | ModelArrayNode;
  * Лист модели в его сигнале — сигнал и есть ручка, к которой привязано поле формы. Свойство сигнала,
  * а не запись в `WeakMap`: сигнал листа и так несёт `__path`, а запись в слабую коллекцию на каждый
  * лист модели заметно дороже.
+ *
+ * Ключ — из общего реестра символов (`Symbol.for`), а не локальный `Symbol`: лист модели узнаёт и
+ * другая копия ядра на странице. С локальным символом у второй копии `modelOf` и поиск листа по
+ * сигналу молча не срабатывали — ручка модели выглядела для неё обычным сигналом.
  */
-const LEAF: unique symbol = Symbol('reformer.model-leaf');
+const LEAF: unique symbol = Symbol.for('reformer.model-leaf');
 
 /** Узел листа модели по его сигналу; `undefined` — сигнал не из модели. @internal */
 export function leafNodeOf(handle: object): ModelLeafNode | undefined {

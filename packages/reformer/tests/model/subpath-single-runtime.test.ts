@@ -67,5 +67,23 @@ const built = existsSync(distIndex) && existsSync(distModel) && existsSync(distS
       expect(model.get().x).toBe(''); // derived skip (пометка из /model уважается '.'-путём)
       expect(model.get().y).toBe(42); // обычное поле записалось
     });
+
+    it('входы с состоянием штампуют одну копию ядра — штамп едет в общем чанке', async () => {
+      // Слот штампов — протокол, общий с guard'ом `@reformer/form-registry/guard`.
+      const slot = () =>
+        (globalThis as unknown as Record<symbol, { runtimes: Map<string, Set<unknown>> }>)[
+          Symbol.for('reformer.runtime.v1')
+        ];
+      const core = (await import(pathToFileURL(distIndex).href)) as unknown as {
+        CORE_RUNTIME_TOKEN: object;
+      };
+      for (const entry of ['model', 'resource', 'theme', 'language', 'table', 'render']) {
+        await import(pathToFileURL(resolve(__dirname, `../../dist/${entry}.js`)).href);
+      }
+
+      expect([...(slot()?.runtimes.get('@reformer/core') ?? [])]).toEqual([
+        core.CORE_RUNTIME_TOKEN,
+      ]);
+    });
   }
 );

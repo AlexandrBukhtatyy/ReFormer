@@ -20,6 +20,7 @@
 | `async-rules.ts`       | `controlledAsyncRule<V>()` → `{ rule, answers, signals, values }` — управляемое async-правило для `validateAsync`: каждый вызов ждёт ответа теста (`answers[i].resolve` / `reject`), `signals` и `values` — журнал `AbortSignal` и значений по порядку вызовов   |
 | `gc.ts`                | `collectGarbage()` — полная сборка мусора сейчас; `collectUntilReleased(refs, attempts?)` — собирать, пока слабые ссылки не отпущены. Для проверок «объект отпущен» по `WeakRef`                                                                                 |
 | `dispose-probe.ts`     | зонд «правка → снятие в том же тике»: `runDisposeProbe(probe, disposeInSameTick)` и `disposeProbeChecks(probe)` — пара «контроль без снятия + зонд»                                                                                                              |
+| `runtime-realm.ts`     | слот штампов копий рантайма: `runtimeRealm()` — текущий слот, `forgetRuntimeStamps()` — забыть штампы перед повторной загрузкой модулей ядра (`vi.resetModules()`), чтобы предупреждение о второй копии не мешало проверке                                       |
 
 ```typescript
 import { tick } from '../../test-utils/async';
