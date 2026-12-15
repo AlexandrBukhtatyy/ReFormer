@@ -54,8 +54,20 @@ export interface Scope {
   dispose(): void;
 }
 
+/**
+ * Владелец отписок операторов модели вне области: принимает отписку и возвращает функцию, которая
+ * убирает её у владельца, не вызывая. Так модель отдаёт отписки слою выше, не зная о нём: поведение
+ * формы передаёт их форме через {@link runWithOwner}.
+ *
+ * @internal
+ */
+export type CleanupOwner = (cleanup: () => void) => () => void;
+
 /** Текущая область — та, внутри `run` которой идёт выполнение. */
 let active: ScopeImpl | undefined;
+
+/** Владелец отписок операторов модели, когда области нет; см. {@link runWithOwner}. */
+let owner: CleanupOwner | undefined;
 
 class ScopeImpl implements Scope {
   disposed = false;
@@ -70,7 +82,7 @@ class ScopeImpl implements Scope {
   }
 
   run<R>(fn: () => R): R {
-    const result = withActive(this, fn);
+    const result = withActive(this, undefined, fn);
     if (process.env.NODE_ENV !== 'production' && isThenable(result)) {
       throw new TypeError(
         '[@reformer/core] scope.run(fn): fn вернула промис (async-функция?). Область захватывает ' +
@@ -192,14 +204,15 @@ export function onScopeDispose(cleanup: () => void): void {
 }
 
 /**
- * Привязать отписку оператора к текущей области. Ручной вызов возвращённой функции снимает
- * оператор и убирает его из области.
+ * Привязать отписку оператора к текущей области, а вне области — к владельцу из
+ * {@link runWithOwner} (поведение формы). Ручной вызов возвращённой функции снимает оператор и
+ * убирает его у владельца. Без области и владельца отписку держит только вызвавший.
  *
  * @internal
  */
 export function ownedByScope(stop: () => void): () => void {
-  if (!active) return stop;
-  const remove = active.add(stop);
+  const remove = active ? active.add(stop) : owner?.(stop);
+  if (!remove) return stop;
   return () => {
     remove();
     stop();
@@ -207,23 +220,44 @@ export function ownedByScope(stop: () => void): () => void {
 }
 
 /**
- * Выполнить `fn` без текущей области: созданное внутри области не принадлежит. Так подключается
- * поведение формы — его снимает форма, а не область, в которой форму собрали.
+ * Выполнить `fn` без текущей области и без владельца: созданное внутри никому не принадлежит. Так
+ * выполняется колбэк `scope.effect` — его повторные запуски идут вне `run`, и первый не должен
+ * отличаться от них.
+ */
+function runWithoutScope<R>(fn: () => R): R {
+  return withActive(undefined, undefined, fn);
+}
+
+/**
+ * Выполнить `fn` без текущей области, отдавая отписки операторов модели, созданных внутри,
+ * владельцу `cleanupOwner`. Так подключается поведение формы: примитивы модели в нём
+ * (`computeFrom`, `watchField`, …) снимает форма, а не область, в которой форму собрали.
+ * Область, открытая внутри `fn` (`scope.run`), главнее: созданное в ней принадлежит ей.
  *
  * @internal
  */
-export function runWithoutScope<R>(fn: () => R): R {
-  return withActive(undefined, fn);
+export function runWithOwner<R>(cleanupOwner: CleanupOwner, fn: () => R): R {
+  return withActive(undefined, cleanupOwner, fn);
 }
 
-/** Выполнить `fn` с `scope` как текущей областью и вернуть прежнюю. */
-function withActive<R>(scope: ScopeImpl | undefined, fn: () => R): R {
-  const prev = active;
+/**
+ * Выполнить `fn` с `scope` как текущей областью и `nextOwner` как владельцем отписок, затем вернуть
+ * прежние.
+ */
+function withActive<R>(
+  scope: ScopeImpl | undefined,
+  nextOwner: CleanupOwner | undefined,
+  fn: () => R
+): R {
+  const previousScope = active;
+  const previousOwner = owner;
   active = scope;
+  owner = nextOwner;
   try {
     return fn();
   } finally {
-    active = prev;
+    active = previousScope;
+    owner = previousOwner;
   }
 }
 
@@ -267,7 +301,7 @@ export function createStore<T extends object>(setup: (scope: Scope) => T): Store
   let api: T;
   try {
     // Не `scope.run`: о промисе из `setup` сообщает своя ошибка — с советом для стора.
-    api = withActive(scope, () => setup(scope));
+    api = withActive(scope, undefined, () => setup(scope));
   } catch (error) {
     scope.dispose();
     throw error;

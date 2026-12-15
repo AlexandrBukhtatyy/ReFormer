@@ -15,7 +15,7 @@
 import { effect as preactEffect } from '@preact/signals-core';
 import type { BehaviorCleanup } from '../../model/behaviors-value';
 import { runOutsideEffect } from '../../model/safe-effect';
-import { runWithoutScope } from '../../model/scope';
+import { runWithOwner, type CleanupOwner } from '../../model/scope';
 import {
   createSchemaController,
   type SchemaController,
@@ -64,9 +64,29 @@ function withDeferSink<R>(sink: Set<() => void>, fn: () => R): R {
   }
 }
 
+/**
+ * Владелец отписок примитивов модели (`computeFrom`, `watchField`, …), созданных в `setup`
+ * поведения вне области: отписка уходит в сток схемы и снимается вместе с формой. Ручная отписка
+ * примитива убирает её из стока.
+ */
+function cleanupOwnerOf(ctx: RunContext): CleanupOwner {
+  return (cleanup) => {
+    ctx.cleanups.push(cleanup);
+    return () => {
+      const index = ctx.cleanups.indexOf(cleanup);
+      if (index !== -1) ctx.cleanups.splice(index, 1);
+    };
+  };
+}
+
 /** Снять схему: её отписки и ещё не выполненные отложенные записи. */
 function disposeRun(ctx: RunContext): void {
-  for (const cleanup of ctx.cleanups) cleanup();
+  // Сток отделяется до обхода. Отписка примитива, вызванная во время снятия (оператор формы
+  // поверх примитива, `onDispose(watchField(…))`), убирает себя из нового пустого стока, а не
+  // сдвигает обходимый: иначе следующая за ней отписка была бы пропущена.
+  const cleanups = ctx.cleanups;
+  ctx.cleanups = [];
+  for (const cleanup of cleanups) cleanup();
   for (const cancel of ctx.deferred) cancel();
   ctx.deferred.clear();
   // Последним: то, что поведение записало в узлы в своём `onDispose`, тоже откатывается.
@@ -253,8 +273,9 @@ export function defineFormBehavior<T>(setup: (scope: BehaviorScope<T>) => void):
         // Поведение принадлежит форме: его снимает отписка, которую вернёт `__run`. Если форму
         // собирают внутри области модели (`createStore`, `scope.run`), области принадлежит сама
         // сборка, а операторы поведения в область не попадают — иначе форма, снятая раньше
-        // области, оставила бы их в ней до снятия области.
-        runWithoutScope(() =>
+        // области, оставила бы их в ней до снятия области. Примитивы модели, вызванные в
+        // поведении напрямую, отдают отписку стоку схемы: без этого их не снимал бы никто.
+        runWithOwner(cleanupOwnerOf(ctx), () =>
           withDeferSink(ctx.deferred, () => setup(scopeOf(ctx) as BehaviorScope<T>))
         );
       } catch (error) {

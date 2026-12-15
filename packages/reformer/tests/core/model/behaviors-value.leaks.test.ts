@@ -6,7 +6,8 @@
  * - счёт effect'ов: сколько держит каждая операция, пока жива, и что cleanup (и повторный cleanup)
  *   возвращает счётчик к базе; записи в модель effect'ы не пересоздают;
  * - сборщик мусора: пока операция жива, сигнал-источник держит её колбэк (и всё, что тот
- *   замкнул), а после cleanup — отпускает, хотя модель жива.
+ *   замкнул), а после cleanup — отпускает, хотя модель жива;
+ * - внутри поведения формы: отписку, которую вызвавший не взял, снимает форма.
  * Таблица операций сверена со списком экспортов модуля.
  */
 
@@ -17,6 +18,8 @@ import { collectGarbage, collectUntilReleased } from '../../test-utils/gc';
 import { createModel, type FormModel } from '../../../src/model/index';
 import * as valueOperations from '../../../src/model/behaviors-value';
 import type { BehaviorCleanup } from '../../../src/model/behaviors-value';
+import { createForm } from '../../../src/form/form-bundle';
+import { defineFormBehavior } from '../../../src/form/behaviors';
 
 vi.mock('@preact/signals-core', async (importOriginal) =>
   (await import('../../test-utils/effect-tracker')).trackEffects(await importOriginal())
@@ -184,6 +187,46 @@ describe("behaviors-value — счёт effect'ов", () => {
       expect({ reacted, created: createdEffects() - createdBefore }).toEqual({
         reacted: true,
         created: 0,
+      });
+    });
+  }
+});
+
+describe('behaviors-value — внутри поведения формы', () => {
+  /** Собрать форму над `model`, поведение которой запускает `run`; отписку вызвавший не берёт. */
+  function formWith(model: FormModel<Sample>, run: (own: FormModel<Sample>) => void) {
+    return createForm<Sample>({
+      model,
+      behavior: defineFormBehavior<Sample>(({ model: own }) => run(own)),
+    });
+  }
+
+  for (const { name, effects, start, poke } of operations) {
+    it(`${name}: невзятую отписку снимает форма — effect'ы к базе, колбэк молчит`, async () => {
+      const model = createSample();
+      const touch = vi.fn();
+      const base = liveEffects();
+      // Контроль: сколько effect'ов держит сама форма без операции.
+      const control = formWith(model, () => {});
+      const byForm = liveEffects() - base;
+      control.dispose();
+
+      const bundle = formWith(model, (own) => void start(own, touch));
+      await tick();
+      const held = liveEffects() - base - byForm;
+      bundle.dispose();
+      const afterDispose = liveEffects() - base;
+      touch.mockClear();
+      for (let step = 0; step < 3; step++) {
+        poke(model, step);
+        await Promise.resolve();
+      }
+      await tick();
+
+      expect({ held, afterDispose, calls: touch.mock.calls.length }).toEqual({
+        held: effects,
+        afterDispose: 0,
+        calls: 0,
       });
     });
   }

@@ -332,6 +332,28 @@ describe('createStore', () => {
     expect(model.rate).toBe(9.9);
   });
 
+  it('примитив модели в поведении формы из стора снимается вместе со стором', () => {
+    interface Loan {
+      type: 'consumer' | 'mortgage';
+      rate: number;
+    }
+    const store = createStore(() => {
+      const bundle = createForm<Loan>({
+        initial: { type: 'consumer', rate: 0 },
+        behavior: defineFormBehavior<Loan>(({ model }) => {
+          computeFrom([model.$.type], model.$.rate, (t) => (t === 'consumer' ? 15.9 : 9.9));
+        }),
+      });
+      return { bundle };
+    });
+    const { model } = store.bundle;
+    expect(model.rate).toBe(15.9);
+
+    store.dispose();
+    model.type = 'mortgage';
+    expect(model.rate).toBe(15.9);
+  });
+
   it('scope.run: форма, собранная внутри, снимается вместе с областью', () => {
     const released = vi.fn();
     const scope = createScope();

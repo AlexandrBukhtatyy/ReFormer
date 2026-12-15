@@ -3632,7 +3632,8 @@ const behavior = defineFormBehavior<MyForm>(({ model, form }) => {
   cleanup управляется формой, передаётся в `createForm({ behavior })`. Это способ для формы;
 - **примитивы из `@reformer/core/model`** — принимают сигналы, возвращают cleanup, вызываются
   императивно (например, в `useEffect`), cleanup складывается в массив. Нужны вне формы; в корне
-  `@reformer/core` их нет.
+  `@reformer/core` их нет. Примитив, вызванный внутри `defineFormBehavior`, снимается вместе с
+  формой, даже если его cleanup никто не взял; внутри `scope.run` его снимает область.
 
 Для производных значений — `compute`/`computeFrom`. Для side-эффектов на изменение (async,
 обновление componentProps) — `onChange` (DSL) или примитив `watchField`.
