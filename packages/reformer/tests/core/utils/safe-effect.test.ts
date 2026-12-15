@@ -305,32 +305,63 @@ describe('предел цепочки отложенных записей', () =
     expect(runs).toBe(10_000);
     expect(deepest).toBeLessThan(20);
     expect(errSpy).toHaveBeenCalledTimes(1);
-    expect(loggedMessage(errSpy)).toContain('цепочка поставила 10000 записей и не затихла');
+    expect(loggedMessage(errSpy)).toContain(
+      'цепочка ширится раунд за раундом и поставила уже 10000 записей'
+    );
     expect(deferredWritesSettled()).toBeUndefined();
   });
 
-  it('бюджет — 10 000 записей цепочки: на границе без ошибки, сверх неё — обрыв', async () => {
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  /**
+   * Цепочка с заданной шириной раундов: в раунде `r` выполняется `widths[r - 1]` записей. Первая
+   * запись раунда ставит весь следующий раунд, остальные — листья.
+   */
+  const cascade = (widths: readonly number[]): (() => number) => {
     let runs = 0;
     const leaf = (): void => {
       runs++;
     };
-    // Одна запись ставит остальные в одном раунде: цепочка неглубокая, но широкая.
-    const spread = (count: number) => (): void => {
+    const spine = (round: number) => (): void => {
       runs++;
-      for (let i = 0; i < count; i++) runOutsideEffect(leaf);
+      const next = widths[round] ?? 0;
+      if (next === 0) return;
+      runOutsideEffect(spine(round + 1));
+      for (let i = 1; i < next; i++) runOutsideEffect(leaf);
     };
+    runOutsideEffect(spine(1));
+    return () => runs;
+  };
 
-    runOutsideEffect(spread(9_999));
+  it('широкая сходящаяся цепочка — не цикл: десятки тысяч записей, раунды не ширятся', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    // Запись массива на тысячи строк: широкий раунд, за ним — уже, и цепочка затихает.
+    const wide = cascade([1, 30_000, 20_000, 1]);
     await deferredWritesSettled();
-    expect(runs).toBe(10_000);
+    expect(wide()).toBe(50_002);
+
+    // Растёт много раундов, но записей мало: каскад небольших правил.
+    const deep = cascade(Array.from({ length: 40 }, (_, index) => index + 1));
+    await deferredWritesSettled();
+    expect(deep()).toBe(820);
+
+    expect(errSpy).not.toHaveBeenCalled();
+  });
+
+  it('бюджет обрывает цепочку сверх 10 000 записей, только если она восемь раз становилась шире', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    // Семь раундов шире всех прежних (1…6 и 20 000) — бюджет цепочку не трогает.
+    const seven = cascade([1, 2, 3, 4, 5, 6, 20_000, 1]);
+    await deferredWritesSettled();
+    expect(seven()).toBe(20_022);
     expect(errSpy).not.toHaveBeenCalled();
 
-    runs = 0;
-    runOutsideEffect(spread(10_000));
+    // Восьмой такой раунд: следующий раунд цепочки уже не ставится.
+    const eight = cascade([1, 2, 3, 4, 5, 6, 7, 20_000, 1]);
     await deferredWritesSettled();
-    expect(runs).toBe(10_000);
+    expect(eight()).toBe(20_028);
     expect(errSpy).toHaveBeenCalledTimes(1);
+    expect(loggedMessage(errSpy)).toContain('ширится раунд за раундом');
   });
 
   it('цепочка ровно в 1000 раундов сходится без ошибки', async () => {

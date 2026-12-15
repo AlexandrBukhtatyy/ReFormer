@@ -214,7 +214,7 @@ describe('transformValue (signals)', () => {
       expect(calls).toBeLessThanOrEqual(30_000);
       expect(errors).toHaveBeenCalledTimes(1);
       const message = String(errors.mock.calls[0]![1]);
-      expect(message).toContain('поставила 10000 записей');
+      expect(message).toContain('ширится раунд за раундом и поставила уже 10000 записей');
       expect(message).toContain('Поля-участники: «code».');
       expect(deferredWritesSettled()).toBeUndefined();
     } finally {

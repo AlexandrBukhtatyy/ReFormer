@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createModel, type FormModel } from '../../src/model/index';
+import { createModel, deferredWritesSettled, type FormModel } from '../../src/model/index';
 import { createFormFromModel } from '../../src/form/create-form';
 import { registerSignalNode } from '../../src/form/signal-node-registry';
 import {
@@ -21,6 +21,7 @@ import {
   defineFormBehavior,
   exclusiveFlag,
   onChange,
+  transformValue,
   type FormBehavior,
 } from '../../src/form/behaviors';
 import type { FormGroup } from '../../src/form/types/index';
@@ -243,6 +244,53 @@ describe('collections — applyEach', () => {
     createFormFromModel<Invoice>({ model: longer, behavior: behaviorFor('длиннее') });
 
     expect(runs).toEqual(['длиннее']);
+  });
+
+  it('тысячи строк с нормализацией в каждой: записи затихают без ошибки цикла, обрезаны все', async () => {
+    interface Contact {
+      name: string;
+      phone: string;
+      email: string;
+      city: string;
+    }
+    interface Book {
+      source: number;
+      contacts: Contact[];
+    }
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const model = createModel<Book>({ source: 0, contacts: [] });
+    createFormFromModel<Book>({
+      model,
+      behavior: defineFormBehavior<Book>(({ model: book }) => {
+        // Загрузка пишет массив синхронно — его нормализация продолжает цепочку этой записи.
+        onChange(book.$.source, (count) => {
+          book.$.contacts.value = Array.from({ length: count }, (_, i) => ({
+            name: ` ${i} `,
+            phone: ` ${i} `,
+            email: ` ${i} `,
+            city: ` ${i} `,
+          }));
+        });
+        applyEach(
+          book.$.contacts,
+          defineFormBehavior<Contact>(({ model: row }) => {
+            transformValue(row.$.name, (v) => v.trim());
+            transformValue(row.$.phone, (v) => v.trim());
+            transformValue(row.$.email, (v) => v.trim());
+            transformValue(row.$.city, (v) => v.trim());
+          })
+        );
+      }),
+    });
+
+    model.source = 3000;
+    await deferredWritesSettled();
+
+    const contacts = model.get().contacts;
+    expect(contacts).toHaveLength(3000);
+    expect(contacts[0]).toEqual({ name: '0', phone: '0', email: '0', city: '0' });
+    expect(contacts[2999]).toEqual({ name: '2999', phone: '2999', email: '2999', city: '2999' });
+    expect(errors).not.toHaveBeenCalled();
   });
 });
 

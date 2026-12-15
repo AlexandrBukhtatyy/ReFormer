@@ -472,7 +472,8 @@ deepEqual(first: unknown, second: unknown): boolean
 // undefined — ждать нечего
 deferredWritesSettled(): Promise<void> | undefined
 // сбои отложенных записей (исключение, отклонённый промис, обрыв цепочки: 1000 раундов подряд
-// или 10 000 записей) — обработчику в любом режиме (без него — только dev-лог console.error); возвращает отписку
+// или рост раунд за раундом сверх 10 000 записей) — обработчику в любом режиме (без него — только
+// dev-лог console.error); возвращает отписку
 onDeferredWriteError(handler: (error: unknown) => void): () => void
 ```
 
