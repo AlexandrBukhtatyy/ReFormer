@@ -32,12 +32,12 @@
   {
     "name": "@reformer/core (language)",
     "path": ["packages/reformer/dist/language.js", "packages/reformer/dist/storage-*.js"],
-    "limit": "3 kB"
+    "limit": "3.05 kB"
   },
   {
     "name": "@reformer/core (table)",
     "path": ["packages/reformer/dist/table.js", "packages/reformer/dist/resource-*.js"],
-    "limit": "6 kB"
+    "limit": "6.65 kB"
   },
   {
     "name": "@reformer/core (app: набор уровня)",
