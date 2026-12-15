@@ -10,6 +10,7 @@ import { signal } from '@preact/signals-core';
 import { buildLevel, type LevelContext } from '../../src/levels/context';
 import { createLevel, defineLevel } from '../../src/levels/define-level';
 import { resolveEnv, type AppEnv } from '../../src/levels/env';
+import { levelReady } from '../../src/levels/host';
 import { persistSignal } from '../../src/levels/persist-signal';
 import type { StorageAdapter } from '../../src/levels/storage';
 import { commandTracer, type CommandEvent } from '../../src/levels/trace';
@@ -174,7 +175,7 @@ describe('persistSignal — хранилище уровня', () => {
     );
     level.start();
     let ready = false;
-    void level.ready().then(() => (ready = true));
+    void levelReady(level).then(() => (ready = true));
     await settle();
     expect(ready).toBe(false);
     answer.resolve('blue');

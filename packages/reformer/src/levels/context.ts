@@ -15,8 +15,9 @@
  *    повлиять на загрузку. Платформу `onLoad` не трогает: только загрузчики и `env.fetch`.
  *
  * {@link buildLevel} собирает экземпляр: выполняет `setup` в своей области и отдаёт лицо,
- * `load()`, `start()`/`dispose()`, состояние для снимка и гидратации, промисы `track` и хуки
- * `settle`.
+ * `load()`, `start()`/`dispose()` и сырьё для контейнера — объявления `state`, промисы
+ * загрузок и хуки `settle`. Снимок, гидратацию, готовность и ожидание контейнер собирает из них
+ * функциями модуля `levels/host`: этот код не нужен уровню вне приложения.
  * Вызовы команд он отдаёт трассировке хозяина (`trace`) — так к ним подключаются плагины
  * приложения (модуль `levels/trace`). Вне приложения им пользуется `createLevel`, в приложении —
  * контейнер.
@@ -269,14 +270,15 @@ export interface LevelInstance<F> {
    * @returns Остановка; повторный вызов ничего не делает.
    */
   start(): () => void;
-  /** Состояние уровня для снимка: `'ssr'` — без `ssr: false`, `'devtools'` — всё. */
-  snapshot(purpose?: 'ssr' | 'devtools'): Record<string, unknown>;
-  /** Записать значения из снимка в объявленное состояние (живая гидратация). */
-  hydrate(values: Readonly<Record<string, unknown>>): void;
-  /** Все промисы `track`, включая добавленные, пока ждём. Не отклоняется. */
-  ready(): Promise<void>;
-  /** Вызвать хуки `settle`: промисы идущей работы. */
-  settle(): PromiseLike<unknown>[];
+  /** Объявления `ctx.state` по именам: снимок и гидратация (`levels/host`). */
+  readonly states: ReadonlyMap<string, StateEntry>;
+  /**
+   * Промисы загрузок (`onLoad`, `track`): растёт, пока уровень грузит. Готовность —
+   * `levelReady` из `levels/host`.
+   */
+  readonly tracked: readonly PromiseLike<unknown>[];
+  /** Хуки `ctx.settle`: ожидание идущей работы (`settleLevel`). */
+  readonly settlers: readonly (() => PromiseLike<unknown> | undefined)[];
   /** Снять уровень: остановить и снять область. Повторный вызов ничего не делает. */
   dispose(): void;
 }
@@ -304,16 +306,24 @@ export function levelError(code: LevelErrorCode, message: string): LevelError {
   return Object.assign(new Error(`[@reformer/core] ${code}: ${message}`), { code });
 }
 
-/** Объявление состояния уровня. */
-interface StateEntry {
+/**
+ * Объявление состояния уровня: источник и настройки снимка.
+ *
+ * @internal
+ */
+export interface StateEntry {
   readonly source: Signal<unknown>;
   readonly ssr?: boolean;
   readonly serialize?: (value: unknown) => unknown;
   readonly parse?: (raw: unknown) => unknown;
 }
 
-/** Записать значение из снимка: `undefined` после `parse` — значение не годится. */
-function writeState(entry: StateEntry, raw: unknown): void {
+/**
+ * Записать значение из снимка: `undefined` после `parse` — значение не годится.
+ *
+ * @internal
+ */
+export function writeState(entry: StateEntry, raw: unknown): void {
   const value = entry.parse ? entry.parse(raw) : raw;
   if (value === undefined) return;
   if (entry.source instanceof OwnedSignal) entry.source.set(value);
@@ -353,7 +363,13 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
   for (const name in spec.deps) {
     const entry = spec.deps[name];
     if (deps[name] === undefined && !('optional' in entry)) {
-      throw levelError('MISSING_DEP', `уровню «${key}» нужна зависимость «${name}» (${entry.id})`);
+      let message = `${key} ← ${name}`;
+      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+        message =
+          `уровню «${key}» нужна зависимость «${name}» (${entry.id}). Добавьте уровень ` +
+          `${entry.id} в приложение или передайте лицо в createLevel(spec, { deps: { ${name} } }).`;
+      }
+      throw levelError('MISSING_DEP', message);
     }
   }
 
@@ -535,6 +551,9 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
     key,
     face,
     scope,
+    states,
+    tracked,
+    settlers,
     load,
     start() {
       if (running++ === 0 && !env.ssr && !scope.disposed) {
@@ -556,26 +575,6 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
         if (--running === 0) stopStart();
       };
     },
-    snapshot(purpose = 'ssr') {
-      const values: Record<string, unknown> = {};
-      for (const [name, entry] of states) {
-        if (purpose === 'ssr' && entry.ssr === false) continue;
-        const value = entry.source.peek();
-        values[name] = entry.serialize ? entry.serialize(value) : value;
-      }
-      return values;
-    },
-    hydrate(values) {
-      for (const [name, entry] of states) if (name in values) writeState(entry, values[name]);
-    },
-    async ready() {
-      let count;
-      do {
-        count = tracked.length;
-        await Promise.allSettled(tracked);
-      } while (count !== tracked.length);
-    },
-    settle: () => settlers.map((fn) => fn()).filter((p) => p !== undefined),
     dispose() {
       running = 0;
       startScope = undefined;

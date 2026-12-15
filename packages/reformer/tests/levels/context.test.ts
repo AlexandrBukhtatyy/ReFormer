@@ -15,6 +15,7 @@ import { createModel, watchField } from '../../src/model/index';
 import { buildLevel, type CommandCall, type LevelContext } from '../../src/levels/context';
 import { createLevel, defineLevel } from '../../src/levels/define-level';
 import { resolveEnv, type AppEnv } from '../../src/levels/env';
+import { snapshotLevel, hydrateLevel, levelReady, settleLevel } from '../../src/levels/host';
 import { persistSignal } from '../../src/levels/persist-signal';
 import type { StorageAdapter } from '../../src/levels/storage';
 import { deferred, settle } from '../test-utils/async';
@@ -219,8 +220,8 @@ describe('ctx.state — снимок и гидратация', () => {
       ctx.state('at', signal(new Date(0)), { serialize: (date) => date.toISOString() });
       return {};
     });
-    expect(level.snapshot()).toEqual({ page: 2, at: '1970-01-01T00:00:00.000Z' });
-    expect(level.snapshot('devtools')).toEqual({
+    expect(snapshotLevel(level)).toEqual({ page: 2, at: '1970-01-01T00:00:00.000Z' });
+    expect(snapshotLevel(level, 'devtools')).toEqual({
       page: 2,
       token: 'secret',
       at: '1970-01-01T00:00:00.000Z',
@@ -253,11 +254,11 @@ describe('ctx.state — снимок и гидратация', () => {
       });
       return { status: status.view };
     });
-    level.hydrate({ status: 'ready' });
+    hydrateLevel(level, { status: 'ready' });
     expect(level.face.status.value).toBe('ready');
-    level.hydrate({ status: 'garbage', other: 1 });
+    hydrateLevel(level, { status: 'garbage', other: 1 });
     expect(level.face.status.value).toBe('ready');
-    level.hydrate({});
+    hydrateLevel(level, {});
     expect(level.face.status.value).toBe('ready');
   });
 
@@ -270,7 +271,7 @@ describe('ctx.state — снимок и гидратация', () => {
       ctx.state('size', own.write);
       return {};
     });
-    expect(level.snapshot()).toEqual({ size: 1 });
+    expect(snapshotLevel(level)).toEqual({ size: 1 });
   });
 });
 
@@ -300,7 +301,7 @@ describe('ctx.state — только записываемый источник',
       ctx.state('named', new Named(4));
       return {};
     });
-    expect(level.snapshot()).toEqual({ own: 1, write: 2, owned: 3, named: 4 });
+    expect(snapshotLevel(level)).toEqual({ own: 1, write: 2, owned: 3, named: 4 });
   });
 
   it('в production источник не проверяется', () => {
@@ -570,16 +571,16 @@ describe('ctx.onLoad — первая загрузка на сервере и н
       { env: { ssr: true } }
     );
     level.start();
-    expect(level.snapshot()).toEqual({ user: null });
+    expect(snapshotLevel(level)).toEqual({ user: null });
     level.load();
     let ready = false;
-    void level.ready().then(() => (ready = true));
+    void levelReady(level).then(() => (ready = true));
     await settle();
     expect(ready).toBe(false); // готовность ждёт промис onLoad
     loaded.resolve('Анна');
     await settle();
     expect(ready).toBe(true);
-    expect(level.snapshot()).toEqual({ user: 'Анна' }); // загруженное — в снимке
+    expect(snapshotLevel(level)).toEqual({ user: 'Анна' }); // загруженное — в снимке
     expect(started).not.toHaveBeenCalled();
     level.dispose();
   });
@@ -706,7 +707,7 @@ describe('ctx.track, ctx.settle, ctx.onDispose', () => {
     });
     level.start();
     let ready = false;
-    void level.ready().then(() => (ready = true));
+    void levelReady(level).then(() => (ready = true));
     first.reject(new Error('сеть'));
     await settle();
     expect(ready).toBe(false);
@@ -722,7 +723,7 @@ describe('ctx.track, ctx.settle, ctx.onDispose', () => {
       ctx.settle(() => undefined);
       return {};
     });
-    expect(level.settle()).toEqual([busy]);
+    expect(settleLevel(level)).toEqual([busy]);
   });
 
   it('onDispose — при снятии уровня', () => {

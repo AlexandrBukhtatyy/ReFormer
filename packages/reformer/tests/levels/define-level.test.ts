@@ -275,6 +275,16 @@ describe('сборка — зависимости и ошибки setup', () => 
     expect(profileSetup).not.toHaveBeenCalled();
   });
 
+  it('MISSING_DEP в production — короткое сообщение с кодом, ключом уровня и именем', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(() => createLevel(profileLevel())).toThrow(
+      expect.objectContaining({
+        code: 'MISSING_DEP',
+        message: '[@reformer/core] MISSING_DEP: test/profile@1 ← auth',
+      })
+    );
+  });
+
   it('необязательной нет — undefined; переданные — лица по именам', () => {
     const face = createLevel(profileLevel(), { deps: { auth: { user: 'ann' } } });
     expect(face.user).toBe('ann');

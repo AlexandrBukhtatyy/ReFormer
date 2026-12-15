@@ -195,9 +195,9 @@ export function createLevel<F extends object>(
   const own = (face as { dispose?: unknown }).dispose;
   try {
     // Своё `dispose` лица вызывается первым, затем снимается уровень — как у createStore.
+    // Не перечисляется (по умолчанию defineProperty): лицо раскладывают и сравнивают без dispose.
     Object.defineProperty(face, 'dispose', {
       configurable: true,
-      enumerable: false,
       writable: true,
       value: (): void => {
         try {
