@@ -47,7 +47,7 @@
   {
     "name": "@reformer/core (app: вход — фасад, контейнер и кодек снимка SSR)",
     "path": "packages/reformer/dist/app.js",
-    "limit": "7.35 kB"
+    "limit": "7.25 kB"
   },
   {
     "name": "@reformer/core (i18n only)",
