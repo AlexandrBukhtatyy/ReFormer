@@ -123,6 +123,7 @@ const parsePreference = (value: unknown): ThemePreference | undefined =>
  */
 export const themeLevel = defineLevel({
   id: 'reformer/theme@1',
+  singleton: true,
   setup(ctx, options: ThemeOptions): Omit<Theme, 'dispose'> {
     // Непонятное значение в привязанном поле — «как в системе»; initial — только без привязки.
     const choice = ctx.bind<ThemePreference>(

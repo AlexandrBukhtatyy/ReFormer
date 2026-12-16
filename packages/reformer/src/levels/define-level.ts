@@ -49,6 +49,12 @@ export interface LevelDef<
   readonly deps: D;
   /** Абстрактный токен, который реализует уровень (кроме своего `id`). */
   readonly provides?: Token<F>;
+  /**
+   * Одиночка страницы: уровень владеет общим ресурсом страницы (документ, история), и экземпляр на
+   * страницу один. Дочернее приложение (`createApp({ parent })`), объявившее свой уровень с тем же
+   * `id`, что у родителя, затеняет его — в режиме разработки с предупреждением.
+   */
+  readonly singleton?: boolean;
   /** Чистая сборка лица — её вызывает строитель уровня. */
   readonly setup: (context: LevelContext<ResolvedDeps<D>>, options: O) => F;
 }
@@ -121,6 +127,8 @@ export function defineLevel<F extends object, O = void, const D extends DepsMap 
   deps?: D;
   /** Абстрактный токен, который реализует уровень. */
   provides?: Token<F>;
+  /** Одиночка страницы (тема, язык): затенение в дочернем приложении — предупреждение. */
+  singleton?: boolean;
   /** Чистая сборка лица: синхронная, промис — ошибка. */
   setup(context: LevelContext<ResolvedDeps<D>>, options: O): NotThenable<F>;
 }): LevelDef<F, O, D> {
@@ -131,6 +139,7 @@ export function defineLevel<F extends object, O = void, const D extends DepsMap 
       id: config.id,
       deps,
       provides: config.provides,
+      singleton: config.singleton,
       setup: config.setup,
       with(extra: DepsMap, options: (deps: never) => O): LevelSpec<F> {
         if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {

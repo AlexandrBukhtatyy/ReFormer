@@ -270,6 +270,7 @@ describe('inspect', () => {
           state: [],
         },
       ],
+      children: [],
     });
     // Обзор — копия: правка не трогает приложение.
     const inspection = app.inspect();

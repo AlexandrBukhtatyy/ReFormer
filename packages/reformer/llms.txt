@@ -10084,7 +10084,7 @@ export interface AppApi {
   /**
    * Локальный уровень (страницы, компонента, микрофронтенда) в области приложения.
    *
-   * - Зависимости — только из уровней приложения, по токену.
+   * - Зависимости — из уровней приложения, затем его родителя (`parent`), по токену.
    * - Если приложение запущено — сразу первая загрузка и `onStart`; на сервере — первая загрузка.
    * - С `key` — в снимке (раздел `local`); пока приложение не запущено, состояние берётся из
    *   `initialState`.
@@ -10095,14 +10095,19 @@ export interface AppApi {
    */
   create<F extends object>(spec: LevelSpec<F>, options?: { readonly key?: string }): Store<F>;
   /**
-   * Лицо уровня приложения по токену: определению или абстрактному токену (`provides`).
+   * Лицо уровня приложения по токену: определению или абстрактному токену (`provides`). Нет у
+   * приложения — ищется у родителя (`parent`).
    *
    * @returns Лицо; `undefined` — такого уровня нет. Несколько уровней с токеном — `AMBIGUOUS_DEP`.
    */
   get<F extends object>(token: Token<F>): F | undefined;
   /** Обзор: жизненный цикл, уровни, ключи и зависимости. */
   inspect(): AppInspection;
-  /** Снять приложение: локальные уровни, плагины, правила и уровни — в обратном порядке. */
+  /**
+   * Снять приложение: дочерние приложения и локальные уровни, плагины, правила и уровни — в
+   * обратном порядке. Уровни родителя не трогает. На сервере — после снимка: снятие отменяет идущие
+   * загрузки (сигнал отмены `onLoad`).
+   */
   dispose(): void;
 }
 ```
@@ -10143,13 +10148,19 @@ _Source: src/levels/env.ts_
 - `level` — локальный уровень (`app.create`) собран (`created`) или снят (`disposed`), в том
   числе при снятии приложения. Уровни приложения видны в `app.inspect()`.
 - `hydrate` — живая гидратация (`app.hydrate`) завершилась.
+- `app` — дочернее приложение (`createApp({ parent })`) собрано (`created`) или снято
+  (`disposed`).
+- `child` — событие дочернего приложения: `app` — ребёнок, `event` — его событие (у внука —
+  снова `child`). Так плагины корневого приложения (devtools) видят всё дерево.
 
 **Signature:**
 ```typescript
 export type AppEvent =
   | CommandEvent
   | { readonly type: 'level'; readonly key: string; readonly phase: 'created' | 'disposed' }
-  | { readonly type: 'hydrate' };
+  | { readonly type: 'hydrate' }
+  | { readonly type: 'app'; readonly app: AppState; readonly phase: 'created' | 'disposed' }
+  | { readonly type: 'child'; readonly app: AppState; readonly event: AppEvent };
 ```
 
 _Source: src/app/types.ts_
@@ -10205,6 +10216,8 @@ export interface AppInspection {
   readonly hydrated: boolean;
   /** Уровни в порядке сборки, затем локальные — в порядке создания. */
   readonly levels: readonly AppLevelInspection[];
+  /** Живые дочерние приложения (`createApp({ parent })`) в порядке создания. */
+  readonly children: readonly AppInspection[];
 }
 ```
 
@@ -10227,7 +10240,10 @@ export interface AppLevelInspection {
   readonly provides: string | undefined;
   /** Локальный уровень (`app.create`). */
   readonly local: boolean;
-  /** Зависимости: имя → ключ уровня, который её дал; `undefined` — необязательной нет. */
+  /**
+   * Зависимости: имя → ключ уровня, который её дал; уровень родителя — с префиксом `../` (у
+   * родителя родителя — `../../`); `undefined` — необязательной нет.
+   */
   readonly deps: Readonly<Record<string, string | undefined>>;
   /** Имена состояния для снимка (`ctx.state`), кроме привязанного к модели. */
   readonly state: readonly string[];
@@ -10357,9 +10373,17 @@ export interface AppOptions<M extends object, L extends AppLevels> {
    * `setup` уровня с ключом `app`: `ctx.onStart`, `ctx.command`, `persistSignal(ctx, …)`.
    */
   readonly rules?: (app: AppFaces<ModelValueOf<M>, L>, ctx: LevelContext) => void;
-  /** Окружение уровней: сервер, хранилище, часы, сеть, документ. */
+  /**
+   * Окружение уровней: сервер, хранилище, часы, сеть, документ. У дочернего приложения
+   * незаданные поля берутся из окружения родителя: сервер, хранилище с его префиксом, сеть
+   * запроса.
+   */
   readonly env?: Partial<AppEnv>;
-  /** Префикс ключей хранилища окружения: `${storageKey}:${ключ}`. */
+  /**
+   * Префикс ключей хранилища окружения: `${storageKey}:${ключ}`. Два приложения на одном хранилище
+   * с одним ключом (без своих префиксов) перезаписывают друг друга — в режиме разработки об этом
+   * предупреждение.
+   */
   readonly storageKey?: string;
   /** Снимок с сервера: гидратация при сборке, без автоматического старта. */
   readonly initialState?: AppSnapshot;
@@ -10370,6 +10394,14 @@ export interface AppOptions<M extends object, L extends AppLevels> {
   readonly start?: 'auto' | 'manual';
   /** Плагины: devtools, отмена, журнал команд. */
   readonly plugins?: readonly AppPlugin[];
+  /**
+   * Родитель — приложение хоста (микрофронтенд со своим приложением). Зависимость уровня ищется
+   * сначала в своих уровнях, затем у родителя; уровни родителя ребёнок не снимает, а снятие
+   * родителя снимает и ребёнка. Родитель видит ребёнка в `inspect().children`, его плагины —
+   * события ребёнка (`child`). Свой уровень-одиночка страницы (тема, язык) с `id` уровня
+   * родителя затеняет его — в режиме разработки с предупреждением.
+   */
+  readonly parent?: AppApi;
 }
 ```
 
@@ -11599,8 +11631,8 @@ _Source: src/runtime-token.ts_
   уровня к полю.
 - **Уровни** — `levels(model)`: ключ → спецификация. Лицо уровня — поле приложения с тем же
   ключом (`app.theme`). Зависимости уровней (`deps` определения и `with`) находятся по ключу
-  токена среди уровней приложения; порядок сборки — по зависимостям, при равенстве — порядок
-  объявления.
+  токена среди уровней приложения, затем у родителя (`parent`); порядок сборки — по
+  зависимостям, при равенстве — порядок объявления.
 - **Правила** — `rules(app, ctx)`: после уровней, в области приложения, с контекстом уровня
   `app` (`ctx.onStart`, `ctx.command`, `persistSignal(ctx, …)`).
 - **Снимок с сервера** (`initialState`): значения модели записываются до сборки уровней (с
@@ -11610,6 +11642,8 @@ _Source: src/runtime-token.ts_
   (`await app.ready`). На клиенте без снимка приложение стартует само (`start: 'auto'`), со
   снимком — после монтирования, когда провайдер вызовет `app.start()`: до старта значения
   сигналов совпадают с серверными, и первый рендер гидратации не расходится с HTML.
+- **Дочернее приложение** (`parent`) — микрофронтенд со своим приложением: окружение — родителя
+  (незаданные поля), зависимости — свои, затем родителя; уровни родителя ребёнок не снимает.
 
 Ошибки сборки — с кодом (`error.code`): `MISSING_DEP`, `AMBIGUOUS_DEP`, `DUPLICATE_ID`, `CYCLE`,
 `RESERVED_KEY`, `ASYNC_SETUP`, `LEVEL_SETUP_FAILED` (исходная ошибка — в `cause`). Собранное до
@@ -11624,7 +11658,7 @@ export function createApp<
 ```
 
 **Parameters:**
-- `options` — - Модель, уровни, правила, окружение, снимок, запуск и плагины.
+- `options` — - Модель, уровни, правила, окружение, снимок, запуск, плагины и родитель.
 
 **Returns:** Приложение: модель, лица уровней и управление.
 
@@ -11658,6 +11692,21 @@ export const createDemoApp = (initialState?: AppSnapshot) =>
 const app = createDemoApp(); // клиент без снимка стартует сразу
 app.theme.set('dark'); // команда уровня: в поле модели settings.theme
 app.model.settings.theme; // 'dark'
+
+// Микрофронтенд со своим приложением: тема и язык — у хоста.
+const billing = createApp({
+  parent: app,
+  model: { invoices: [] as Invoice[] },
+  levels: (model) => ({
+    invoices: tableLevel.with({ language: languageLevel }, ({ language }) => ({
+      data: model.$.invoices,
+      columns: invoiceColumns,
+      locale: () => language.code.value,
+    })),
+  }),
+  storageKey: 'billing',
+});
+billing.dispose(); // уровни хоста не тронуты
 app.dispose();
 ```
 
@@ -12798,6 +12847,8 @@ export function defineLevel<F extends object, O = void, const D extends DepsMap 
   deps?: D;
   /** Абстрактный токен, который реализует уровень. */
   provides?: Token<F>;
+  /** Одиночка страницы (тема, язык): затенение в дочернем приложении — предупреждение. */
+  singleton?: boolean;
   /** Чистая сборка лица: синхронная, промис — ошибка. */
   setup(context: LevelContext<ResolvedDeps<D>>, options: O): NotThenable<F>;
 }): LevelDef<F, O, D>
@@ -15997,6 +16048,12 @@ export interface LevelDef<
   readonly deps: D;
   /** Абстрактный токен, который реализует уровень (кроме своего `id`). */
   readonly provides?: Token<F>;
+  /**
+   * Одиночка страницы: уровень владеет общим ресурсом страницы (документ, история), и экземпляр на
+   * страницу один. Дочернее приложение (`createApp({ parent })`), объявившее свой уровень с тем же
+   * `id`, что у родителя, затеняет его — в режиме разработки с предупреждением.
+   */
+  readonly singleton?: boolean;
   /** Чистая сборка лица — её вызывает строитель уровня. */
   readonly setup: (context: LevelContext<ResolvedDeps<D>>, options: O) => F;
 }

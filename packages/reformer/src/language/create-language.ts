@@ -196,6 +196,7 @@ export interface Language {
  */
 export const languageLevel = defineLevel({
   id: 'reformer/language@1',
+  singleton: true,
   setup(ctx, options: LanguageOptions): Omit<Language, 'dispose'> {
     const fallback = options.fallback ?? 'en';
     const { supported } = options;

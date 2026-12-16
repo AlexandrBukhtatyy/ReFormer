@@ -74,13 +74,19 @@ export interface AppSnapshot {
  * - `level` — локальный уровень (`app.create`) собран (`created`) или снят (`disposed`), в том
  *   числе при снятии приложения. Уровни приложения видны в `app.inspect()`.
  * - `hydrate` — живая гидратация (`app.hydrate`) завершилась.
+ * - `app` — дочернее приложение (`createApp({ parent })`) собрано (`created`) или снято
+ *   (`disposed`).
+ * - `child` — событие дочернего приложения: `app` — ребёнок, `event` — его событие (у внука —
+ *   снова `child`). Так плагины корневого приложения (devtools) видят всё дерево.
  *
  * @group App
  */
 export type AppEvent =
   | CommandEvent
   | { readonly type: 'level'; readonly key: string; readonly phase: 'created' | 'disposed' }
-  | { readonly type: 'hydrate' };
+  | { readonly type: 'hydrate' }
+  | { readonly type: 'app'; readonly app: AppState; readonly phase: 'created' | 'disposed' }
+  | { readonly type: 'child'; readonly app: AppState; readonly event: AppEvent };
 
 /**
  * Подписка плагина на события приложения.
@@ -144,7 +150,10 @@ export interface AppLevelInspection {
   readonly provides: string | undefined;
   /** Локальный уровень (`app.create`). */
   readonly local: boolean;
-  /** Зависимости: имя → ключ уровня, который её дал; `undefined` — необязательной нет. */
+  /**
+   * Зависимости: имя → ключ уровня, который её дал; уровень родителя — с префиксом `../` (у
+   * родителя родителя — `../../`); `undefined` — необязательной нет.
+   */
   readonly deps: Readonly<Record<string, string | undefined>>;
   /** Имена состояния для снимка (`ctx.state`), кроме привязанного к модели. */
   readonly state: readonly string[];
@@ -166,6 +175,8 @@ export interface AppInspection {
   readonly hydrated: boolean;
   /** Уровни в порядке сборки, затем локальные — в порядке создания. */
   readonly levels: readonly AppLevelInspection[];
+  /** Живые дочерние приложения (`createApp({ parent })`) в порядке создания. */
+  readonly children: readonly AppInspection[];
 }
 
 /**
@@ -210,7 +221,7 @@ export interface AppApi {
   /**
    * Локальный уровень (страницы, компонента, микрофронтенда) в области приложения.
    *
-   * - Зависимости — только из уровней приложения, по токену.
+   * - Зависимости — из уровней приложения, затем его родителя (`parent`), по токену.
    * - Если приложение запущено — сразу первая загрузка и `onStart`; на сервере — первая загрузка.
    * - С `key` — в снимке (раздел `local`); пока приложение не запущено, состояние берётся из
    *   `initialState`.
@@ -221,14 +232,19 @@ export interface AppApi {
    */
   create<F extends object>(spec: LevelSpec<F>, options?: { readonly key?: string }): Store<F>;
   /**
-   * Лицо уровня приложения по токену: определению или абстрактному токену (`provides`).
+   * Лицо уровня приложения по токену: определению или абстрактному токену (`provides`). Нет у
+   * приложения — ищется у родителя (`parent`).
    *
    * @returns Лицо; `undefined` — такого уровня нет. Несколько уровней с токеном — `AMBIGUOUS_DEP`.
    */
   get<F extends object>(token: Token<F>): F | undefined;
   /** Обзор: жизненный цикл, уровни, ключи и зависимости. */
   inspect(): AppInspection;
-  /** Снять приложение: локальные уровни, плагины, правила и уровни — в обратном порядке. */
+  /**
+   * Снять приложение: дочерние приложения и локальные уровни, плагины, правила и уровни — в
+   * обратном порядке. Уровни родителя не трогает. На сервере — после снимка: снятие отменяет идущие
+   * загрузки (сигнал отмены `onLoad`).
+   */
   dispose(): void;
 }
 
@@ -258,9 +274,17 @@ export interface AppOptions<M extends object, L extends AppLevels> {
    * `setup` уровня с ключом `app`: `ctx.onStart`, `ctx.command`, `persistSignal(ctx, …)`.
    */
   readonly rules?: (app: AppFaces<ModelValueOf<M>, L>, ctx: LevelContext) => void;
-  /** Окружение уровней: сервер, хранилище, часы, сеть, документ. */
+  /**
+   * Окружение уровней: сервер, хранилище, часы, сеть, документ. У дочернего приложения
+   * незаданные поля берутся из окружения родителя: сервер, хранилище с его префиксом, сеть
+   * запроса.
+   */
   readonly env?: Partial<AppEnv>;
-  /** Префикс ключей хранилища окружения: `${storageKey}:${ключ}`. */
+  /**
+   * Префикс ключей хранилища окружения: `${storageKey}:${ключ}`. Два приложения на одном хранилище
+   * с одним ключом (без своих префиксов) перезаписывают друг друга — в режиме разработки об этом
+   * предупреждение.
+   */
   readonly storageKey?: string;
   /** Снимок с сервера: гидратация при сборке, без автоматического старта. */
   readonly initialState?: AppSnapshot;
@@ -271,6 +295,14 @@ export interface AppOptions<M extends object, L extends AppLevels> {
   readonly start?: 'auto' | 'manual';
   /** Плагины: devtools, отмена, журнал команд. */
   readonly plugins?: readonly AppPlugin[];
+  /**
+   * Родитель — приложение хоста (микрофронтенд со своим приложением). Зависимость уровня ищется
+   * сначала в своих уровнях, затем у родителя; уровни родителя ребёнок не снимает, а снятие
+   * родителя снимает и ребёнка. Родитель видит ребёнка в `inspect().children`, его плагины —
+   * события ребёнка (`child`). Свой уровень-одиночка страницы (тема, язык) с `id` уровня
+   * родителя затеняет его — в режиме разработки с предупреждением.
+   */
+  readonly parent?: AppApi;
 }
 
 /**

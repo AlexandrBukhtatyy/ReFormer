@@ -8,6 +8,8 @@
  * - `app.get(token)` — лицо токена или `undefined`, `app.create(spec)` — лицо со снятием.
  * - `RegisteredApp` — тип из регистрации, без неё — общий `AppState`.
  * - Конкретное приложение годится там, где ждут `AppState` (плагины, привязки).
+ * - Родитель — любое приложение; события детей типизированы.
+ * - `singleton` определения — необязательный флаг.
  */
 
 import { expectTypeOf } from 'vitest';
@@ -17,6 +19,8 @@ import type { Store } from '../../src/model/scope';
 import type { Model } from '../../src/model/types';
 import { createApp } from '../../src/app/create-app';
 import type {
+  AppEvent,
+  AppInspection,
   AppPlugin,
   AppSnapshot,
   AppState,
@@ -135,6 +139,24 @@ export function appTypeChecks(snapshot: AppSnapshot): void {
   plugin.setup(app, () => () => {});
   const asState: AppState = app;
   void asState;
+
+  // Дочернее приложение: родитель — любое приложение, лица родителя в типах ребёнка не видны.
+  const child = createApp({
+    parent: app,
+    levels: () => ({ report: reportLevel({ title: () => '' }) }),
+  });
+  expectTypeOf(child.report.title).toEqualTypeOf<ReadonlySignal<string>>();
+  createApp({ parent: empty });
+  // @ts-expect-error — родитель — приложение, а не модель
+  createApp({ parent: model });
+  expectTypeOf(app.inspect().children).toEqualTypeOf<readonly AppInspection[]>();
+  const onEvent = (event: AppEvent): void => {
+    if (event.type === 'child') expectTypeOf(event.event).toEqualTypeOf<AppEvent>();
+    if (event.type === 'app') expectTypeOf(event.phase).toEqualTypeOf<'created' | 'disposed'>();
+  };
+  void onEvent;
+  const pageLevel = defineLevel({ id: 'test/page@1', singleton: true, setup: () => ({}) });
+  expectTypeOf(pageLevel.singleton).toEqualTypeOf<boolean | undefined>();
 
   // Регистрация: тип приложения из Register, без неё — общий.
   expectTypeOf<RegisteredApp<{ app: typeof app }>>().toEqualTypeOf<typeof app>();

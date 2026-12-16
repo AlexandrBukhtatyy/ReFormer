@@ -7,6 +7,10 @@
  * и события для плагинов. Сами уровни (тема, язык, таблица) контейнер не знает: их передаёт
  * приложение.
  *
+ * Приложение может быть дочерним (`parent`) — микрофронтенд со своим приложением: зависимость,
+ * которой нет в своих уровнях, ищется у родителя, родитель видит ребёнка в обзоре и событиях и
+ * снимает его вместе с собой.
+ *
  * @module app/create-app
  */
 
@@ -15,7 +19,7 @@ import { cloneForHydration } from '../model/clone-for-hydration';
 import { rootByFacade } from '../model/model-value-proxy';
 import { isReplaying, runReplaying } from '../model/replay';
 import { deferredWritesSettled } from '../model/safe-effect';
-import { createScope, type Store } from '../model/scope';
+import { createScope, type Scope, type Store } from '../model/scope';
 import type { Model } from '../model/types';
 import { canReadNodeEnvironment } from '../runtime-environment';
 import {
@@ -29,9 +33,11 @@ import { attachDispose, type LevelSpec } from '../levels/define-level';
 import { resolveEnv, type AppEnv } from '../levels/env';
 import { hydrateLevel, levelReady, settleLevel, snapshotLevel } from '../levels/host';
 import { reportListenerError } from '../levels/report-error';
+import type { StorageAdapter } from '../levels/storage';
 import { tokenOf, type DepsMap } from '../levels/token';
 import { commandTracer } from '../levels/trace';
 import type {
+  AppApi,
   AppEvent,
   AppInspection,
   AppLevels,
@@ -65,6 +71,34 @@ const SETTLE_ROUNDS = 10;
 /** Пустой раздел снимка. */
 const NONE: Readonly<Record<string, unknown>> = Object.freeze({});
 
+/** Приложение изнутри — то, что видят его дочерние приложения. */
+interface AppRecord {
+  readonly app: AppState;
+  readonly parent: AppRecord | undefined;
+  /** Ключ токена → ключи уровней приложения, которые его дают. */
+  readonly providers: ReadonlyMap<string, readonly string[]>;
+  /** Спецификации уровней приложения по ключам. */
+  readonly specs: AppLevels;
+  readonly env: AppEnv;
+  readonly scope: Scope;
+  /** Разослать событие плагинам приложения (и дальше — его родителю). */
+  readonly emit: (event: AppEvent) => void;
+  /** Живые дочерние приложения в порядке создания. */
+  readonly children: Set<AppRecord>;
+}
+
+/** Приложения этой копии ядра: родитель дочернего приложения находится здесь. */
+const records = new WeakMap<object, AppRecord>();
+
+/** Уровень, который дал зависимость. */
+interface Link {
+  readonly key: string;
+  /** Приложение-предок с этим уровнем; `undefined` — своё приложение. */
+  readonly owner: AppRecord | undefined;
+  /** Сколько шагов вверх по родителям: `0` — своё приложение. */
+  readonly depth: number;
+}
+
 /** Собранный уровень приложения или локальный уровень. */
 interface Entry {
   /** Ключ уровня: имя в `levels`; у локального — ключ из `app.create` или `id` определения. */
@@ -73,38 +107,72 @@ interface Entry {
   readonly snapshotKey?: string;
   readonly spec: LevelSpec;
   readonly level: LevelInstance<object>;
-  /** Зависимости: имя → ключ уровня, который её дал. */
-  readonly deps: Readonly<Record<string, string | undefined>>;
+  /** Зависимости: имя → уровень, который её дал. */
+  readonly deps: Readonly<Record<string, Link | undefined>>;
   readonly local: boolean;
 }
 
-/** Ключи хранилища окружения с префиксом приложения: два приложения на странице не делят их. */
-function prefixStorage(env: Partial<AppEnv> = {}, prefix: string | undefined): Partial<AppEnv> {
-  const storage = env.storage;
-  if (!prefix || !storage) return env;
-  const at = (key: string): string => `${prefix}:${key}`;
-  return {
-    ...env,
-    storage: {
-      get: (key) => storage.get(at(key)),
-      set: (key, value) => storage.set(at(key), value),
-      subscribe: storage.subscribe && ((key, onChange) => storage.subscribe!(at(key), onChange)),
-    },
+/** Режим разработки: сообщения с подсказками и проверки, которых нет в production. */
+const isDevelopment = (): boolean =>
+  /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production';
+
+/**
+ * Хранилище приложения → исходное хранилище окружения и полный префикс ключей в нём. По нему
+ * дочернее приложение, взявшее хранилище родителя, знает, какие ключи исходного хранилища пишет.
+ */
+const storageRoots = new WeakMap<
+  StorageAdapter,
+  { readonly root: StorageAdapter; readonly prefix: string }
+>();
+
+/** Ключи исходных хранилищ, занятые живыми приложениями (режим разработки): ключ → приложение. */
+const claims = new WeakMap<StorageAdapter, Map<string, object>>();
+
+/**
+ * Хранилище приложения: ключи с префиксом `storageKey`, а в режиме разработки — ещё и учёт ключей
+ * исходного хранилища (`claim`): два приложения с одним ключом перезаписывали бы друг друга.
+ */
+function appStorage(
+  storage: StorageAdapter | null | undefined,
+  storageKey: string | undefined,
+  claim: ((root: StorageAdapter, key: string) => void) | undefined
+): StorageAdapter | null | undefined {
+  if (!storage || (!storageKey && !claim)) return storage;
+  const base = storageRoots.get(storage);
+  const root = base?.root ?? storage;
+  const prefix = (base?.prefix ?? '') + (storageKey ? `${storageKey}:` : '');
+  // Ключ — сразу в исходном хранилище: обёртка родителя не учитывает ключи ребёнка как свои.
+  const at = (key: string): string => {
+    claim?.(root, prefix + key);
+    return prefix + key;
   };
+  const wrapped: StorageAdapter = {
+    get: (key) => root.get(at(key)),
+    set: (key, value) => root.set(at(key), value),
+    subscribe: root.subscribe && ((key, onChange) => root.subscribe!(at(key), onChange)),
+  };
+  storageRoots.set(wrapped, { root, prefix });
+  return wrapped;
 }
 
 /** Снимок другой версии формата — в режиме разработки ошибка до записи. */
 function checkSnapshot(snapshot: AppSnapshot): void {
-  if (
-    /* @__PURE__ */ canReadNodeEnvironment() &&
-    process.env.NODE_ENV !== 'production' &&
-    snapshot.v !== 1
-  ) {
+  if (isDevelopment() && snapshot.v !== 1) {
     throw new TypeError(
       `[@reformer/core] снимок приложения версии ${String(snapshot.v)}: поддерживается версия 1. ` +
         'Снимок снят другой версией ядра — пересоберите сервер и клиент одной версией.'
     );
   }
+}
+
+/** Родитель дочернего приложения: живое приложение этой копии ядра. */
+function parentOf(parent: AppApi): AppRecord {
+  const record = records.get(parent);
+  if (!record) {
+    throw new TypeError('[@reformer/core] createApp: parent — не приложение createApp');
+  }
+  if (record.scope.disposed) throw new Error('[@reformer/core] createApp: parent снят');
+  return record;
 }
 
 /**
@@ -114,8 +182,8 @@ function checkSnapshot(snapshot: AppSnapshot): void {
  *   уровня к полю.
  * - **Уровни** — `levels(model)`: ключ → спецификация. Лицо уровня — поле приложения с тем же
  *   ключом (`app.theme`). Зависимости уровней (`deps` определения и `with`) находятся по ключу
- *   токена среди уровней приложения; порядок сборки — по зависимостям, при равенстве — порядок
- *   объявления.
+ *   токена среди уровней приложения, затем у родителя (`parent`); порядок сборки — по
+ *   зависимостям, при равенстве — порядок объявления.
  * - **Правила** — `rules(app, ctx)`: после уровней, в области приложения, с контекстом уровня
  *   `app` (`ctx.onStart`, `ctx.command`, `persistSignal(ctx, …)`).
  * - **Снимок с сервера** (`initialState`): значения модели записываются до сборки уровней (с
@@ -125,6 +193,8 @@ function checkSnapshot(snapshot: AppSnapshot): void {
  *   (`await app.ready`). На клиенте без снимка приложение стартует само (`start: 'auto'`), со
  *   снимком — после монтирования, когда провайдер вызовет `app.start()`: до старта значения
  *   сигналов совпадают с серверными, и первый рендер гидратации не расходится с HTML.
+ * - **Дочернее приложение** (`parent`) — микрофронтенд со своим приложением: окружение — родителя
+ *   (незаданные поля), зависимости — свои, затем родителя; уровни родителя ребёнок не снимает.
  *
  * Ошибки сборки — с кодом (`error.code`): `MISSING_DEP`, `AMBIGUOUS_DEP`, `DUPLICATE_ID`, `CYCLE`,
  * `RESERVED_KEY`, `ASYNC_SETUP`, `LEVEL_SETUP_FAILED` (исходная ошибка — в `cause`). Собранное до
@@ -132,7 +202,7 @@ function checkSnapshot(snapshot: AppSnapshot): void {
  *
  * @typeParam M - Начальный объект модели или готовая модель.
  * @typeParam L - Уровни приложения.
- * @param options - Модель, уровни, правила, окружение, снимок, запуск и плагины.
+ * @param options - Модель, уровни, правила, окружение, снимок, запуск, плагины и родитель.
  * @returns Приложение: модель, лица уровней и управление.
  *
  * @example
@@ -164,6 +234,21 @@ function checkSnapshot(snapshot: AppSnapshot): void {
  * const app = createDemoApp(); // клиент без снимка стартует сразу
  * app.theme.set('dark'); // команда уровня: в поле модели settings.theme
  * app.model.settings.theme; // 'dark'
+ *
+ * // Микрофронтенд со своим приложением: тема и язык — у хоста.
+ * const billing = createApp({
+ *   parent: app,
+ *   model: { invoices: [] as Invoice[] },
+ *   levels: (model) => ({
+ *     invoices: tableLevel.with({ language: languageLevel }, ({ language }) => ({
+ *       data: model.$.invoices,
+ *       columns: invoiceColumns,
+ *       locale: () => language.code.value,
+ *     })),
+ *   }),
+ *   storageKey: 'billing',
+ * });
+ * billing.dispose(); // уровни хоста не тронуты
  * app.dispose();
  * ```
  *
@@ -175,8 +260,40 @@ export function createApp<
 >(options: AppOptions<M, L> = {}): AppState<ModelValueOf<M>, L> {
   const initial = options.initialState;
   if (initial) checkSnapshot(initial);
-  const env = resolveEnv(prefixStorage(options.env, options.storageKey));
+  const parent = options.parent === undefined ? undefined : parentOf(options.parent);
+  const given = options.model as object | undefined;
+
+  /** Ключи хранилища, которые заняло приложение (режим разработки). */
+  const claimed: Array<readonly [Map<string, object>, string]> = [];
+  const holder = {};
+  const warned = new Set<string>();
+  const claim = isDevelopment()
+    ? (root: StorageAdapter, key: string): void => {
+        let keys = claims.get(root);
+        if (!keys) claims.set(root, (keys = new Map()));
+        const owner = keys.get(key);
+        if (owner === undefined) {
+          keys.set(key, holder);
+          claimed.push([keys, key]);
+        } else if (owner !== holder && !warned.has(key)) {
+          warned.add(key);
+          console.warn(
+            `[@reformer/core] ключ хранилища «${key}» уже занят другим приложением на странице: ` +
+              'приложения помнят разное в одном ключе и перезаписывают друг друга. Дайте им ' +
+              'разные storageKey — ключи станут storageKey:ключ.'
+          );
+        }
+      }
+    : undefined;
+  const merged: Partial<AppEnv> = { ...parent?.env, ...options.env };
+  const env = resolveEnv({
+    ...merged,
+    storage: appStorage(merged.storage, options.storageKey, claim),
+  });
+
   const listeners = new Set<(event: AppEvent) => void>();
+  /** Событие для родителя: пока приложение — живой ребёнок. */
+  let forward: ((event: AppEvent) => void) | undefined;
   /** Разослать событие плагинам: исключение одного не мешает остальным и вызывающему. */
   const emit = (event: AppEvent): void => {
     for (const listener of [...listeners]) {
@@ -186,6 +303,7 @@ export function createApp<
         reportListenerError(error);
       }
     }
+    forward?.(event);
   };
   const trace = commandTracer(emit);
   /** Пока приложение не запускалось, локальные уровни с ключом берут состояние из снимка. */
@@ -197,9 +315,10 @@ export function createApp<
   const entries: Entry[] = [];
   /** Локальные уровни в порядке создания. */
   const locals = new Set<Entry>();
+  /** Живые дочерние приложения. */
+  const children = new Set<AppRecord>();
   let rules: LevelInstance<object> | undefined;
 
-  const given = options.model as object | undefined;
   const model = (
     given && rootByFacade.has(given) ? given : createModel(given ?? {})
   ) as Model<object>;
@@ -227,7 +346,7 @@ export function createApp<
     } catch (error) {
       if ((error as Partial<LevelError> | null)?.code === 'ASYNC_SETUP') throw error;
       let message = key;
-      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      if (isDevelopment()) {
         const what =
           key === RULES_KEY ? 'правила приложения (rules) бросили' : `setup уровня «${key}» бросил`;
         message =
@@ -251,7 +370,7 @@ export function createApp<
   for (const key of keys) {
     if (RESERVED.has(key)) {
       let message = key;
-      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      if (isDevelopment()) {
         message =
           `ключ уровня «${key}» занят приложением (${[...RESERVED].join(', ')}): лицо уровня ` +
           'стало бы полем приложения с тем же именем. Переименуйте уровень в levels.';
@@ -262,7 +381,7 @@ export function createApp<
     const owner = owners.get(def.id);
     if (owner && owner.def !== def) {
       let message = `${owner.key}, ${key}: ${def.id}`;
-      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      if (isDevelopment()) {
         message =
           `уровни «${owner.key}» и «${key}» — разные определения с одним id «${def.id}». ` +
           'Зависимости находятся по id, и такие уровни не различить: дайте определениям ' +
@@ -273,75 +392,106 @@ export function createApp<
     owners.set(def.id, { key, def });
     provide(def.id, key);
     if (def.provides && def.provides.id !== def.id) provide(def.provides.id, key);
+    if (isDevelopment() && def.singleton) {
+      // Одиночка страницы у предка с тем же id: два экземпляра делят документ и хранилище.
+      for (let at = parent; at; at = at.parent) {
+        const shadowed = at.providers
+          .get(def.id)
+          ?.find((name) => at.specs[name]!.def.id === def.id);
+        if (shadowed !== undefined) {
+          console.warn(
+            `[@reformer/core] уровень «${key}» (${def.id}) затеняет уровень родительского ` +
+              `приложения «${shadowed}». Это одиночка страницы: два экземпляра делят документ, ` +
+              'историю и хранилище. Встроенному в хост микрофронтенду уберите уровень из ' +
+              'levels — зависимость найдётся у родителя.'
+          );
+          break;
+        }
+      }
+    }
   }
 
   /**
-   * Уровень приложения, который даёт зависимость: ровно один по ключу токена.
+   * Уровень, который даёт зависимость: ровно один по ключу токена — в своём приложении, а если
+   * там нет, у ближайшего предка, где он есть.
    *
-   * @returns Ключ уровня; `undefined` — необязательной зависимости нет.
+   * @returns Уровень; `undefined` — необязательной зависимости нет.
    */
   const providerOf = (
     owner: string,
     name: string,
     entry: DepsMap[string],
     local: boolean
-  ): string | undefined => {
+  ): Link | undefined => {
     const { id } = tokenOf(entry);
-    const found = providers.get(id) ?? [];
-    if (found.length > 1) {
-      let message = `${owner} ← ${name}: ${found.join(', ')}`;
-      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
-        message =
-          `уровню «${owner}» нужна зависимость «${name}» (${id}), а её дают несколько уровней ` +
-          `приложения: ${found.join(', ')}. Зависимость по токену — ровно один уровень: оставьте ` +
-          'один или свяжите уровни в rules(app) — там их лица доступны по ключам.';
-      }
-      throw levelError('AMBIGUOUS_DEP', message);
+    let found: readonly string[] | undefined = providers.get(id);
+    let record: AppRecord | undefined;
+    let depth = 0;
+    for (let at = parent; found === undefined && at; at = at.parent) {
+      found = at.providers.get(id);
+      record = at;
+      depth++;
     }
-    if (found.length === 0 && !('optional' in entry)) {
+    if (found === undefined) {
+      if ('optional' in entry) return undefined;
       let message = `${owner} ← ${name}`;
-      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      if (isDevelopment()) {
         message =
           `уровню «${owner}» нужна зависимость «${name}» (${id}). Добавьте в levels уровень ` +
           `${id} — определение с этим id или уровень, который его реализует (provides), — ` +
           'или объявите зависимость необязательной: optional(…).' +
-          (local ? ' Локальный уровень берёт зависимости только из уровней приложения.' : '');
+          (local ? ' Локальный уровень берёт зависимости только из уровней приложения.' : '') +
+          (parent ? ' У родительских приложений такого уровня тоже нет.' : '');
       }
       throw levelError('MISSING_DEP', message);
     }
-    return found[0];
+    if (found.length > 1) {
+      let message = `${owner} ← ${name}: ${found.join(', ')}`;
+      if (isDevelopment()) {
+        message =
+          `уровню «${owner}» нужна зависимость «${name}» (${id}), а её дают несколько уровней ` +
+          `${record ? 'родительского ' : ''}приложения: ${found.join(', ')}. Зависимость по ` +
+          'токену — ровно один уровень: оставьте один или свяжите уровни в rules(app) — там их ' +
+          'лица доступны по ключам.';
+      }
+      throw levelError('AMBIGUOUS_DEP', message);
+    }
+    return { key: found[0]!, owner: record, depth };
   };
 
-  /** Зависимости уровня: имя → ключ уровня приложения. */
+  /** Зависимости уровня: имя → уровень, который её дал. */
   const linksOf = (
     owner: string,
     spec: LevelSpec,
     local: boolean
-  ): Record<string, string | undefined> => {
-    const links: Record<string, string | undefined> = {};
+  ): Record<string, Link | undefined> => {
+    const links: Record<string, Link | undefined> = {};
     for (const name in spec.deps) links[name] = providerOf(owner, name, spec.deps[name]!, local);
     return links;
   };
+  /** Лицо уровня, который дал зависимость. */
+  const faceOf = (link: Link): unknown =>
+    ((link.owner?.app ?? app) as unknown as Record<string, unknown>)[link.key];
   /** Лица зависимостей по именам. */
-  const facesOf = (
-    links: Readonly<Record<string, string | undefined>>
-  ): Record<string, unknown> => {
+  const facesOf = (links: Readonly<Record<string, Link | undefined>>): Record<string, unknown> => {
     const faces: Record<string, unknown> = {};
     for (const name in links) {
-      const key = links[name];
-      faces[name] = key === undefined ? undefined : (app as Record<string, unknown>)[key];
+      const link = links[name];
+      faces[name] = link === undefined ? undefined : faceOf(link);
     }
     return faces;
   };
+  /** Несобранная зависимость своего приложения: ключ её уровня. */
+  const pendingOf = (link: Link | undefined): string | undefined =>
+    link !== undefined && link.owner === undefined && !placed.has(link.key) ? link.key : undefined;
 
-  const edges: Record<string, Record<string, string | undefined>> = {};
+  const edges: Record<string, Record<string, Link | undefined>> = {};
   for (const key of keys) edges[key] = linksOf(key, specs[key]!, false);
   // Порядок сборки: первый по объявлению уровень, все зависимости которого уже собраны.
   const order: string[] = [];
   const placed = new Set<string>();
   const buildable = (key: string): boolean =>
-    !placed.has(key) &&
-    Object.values(edges[key]!).every((dep) => dep === undefined || placed.has(dep));
+    !placed.has(key) && Object.values(edges[key]!).every((link) => pendingOf(link) === undefined);
   while (order.length < keys.length) {
     const next = keys.find(buildable);
     if (next === undefined) {
@@ -350,11 +500,13 @@ export function createApp<
       let key = keys.find((candidate) => !placed.has(candidate))!;
       while (!path.includes(key)) {
         path.push(key);
-        key = Object.values(edges[key]!).find((dep) => dep !== undefined && !placed.has(dep))!;
+        key = Object.values(edges[key]!)
+          .map(pendingOf)
+          .find((dep) => dep !== undefined)!;
       }
       const cycle = [...path.slice(path.indexOf(key)), key].join(' → ');
       let message = cycle;
-      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      if (isDevelopment()) {
         message =
           `уровни зависят друг от друга по кругу: ${cycle}. Уровень собирается после своих ` +
           'зависимостей — разорвите круг: вынесите общее в отдельный уровень или свяжите уровни ' +
@@ -367,6 +519,10 @@ export function createApp<
   }
 
   const scope = createScope();
+  // Ключи хранилища освобождаются со снятием приложения: их может занять следующее.
+  scope.add(() => {
+    for (const [taken, key] of claimed) taken.delete(key);
+  });
   const all = (): LevelInstance<object>[] => [
     ...entries.map((entry) => entry.level),
     ...(rules ? [rules] : []),
@@ -380,6 +536,9 @@ export function createApp<
     stops.clear();
     running.dispose();
   };
+  /** Ключ уровня в обзоре: уровень предка — с префиксом `../` на каждый шаг вверх. */
+  const shown = (link: Link | undefined): string | undefined =>
+    link === undefined ? undefined : '../'.repeat(link.depth) + link.key;
 
   const app = {
     model,
@@ -495,8 +654,8 @@ export function createApp<
       }
     },
     get<F extends object>(token: { readonly id: string }): F | undefined {
-      const key = providerOf('app.get', token.id, { optional: token }, false);
-      return key === undefined ? undefined : ((app as Record<string, unknown>)[key] as F);
+      const link = providerOf('app.get', token.id, { optional: token }, false);
+      return link === undefined ? undefined : (faceOf(link) as F);
     },
     inspect(): AppInspection {
       return {
@@ -504,14 +663,19 @@ export function createApp<
         starts,
         ssr: env.ssr,
         hydrated: initial !== undefined,
-        levels: [...entries, ...locals].map((entry) => ({
-          key: entry.key,
-          id: entry.spec.def.id,
-          provides: entry.spec.def.provides?.id,
-          local: entry.local,
-          deps: { ...entry.deps },
-          state: [...entry.level.states.keys()],
-        })),
+        levels: [...entries, ...locals].map((entry) => {
+          const deps: Record<string, string | undefined> = {};
+          for (const name in entry.deps) deps[name] = shown(entry.deps[name]);
+          return {
+            key: entry.key,
+            id: entry.spec.def.id,
+            provides: entry.spec.def.provides?.id,
+            local: entry.local,
+            deps,
+            state: [...entry.level.states.keys()],
+          };
+        }),
+        children: [...children].map((child) => child.app.inspect()),
       };
     },
     dispose(): void {
@@ -559,6 +723,31 @@ export function createApp<
     for (const plugin of options.plugins ?? []) {
       const cleanup = scope.run(() => plugin.setup(app as never, on));
       if (typeof cleanup === 'function') scope.add(cleanup);
+    }
+    const record: AppRecord = {
+      app: app as unknown as AppState,
+      parent,
+      providers,
+      specs,
+      env,
+      scope,
+      emit,
+      children,
+    };
+    records.set(app, record);
+    if (parent) {
+      // Ребёнок — до первой загрузки и старта: плагины родителя видят и их команды.
+      parent.children.add(record);
+      forward = (event) => parent.emit({ type: 'child', app: record.app, event });
+      // Снятие родителя снимает ребёнка: его зависимости — уровни родителя.
+      const detach = parent.scope.add(app.dispose);
+      scope.add(() => {
+        detach();
+        parent.children.delete(record);
+        forward = undefined;
+        parent.emit({ type: 'app', app: record.app, phase: 'disposed' });
+      });
+      parent.emit({ type: 'app', app: record.app, phase: 'created' });
     }
     if (env.ssr) for (const level of all()) level.load();
     else if ((options.start ?? 'auto') === 'auto' && !initial) app.start();
