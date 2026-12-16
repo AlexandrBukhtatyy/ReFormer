@@ -10,7 +10,14 @@
  * @module table/create-table
  */
 
-import { batch, computed, untracked, type ReadonlySignal, type Signal } from '@preact/signals-core';
+import {
+  batch,
+  computed,
+  signal,
+  untracked,
+  type ReadonlySignal,
+  type Signal,
+} from '@preact/signals-core';
 import { canReadNodeEnvironment } from '../runtime-environment';
 import { isSignal } from '../signals';
 import { watchField } from '../model/behaviors-value';
@@ -69,9 +76,10 @@ interface Source<Row> {
   readonly refreshing: ReadonlySignal<boolean>;
   readonly error: ReadonlySignal<unknown>;
   /**
-   * Число строк известно и не устарело — по нему правило ограничивает номер страницы. Серверный
-   * режим — после ответа, пока нет перезагрузки; клиентский — когда в массиве есть строки (пустой
-   * массив — данные ещё не пришли).
+   * Число строк известно и верно для текущих фильтров — по нему правило ограничивает номер
+   * страницы. Серверный режим — когда пришёл ответ на запрос с теми же фильтрами (число строк от
+   * страницы и сортировки не зависит); клиентский — когда в массиве есть строки (пустой массив —
+   * данные ещё не пришли).
    */
   readonly sized: ReadonlySignal<boolean>;
   /**
@@ -204,7 +212,10 @@ export const tableLevel = defineLevel<TableFace<unknown, string>, TableOptions<u
  * страница (если страница не записана в том же `batch`); строк стало меньше — номер страницы не
  * дальше последней; строки пропали — их ключи уходят из выбора.
  * Номер страницы ограничивается, только когда число строк известно: в серверном режиме — после
- * ответа, в клиентском — на непустом массиве. Страница из адреса переживает загрузку данных.
+ * ответа на те же фильтры, в клиентском — на непустом массиве. Страница из адреса переживает
+ * загрузку данных. В серверном режиме страница за последней известной в запрос не идёт: первая
+ * загрузка со страницей за пределами данных — два запроса (`[7]`, затем `[2]`), дальше — один
+ * запрос сразу за последней страницей или ни одного, если она уже показана.
  *
  * Это {@link tableLevel} вне приложения (`createLevel`): уровень собирается и сразу стартует.
  * Таблица принадлежит текущей области (`createStore`) и снимается вместе с ней.
@@ -268,22 +279,37 @@ function setupTable<Row, Id extends string>(
   const state = createViewState(ctx, options);
   const server = 'dataProvider' in options;
 
-  const query = computed<TableQuery>(() => ({
-    filters: state.filters.value,
-    pagination: { pageIndex: state.pageIndex.value, pageSize: state.pageSize.value },
-    sorting: state.sorting.value.map((entry) => ({ id: entry.id, desc: entry.desc })),
-  }));
-
   // Ключ строки — индекс: выбор по нему ненадёжен. Без выбора индекс ничему не мешает.
   const onIndexKey = selectionMode === 'none' ? undefined : indexKeyWarning(server);
   const onKeys = options.getRowKey ? duplicateKeyWarning() : undefined;
   const source: Source<Row> = server
-    ? serverSource(ctx, options as ServerTableOptions<Row, Id>, query, onIndexKey, onKeys)
+    ? serverSource(
+        ctx,
+        options as ServerTableOptions<Row, Id>,
+        () => query.value,
+        state.filters,
+        onIndexKey,
+        onKeys
+      )
     : clientSource(ctx, options as ClientTableOptions<Row, Id>, state, byId, onIndexKey, onKeys);
 
   const pageCount = computed(() =>
     Math.max(1, Math.ceil(source.total.value / Math.max(1, state.pageSize.value)))
   );
+  // Последняя страница, когда число строк известно (см. R2); иначе границы нет.
+  const lastPage = computed(() => (source.sized.value ? pageCount.value - 1 : Infinity));
+
+  // Запрос страницы. В серверном режиме страница за последней известной в запрос не идёт: запрос
+  // сразу уходит за последней, а номер страницы догоняет его по правилу R2. Так страница из адреса
+  // за пределами данных не стоит лишнего запроса, когда число строк уже известно.
+  const query = computed<TableQuery>(() => ({
+    filters: state.filters.value,
+    pagination: {
+      pageIndex: server ? Math.min(state.pageIndex.value, lastPage.value) : state.pageIndex.value,
+      pageSize: state.pageSize.value,
+    },
+    sorting: state.sorting.value.map((entry) => ({ id: entry.id, desc: entry.desc })),
+  }));
 
   // ── Правила: внешние записи в привязанные поля ─────────────────────────────────────────
   // Каждое правило читает один сигнал и пишет другой, поэтому пишет сразу, в том же проходе
@@ -305,15 +331,24 @@ function setupTable<Row, Id extends string>(
     seenPage = page;
   });
   // R2. Строк стало меньше — номер страницы не дальше последней. Только когда число строк
-  // известно: серверный режим — после ответа, клиентский — на непустом массиве. Иначе страница
-  // из адреса обрезалась бы до первой, пока массив модели ещё пуст и данные не загружены.
-  const lastPage = computed(() => (source.sized.value ? pageCount.value - 1 : Infinity));
+  // известно: серверный режим — после ответа на те же фильтры, клиентский — на непустом массиве.
+  // Иначе страница из адреса обрезалась бы до первой, пока данные не загружены. Серверный режим
+  // ограничивает так же запись страницы за последней известной (адрес, модель): запрос уже ушёл за
+  // последней (query), номер страницы догоняет его. На сборке граница сервера ещё неизвестна —
+  // эффект в привязанные поля не пишет.
   const trimPage = (last: number): void => {
     if (state.pageIndex.peek() > last) state.pageIndex.value = last;
   };
-  watchField(lastPage, (last) => {
-    if (!ctx.replaying) trimPage(last);
-  });
+  if (server) {
+    ctx.scope.effect(() => {
+      const last = lastPage.value;
+      if (state.pageIndex.value > last && !ctx.replaying) untracked(() => trimPage(last));
+    });
+  } else {
+    watchField(lastPage, (last) => {
+      if (!ctx.replaying) trimPage(last);
+    });
+  }
   // Привязанная страница за последней уже на старте — на последнюю. В onStart: setup в
   // привязанные поля не пишет, иначе сервер и гидратация увидели бы разные значения.
   ctx.onStart(() => trimPage(lastPage.peek()));
@@ -848,15 +883,26 @@ function clientSource<Row, Id extends string>(
 function serverSource<Row, Id extends string>(
   ctx: LevelContext<unknown>,
   options: ServerTableOptions<Row, Id>,
-  query: ReadonlySignal<TableQuery>,
+  query: () => TableQuery,
+  filters: ReadonlySignal<TableFilters>,
   onIndexKey: (() => void) | undefined,
   onKeys: ((entries: readonly Entry<Row>[]) => void) | undefined
 ): Source<Row> {
   const { getRowKey } = options;
+  /** Запрос последней загрузки: ответ применяется только у последней (`latestOnly` ресурса). */
+  let requested: TableQuery | undefined;
+  /** Фильтры запроса, ответ на который показан: `total` страницы верен для них. */
+  const answered = signal<TableFilters | undefined>(undefined);
   const page = resourceLevel.setup<TablePage<Row>, TableQuery>(ctx, {
     name: 'page',
-    key: () => query.value,
-    load: (q, { signal: abort }) => options.dataProvider(q, { signal: abort }),
+    key: query,
+    load: (q, { signal: abort }) => {
+      requested = q;
+      return options.dataProvider(q, { signal: abort });
+    },
+    onSuccess: () => {
+      answered.value = requested?.filters;
+    },
     enabled: options.enabled,
     keepPrevious: true, // перезагрузка не размонтирует таблицу: фокус не улетает
   });
@@ -881,7 +927,10 @@ function serverSource<Row, Id extends string>(
     status: page.status,
     refreshing: page.refreshing,
     error: page.error,
-    sized: computed(() => page.status.value === 'ready' && !page.refreshing.value),
+    sized: computed(() => {
+      const known = answered.value;
+      return known !== undefined && shallowEqual(known, filters.value);
+    }),
     counted: computed(() => page.data.value !== undefined),
     reload: () => page.reload(),
     settled: () => page.settled(),

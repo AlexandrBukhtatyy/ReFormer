@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { signal } from '@preact/signals-core';
+import { batch, signal } from '@preact/signals-core';
 import { createModel, createStore, defineBehavior, watchField } from '../../src/model/index';
 import { createTable, type TablePage, type TableQuery } from '../../src/table/index';
 import { deferred, flushMicrotasks, type Deferred } from '../test-utils/async';
@@ -180,6 +180,70 @@ describe('createTable (server) — запросы', () => {
     expect(pageIndex.value).toBe(2);
     await flushMicrotasks();
     expect(calls[1]!.query.pagination.pageIndex).toBe(2);
+    t.dispose();
+  });
+
+  it('страница за пределами данных: [7] → [2], пока число строк неизвестно; потом сразу [2]', async () => {
+    const { dataProvider, calls, respond } = controlledProvider();
+    const pageIndex = signal(7);
+    const t = createTable({ dataProvider, columns: COLUMNS, pageSize: 10, state: { pageIndex } });
+    const pages = () => calls.map((call) => call.query.pagination.pageIndex);
+    await flushMicrotasks();
+    // Первая загрузка: числа строк ещё нет — без запроса страницу за пределами не узнать.
+    expect(pages()).toEqual([7]);
+    await respond(0, [], 25); // три страницы: номер — на последнюю, и один повторный запрос
+    expect(pageIndex.value).toBe(2);
+    await flushMicrotasks();
+    expect(pages()).toEqual([7, 2]);
+    await respond(1, [order(21)], 25);
+
+    // Число строк для тех же фильтров известно: страница из адреса ограничивается сразу, и
+    // данные этой страницы уже показаны — запроса нет вовсе.
+    pageIndex.value = 7;
+    expect(pageIndex.value).toBe(2);
+    expect(t.query.value.pagination.pageIndex).toBe(2);
+    await flushMicrotasks();
+    expect(pages()).toEqual([7, 2]);
+
+    // С другой страницы — один запрос, сразу за последней, без лишнего первого.
+    t.setPage(0);
+    await flushMicrotasks();
+    await respond(2, [order(1)], 25);
+    pageIndex.value = 9;
+    expect(pageIndex.value).toBe(2);
+    await flushMicrotasks();
+    expect(pages()).toEqual([7, 2, 0, 2]);
+    expect(t.rows.value.map((row) => row.value.id)).toEqual(['o1']); // прежняя страница — до ответа
+    t.dispose();
+  });
+
+  it('фильтры и страница одной записью: число строк прежних фильтров страницу не ограничивает', async () => {
+    const { dataProvider, calls, respond } = controlledProvider();
+    const filters = signal<Record<string, unknown>>({});
+    const pageIndex = signal(0);
+    const t = createTable({
+      dataProvider,
+      columns: COLUMNS,
+      pageSize: 10,
+      state: { filters, pageIndex },
+    });
+    await flushMicrotasks();
+    await respond(0, [order(1)], 25); // три страницы без фильтра
+    // Восстановление из адреса: фильтр и страница вместе. С фильтром строк может быть больше —
+    // прежние три страницы к нему не относятся, и страница идёт в запрос как есть.
+    batch(() => {
+      filters.value = { customer: 'ив' };
+      pageIndex.value = 7;
+    });
+    await flushMicrotasks();
+    expect(calls[1]!.query).toMatchObject({
+      filters: { customer: 'ив' },
+      pagination: { pageIndex: 7 },
+    });
+    expect(pageIndex.value).toBe(7);
+    await respond(1, [order(71)], 80);
+    expect(pageIndex.value).toBe(7);
+    expect(calls).toHaveLength(2);
     t.dispose();
   });
 

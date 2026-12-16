@@ -308,7 +308,10 @@ export interface Table<Row, Id extends string = string> {
   readonly pageCount: ReadonlySignal<number>;
   /** Число строк после фильтра (серверный режим — `total` ответа). */
   readonly total: ReadonlySignal<number>;
-  /** Запрос страницы: ключ загрузки, источник для адресной строки. */
+  /**
+   * Запрос страницы: ключ загрузки, источник для адресной строки. В серверном режиме номер
+   * страницы в запросе не дальше последней известной страницы.
+   */
   readonly query: ReadonlySignal<TableQuery>;
   /** Состояние загрузки; в клиентском режиме — всегда `'ready'`. Только чтение. */
   readonly status: ReadonlySignal<AsyncStatus>;
