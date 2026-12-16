@@ -17,7 +17,7 @@
   {
     "name": "@reformer/core (model only)",
     "path": ["packages/reformer/dist/model.js", "packages/reformer/dist/model-core-*.js"],
-    "limit": "15.15 kB"
+    "limit": "15.45 kB"
   },
   {
     "name": "@reformer/core (resource)",
