@@ -694,9 +694,53 @@ export class ModelGroupNode {
   }
 }
 
+/**
+ * Состав массива — узлы строк и сигнал версии. Массив узлов правится на месте: добавление в конец
+ * его не копирует, и `n` вызовов `push` стоят O(n), а не O(n²). Остальные изменения состава
+ * собирают новый массив. Чтение `value` подписывает на версию; полученный массив держат только на
+ * время одного чтения — следующий `push` дописывает в него.
+ */
+class RowList {
+  /** Версия состава: каждая запись её меняет. */
+  readonly version = signal(0);
+
+  constructor(private nodes: ModelNode[]) {}
+
+  get value(): ModelNode[] {
+    void this.version.value;
+    return this.nodes;
+  }
+
+  peek(): ModelNode[] {
+    return this.nodes;
+  }
+
+  /** Новый состав целиком. */
+  replace(nodes: ModelNode[]): void {
+    this.nodes = nodes;
+    this.bump();
+  }
+
+  /** Строка в конец — без копии массива. */
+  append(node: ModelNode): void {
+    this.nodes.push(node);
+    this.bump();
+  }
+
+  private bump(): void {
+    // `peek`, а не чтение: мутацию зовут и из эффекта, и он не должен подписаться на версию.
+    this.version.value = this.version.peek() + 1;
+  }
+}
+
+/** Индексы `start…end - 1` — строки, которые сдвинулись при вставке, удалении или переносе. */
+function* range(start: number, end: number): Generator<number> {
+  for (let index = start; index < end; index++) yield index;
+}
+
 export class ModelArrayNode {
   readonly kind = 'array' as const;
-  readonly items: Signal<ModelNode[]>;
+  readonly items: RowList;
   /** Слот ноды формы последней сборки над узлом — его ведёт реестр форм. @internal */
   formSlot: unknown = undefined;
   /**
@@ -722,7 +766,7 @@ export class ModelArrayNode {
     private readonly shape?: Shape
   ) {
     this.blank = blankOf(initial);
-    this.items = signal(initial.map((v, i) => this.build(v, i)));
+    this.items = new RowList(initial.map((v, i) => this.build(v, i)));
     this.initial = clone(initial);
   }
 
@@ -786,13 +830,15 @@ export class ModelArrayNode {
   }
 
   /**
-   * Новый состав и пути элементов — одной записью: подписчик состава (строки формы, разметка
-   * списка) должен видеть элементы уже с их новыми путями, а не прежними.
+   * Новый состав и пути сдвинутых строк — одной записью: подписчик состава (строки формы, разметка
+   * списка) должен видеть элементы уже с их новыми путями, а не прежними. Путь пересчитывается
+   * только у строк из `moved` — у остальных он прежний, и вставка в конец длинного массива не
+   * обходит все его строки.
    */
-  private reorder(items: ModelNode[]): void {
+  private reorder(items: ModelNode[], moved: Iterable<number>): void {
     batch(() => {
-      this.items.value = items;
-      items.forEach((node, i) => node.rebase(joinPath(this.path, i)));
+      this.items.replace(items);
+      for (const index of moved) items[index].rebase(joinPath(this.path, index));
     });
   }
 
@@ -817,22 +863,21 @@ export class ModelArrayNode {
   }
 
   push(value?: unknown): void {
-    const arr = this.items.peek();
-    this.items.value = [...arr, this.build(this.fresh(value), arr.length)];
+    this.items.append(this.build(this.fresh(value), this.items.peek().length));
   }
   insertAt(index: number, value?: unknown): void {
     if (!Number.isInteger(index) || index < 0) return;
     const arr = [...this.items.peek()];
     if (index > arr.length) throw this.beyondEnd(`insertAt(${index})`, index, arr.length);
     arr.splice(index, 0, this.build(this.fresh(value), index));
-    this.reorder(arr);
+    this.reorder(arr, range(index + 1, arr.length));
   }
   removeAt(index: number): void {
     const arr = [...this.items.peek()];
     // `removeAt(list.findIndex(…))` без находки не должен удалять последний элемент.
     if (!Number.isInteger(index) || index < 0 || index >= arr.length) return;
     arr.splice(index, 1);
-    this.reorder(arr);
+    this.reorder(arr, range(index, arr.length));
   }
   move(from: number, to: number): void {
     const arr = [...this.items.peek()];
@@ -842,17 +887,17 @@ export class ModelArrayNode {
     if (to > last) throw this.beyondEnd(`move(${from}, ${to})`, to, last);
     if (from === to) return;
     const [moved] = arr.splice(from, 1);
-    if (moved) arr.splice(to, 0, moved);
-    this.reorder(arr);
+    arr.splice(to, 0, moved);
+    this.reorder(arr, range(Math.min(from, to), Math.max(from, to) + 1));
   }
   swap(a: number, b: number): void {
     const arr = [...this.items.peek()];
     if (a < 0 || b < 0 || a >= arr.length || b >= arr.length || a === b) return;
     [arr[a], arr[b]] = [arr[b], arr[a]];
-    this.reorder(arr);
+    this.reorder(arr, [a, b]);
   }
   clear(): void {
-    this.items.value = [];
+    this.items.replace([]);
   }
 
   /**
@@ -887,8 +932,8 @@ export class ModelArrayNode {
   private assign(value: unknown): void {
     const arr = Array.isArray(value) ? value : [];
     const blank = this.template();
-    this.items.value = arr.map((v, i) =>
-      this.build(blank && isPlainObject(v) ? fillFromBlank(blank(), v) : v, i)
+    this.items.replace(
+      arr.map((v, i) => this.build(blank && isPlainObject(v) ? fillFromBlank(blank(), v) : v, i))
     );
   }
   /**

@@ -33,7 +33,12 @@ function walkLeaves(
   if (withArrays) visit(signalsProxy(node) as PathAwareSignal<unknown>);
   // array: читаем `items.value` (а не `.peek()`) — внутри effect это подписка на СОСТАВ массива,
   // поэтому добавление/удаление элемента ретригерит обходчика (напр. реактивную стратегию валидации).
-  for (const item of node.items.value) walkLeaves(item, visit, withArrays);
+  // Длина — на начало обхода: `push` из `visit` дописывает в тот же массив узлов, и в этот обход
+  // новая строка не попадает.
+  const items = node.items.value;
+  for (let index = 0, length = items.length; index < length; index++) {
+    walkLeaves(items[index], visit, withArrays);
+  }
 }
 
 /**

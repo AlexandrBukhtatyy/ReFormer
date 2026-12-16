@@ -90,8 +90,10 @@ function arrayValueProxy(arr: ModelArrayNode): any {
     toJSON: () => arr.peek(),
     [MODEL_MARK]: true,
     [Symbol.iterator]: function* () {
+      // Длина — на начало обхода: `push` дописывает в тот же массив узлов, и строка, добавленная
+      // в теле цикла, в обход не попадает — как у `forEach` и `map`.
       const list = arr.items.value;
-      for (let i = 0; i < list.length; i++) yield nodeValue(list[i]);
+      for (let i = 0, length = list.length; i < length; i++) yield nodeValue(list[i]);
     },
   };
   const proxy = new Proxy(api, {
