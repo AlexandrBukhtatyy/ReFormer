@@ -390,6 +390,34 @@ function matchByKey(
   return rows.map((row) => queues.get(keyOfRow(key, row))?.pop());
 }
 
+/** Массивы, о ключе-объекте которых уже предупредили: путь с `*` на месте индексов строк. */
+const warnedObjectKeys = new Set<string>();
+
+/**
+ * Предупредить, что ключ строки — объект (или функция). Ключи сравниваются по ссылке, как ключи
+ * `Map`, и строка из новой записи прежнюю с таким ключом не находит: сверка молча собирает строки
+ * заново. Одно предупреждение на массив, вложенные массивы разных строк — один массив. Только для
+ * разработки.
+ */
+function warnObjectKey(arrayPath: string, rows: readonly unknown[], key: RowKey): void {
+  const array = arrayPath
+    .split('.')
+    .map((part) => (isIndexKey(part) ? '*' : part))
+    .join('.');
+  if (warnedObjectKeys.has(array)) return;
+  const index = rows.findIndex((row) => {
+    const rowKey = keyOfRow(key, row);
+    return (typeof rowKey === 'object' && rowKey !== null) || typeof rowKey === 'function';
+  });
+  if (index < 0) return;
+  warnedObjectKeys.add(array);
+  console.warn(
+    `[@reformer/core] ${modelPath(joinPath(arrayPath, index))}: ключ строки — объект, а ключи ` +
+      'строк сравниваются по ссылке, как ключи Map. Строка из новой записи прежнюю не найдёт, и ' +
+      'массив соберёт строки заново. Ключ строки — примитив: id или составной ключ строкой.'
+  );
+}
+
 /**
  * Образец того же места модели внутри шаблона родительского массива. Ленивый: шаблон родителя
  * ради него вызывается, только когда образец действительно понадобился.
@@ -1058,6 +1086,9 @@ export class ModelArrayNode {
    * место. Всё — одной транзакцией: подписчик видит итог один раз.
    */
   private reconcile(rows: readonly unknown[], key: RowKey): void {
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      warnObjectKey(this.path, rows, key);
+    }
     const previous = this.items.peek();
     const matched = matchByKey(previous, rows, key);
     const dropped = new Set(previous);
@@ -1119,8 +1150,8 @@ export class ModelArrayNode {
  * объекта с тем же набором полей той же формы, лист — из остального. Строку другой формы сверка
  * собирает заново — так запись с ключом даёт то же дерево, что и без ключа.
  *
- * @param deep - Сверять и строки вложенных массивов: их число и вид каждой. Без этого вложенный
- *   массив сверяет свои строки сам, когда в него пишут значение.
+ * @param deep - Сверять и строки массивов: их число и вид каждой. Без этого массив сверяет свои
+ *   строки сам, когда в него пишут значение.
  */
 function sameShape(node: ModelNode, value: unknown, deep = false): boolean {
   if (node.kind === 'array') {

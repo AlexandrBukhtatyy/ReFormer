@@ -570,6 +570,70 @@ describe('запись в снятую строку — предупрежден
   });
 });
 
+describe('ключ строки — объект: предупреждение в разработке', () => {
+  // Предупреждение одно на массив за весь модуль: у каждого теста — свой путь массива.
+  interface Linked {
+    ref: { id: number };
+    title: string;
+  }
+  const linked = (title: string): Linked => ({ ref: { id: 1 }, title });
+
+  it('ключ-объект: строки собираются заново, одно предупреждение на массив', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = createModel({ links: arrayOf<Linked>(null, [linked('а')], { key: 'ref' }) });
+    const first = model.links.at(0);
+
+    model.$.links.value = [linked('б')];
+    model.$.links.value = [linked('в')];
+
+    expect(model.links.at(0)).not.toBe(first);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/model\.links\.0: ключ строки — объект/);
+  });
+
+  it('ключ-функция, вернувшая объект, и вложенные массивы разных строк — одно предупреждение', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const blankGroup = () => ({
+      id: 0,
+      items: arrayOf<Linked>(null, [], { key: (row) => row.ref }),
+    });
+    const model = createModel({ groups: arrayOf(blankGroup, [], { key: 'id' }) });
+    model.$.groups.value = [
+      { id: 1, items: [linked('а')] },
+      { id: 2, items: [linked('б')] },
+    ];
+
+    model.$.groups.value = [
+      { id: 1, items: [linked('в')] },
+      { id: 2, items: [linked('г')] },
+    ];
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/model\.groups\.0\.items\.0: ключ строки — объект/);
+  });
+
+  it('ключ-примитив и строка null не предупреждают', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = createModel({
+      people: arrayOf<User | null>(null, [anna(), null], { key: 'id' }),
+    });
+
+    model.$.people.value = [null, boris(), anna()];
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('в production предупреждения нет', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubEnv('NODE_ENV', 'production');
+    const model = createModel({ refs: arrayOf<Linked>(null, [linked('а')], { key: 'ref' }) });
+
+    model.$.refs.value = [linked('б')];
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
 /** Форма над массивом `users` модели: поле имени в каждой строке. */
 const createUsersForm = (model = keyed(anna(), boris(), vera())) =>
   createForm<Shape>({
