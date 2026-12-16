@@ -3,17 +3,17 @@
  *
  * - `authLevel(options)` выводит типы пользователя и данных входа из транспорта; лицо по
  *   определению — лицо токена, и зависимость по определению находит тот же уровень.
- * - Пользователь привязывается только к полю, в которое можно записать `null`: группа модели и
- *   поле без `null` не подходят.
+ * - Пользователь привязывается только к полю, в которое можно записать `null`: группа модели,
+ *   поле другого типа и поле `opaque()` (начато с объекта) не подходят.
  * - `createAuth` и `createLevel(authLevel(…))` дают одно и то же лицо с `dispose`.
  * - `httpAuth` — транспорт с типами пользователя и данных входа.
  */
 
 import { expectTypeOf } from 'vitest';
-import type { ReadonlySignal } from '@preact/signals-core';
+import { signal, type ReadonlySignal } from '@preact/signals-core';
 import { createApp } from '../../src/app/create-app';
 import { createModel } from '../../src/model/create-model';
-import { nullable } from '../../src/model/model-nodes';
+import { nullable, opaque } from '../../src/model/model-nodes';
 import { createLevel, defineLevel, type LevelSpec } from '../../src/levels/define-level';
 import { optional, type FaceOf } from '../../src/levels/token';
 import {
@@ -49,11 +49,22 @@ export function authLevelTypeChecks(): void {
   const model = createModel({
     user: nullable<User>(null),
     leaf: null as User | null,
+    me: opaque<User>({ id: 1, name: 'Ann' }),
     profile: { id: 0, name: '' },
     name: '',
   });
   void authLevel<User, Credentials>({ transport, user: model.$.user });
   void authLevel<User, Credentials>({ transport, user: model.$.leaf });
+  void authLevel<User, Credentials>({ transport, user: signal<User | null>(null) });
+  // Пользователь выводится и из поля, и без типа транспорта.
+  expectTypeOf(createAuth({ transport, user: model.$.leaf }).user).toEqualTypeOf<
+    ReadonlySignal<User | null>
+  >();
+  void authLevel({ transport: httpAuth('/api/auth'), user: model.$.user });
+  // @ts-expect-error — поле opaque() начато с пользователя: выход записал бы null мимо типа поля
+  void authLevel<User, Credentials>({ transport, user: model.$.me });
+  // @ts-expect-error — то же с выводом типа пользователя
+  void authLevel({ transport, user: model.$.me });
   // @ts-expect-error — в группу модели null не записать
   void authLevel<User, Credentials>({ transport, user: model.$.profile });
   // @ts-expect-error — поле пользователя — не строка

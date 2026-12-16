@@ -55,7 +55,13 @@
   Снимок, снятый посреди восстановления (`settled({ timeout })`), оставляет `restoring` до конца
   восстановления на клиенте. Сессия — только в снимке devtools (`ssr: false`).
 - **Пользователь в модели** — опция `user`: только поле `nullable()` модели или поле, начатое с
-  `null` (выход пишет `null`, в группу его не записать). Без привязки — свой сигнал уровня.
+  `null` (`null as User | null`). Выход пишет туда `null`: в группу и массив его не записать, а в
+  поле `opaque()`, начатое с объекта, он попал бы мимо типа поля. Типы отклоняют группу, массив и
+  поле `opaque()` (и объявленное `Opaque<User> | null` — в поле с `null` пометка не нужна).
+  Обычный сигнал без `null` в типе (`signal<User>(…)`) типы пропускают — TypeScript сравнивает
+  сигналы ковариантно. В режиме разработки сборка уровня отвергает группу, массив, поле `opaque()`
+  и обычный сигнал, значение которого при сборке не `null`; поле модели, начатое с `null`, проходит
+  и с пользователем из снимка сервера. Без привязки — свой сигнал уровня.
 - **Одиночка страницы.** Встроенный микрофронтенд берёт вход хоста зависимостью, а не объявляет
   свой: дочернее приложение со своим `authLevel` даёт предупреждение в режиме разработки.
 - **Команды** `login`, `logout`, `refresh`, `restore` и `end` (сессия кончилась сама: выход в другой
@@ -66,7 +72,7 @@
 ```typescript
 authLevel<User, Credentials, Session extends AuthSession = AuthSession, E = unknown>({
   transport: AuthTransport<User, Credentials, Session>,
-  user?: Signal<User | null>, // поле nullable() модели или начатое с null
+  user?: Signal<User | null>, // поле nullable() модели или начатое с null; не opaque()
   refreshBefore?: number, // 30 000 мс до expiresAt
   channel?: string | null, // 'reformer.auth'; null — без синхронизации вкладок
   origins?: readonly string[], // чужие источники, которым fetch ставит токен
@@ -291,6 +297,14 @@ auth.dispose();
 // ❌ createApp({ model: { user: { id: 0, name: '' } }, … user: model.$.user }) — группе не записать
 //    null при выходе: ошибка в режиме разработки
 // ✅ model: { user: nullable<User>(null) } — группа собирается при входе и снимается при выходе
+```
+
+### Пользователь в поле opaque()
+
+```typescript
+// ❌ model: { me: opaque<User>(guest) }, … user: model.$.me — выход запишет null в поле типа User:
+//    ошибка типов и ошибка в режиме разработки
+// ✅ model: { me: null as User | null } — лист, начатый с null; или nullable<User>(null)
 ```
 
 ### Старт до монтирования ради быстрого восстановления

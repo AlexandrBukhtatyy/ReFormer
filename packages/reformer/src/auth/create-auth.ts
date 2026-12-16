@@ -20,6 +20,8 @@
 
 import { batch, computed, signal, type Signal } from '@preact/signals-core';
 import { getCurrentScope, type Scope } from '../model/scope';
+import { leafNodeOf } from '../model/model-nodes';
+import type { Opaque } from '../model/types';
 import { singleFlight } from '../levels/async';
 import type { LevelContext } from '../levels/context';
 import { createLevel, defineLevel, type LevelSpec } from '../levels/define-level';
@@ -34,6 +36,16 @@ import {
   type AuthStatus,
   type AuthTransport,
 } from './token';
+
+/**
+ * Пользователь без пометки {@link Opaque}: в поле `opaque()` лежит объект, а не `null`, и выход
+ * записал бы туда `null` мимо типа поля. Обычному пользователю метка не мешает — её нет.
+ *
+ * @typeParam User - Пользователь.
+ */
+type Unmarked<User> = unknown extends User
+  ? User
+  : User & { readonly [Brand in keyof Opaque<object>]?: never };
 
 /**
  * Настройки уровня входа.
@@ -51,12 +63,19 @@ export interface AuthOptions<
   /** Протокол сервера: вход, обновление, выход, восстановление. Готовый — `httpAuth(base)`. */
   transport: AuthTransport<User, Credentials, Session>;
   /**
-   * Поле модели с пользователем: вход пишет в него пользователя, выход — `null`. Только поле,
-   * начатое с `null`, или поле `nullable()` модели: в группу и массив `null` не записать. Без
-   * привязки уровень заводит свой сигнал — он и уходит в снимок SSR; привязанное поле уходит в
-   * снимок модели.
+   * Поле модели с пользователем: вход пишет в него пользователя, выход — `null`. Только поле
+   * `nullable()` модели или поле, начатое с `null` (`null as User | null`): в группу и массив `null`
+   * не записать, а в поле, начатое с объекта, выход записал бы `null` мимо его типа. Без привязки
+   * уровень заводит свой сигнал — он и уходит в снимок SSR; привязанное поле уходит в снимок модели.
+   *
+   * Типы отклоняют группу, массив, поле другого типа и поле `opaque()` — и поле, объявленное как
+   * `Opaque<User> | null`: в поле с `null` пометка не нужна, оно и так лист. Обычный сигнал без
+   * `null` в типе (`signal<User>(…)`) типы пропускают: сигналы TypeScript сравнивает ковариантно.
+   * В режиме разработки сборка уровня отвергает группу, массив и поле `opaque()` модели, а обычный
+   * сигнал — если его значение при сборке не `null`. Поле модели, начатое с `null`, проходит и с
+   * пользователем внутри: после гидратации там пользователь с сервера.
    */
-  user?: Signal<User | null>;
+  user?: Signal<Unmarked<User> | null>;
   /**
    * За сколько миллисекунд до `expiresAt` сессии обновлять её. По умолчанию 30 000. Короткую
    * сессию уровень обновляет не раньше половины оставшегося срока, а истёкшую по часам клиента уже
@@ -115,13 +134,31 @@ export interface AuthLevel extends Token<AuthState> {
 function setupAuth(ctx: LevelContext<unknown>, options: AuthOptions): AuthState {
   const { transport } = options;
   const { env } = ctx;
-  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
-    const kind = (options.user as { __kind?: unknown } | undefined)?.__kind;
-    if (kind === 'group' || kind === 'array') {
+  if (
+    /* @__PURE__ */ canReadNodeEnvironment() &&
+    process.env.NODE_ENV !== 'production' &&
+    options.user
+  ) {
+    const field = options.user as Signal<unknown> & { __kind?: unknown };
+    const kind = field.__kind;
+    const leaf = leafNodeOf(field);
+    // Значение листа модели уже не говорит, с чего он начат: после гидратации в поле, начатом с
+    // null, — пользователь с сервера. Лист с объектом пользователя без null — только opaque().
+    // Обычный сигнал проверяется по значению при сборке уровня.
+    const where =
+      kind === 'group'
+        ? 'группе модели: в неё не записать null'
+        : kind === 'array'
+          ? 'массиву модели: в него не записать null'
+          : leaf?.opaque
+            ? `полю opaque() «${leaf.path}»: оно начато с объекта, а выход пишет туда null`
+            : kind !== 'nullable' && !leaf && field.peek() !== null
+              ? 'сигналу, начатому не с null: выход пишет туда null'
+              : undefined;
+    if (where) {
       throw new TypeError(
-        `[@reformer/core/auth] опция user привязана к ${kind === 'group' ? 'группе' : 'массиву'} ` +
-          'модели — при выходе туда не записать null. Привяжите поле, начатое с null, или поле ' +
-          'nullable() модели.'
+        `[@reformer/core/auth] опция user привязана к ${where}. Привяжите поле nullable() модели ` +
+          'или поле, начатое с null.'
       );
     }
   }

@@ -12,10 +12,12 @@
  * - выход в одной вкладке разлогинивает другую (`BroadcastChannel`, подделка);
  * - снимок SSR без сессии, гидратация пользователя и признака входа, восстановление на сервере
  *   в первой загрузке и `ready`;
- * - привязка пользователя к полю `nullable()` модели.
+ * - привязка пользователя: поле `nullable()` модели и поле, начатое с `null`, — и после гидратации;
+ *   группа, массив, поле `opaque()` и сигнал не с `null` — ошибка разработки.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@preact/signals-core';
 import { createApp } from '../../src/app/create-app';
 import type { AppSnapshot } from '../../src/app/types';
 import {
@@ -31,7 +33,7 @@ import {
 import { createLevel } from '../../src/levels/define-level';
 import type { AppEnv, Clock } from '../../src/levels/env';
 import { createModel } from '../../src/model/create-model';
-import { nullable } from '../../src/model/model-nodes';
+import { nullable, opaque } from '../../src/model/model-nodes';
 import { deferred, flushMicrotasks, type Deferred } from '../test-utils/async';
 
 interface User {
@@ -1021,23 +1023,69 @@ describe('auth — приложение: восстановление на се�
     client.dispose();
   });
 
-  it('привязка к группе модели — ошибка разработки', () => {
-    const model = createModel({ profile: { name: '' }, tags: [] as string[] });
+  it('привязка к группе, массиву, полю opaque() и сигналу не с null — ошибка разработки', () => {
+    const model = createModel({
+      profile: { name: '' },
+      tags: [] as string[],
+      me: opaque<User>({ ...ANN }),
+      leaf: null as User | null,
+      started: nullable<User>(() => ({ id: 0, name: '' }), ANN),
+    });
     const transport = manualTransport().transport;
-    expect(() =>
-      createLevel(authLevel({ transport, user: model.$.profile as never }))
-    ).toThrowError(/группе/);
-    expect(() => createLevel(authLevel({ transport, user: model.$.tags as never }))).toThrowError(
-      /массиву/
-    );
+    const bindTo = (user: unknown): TestAuth =>
+      createLevel(authLevel<User, Credentials>({ transport, user: user as never }));
+    expect(() => bindTo(model.$.profile)).toThrowError(/группе/);
+    expect(() => bindTo(model.$.tags)).toThrowError(/массиву/);
+    expect(() => bindTo(model.$.me)).toThrowError(/полю opaque\(\) «me»: оно начато с объекта/);
+    expect(() => bindTo(signal(ANN))).toThrowError(/сигналу, начатому не с null/);
+
+    // Поле, начатое с null, и поле nullable() — и с пользователем.
+    bindTo(model.$.leaf).dispose();
+    bindTo(model.$.started).dispose();
+    bindTo(signal(null)).dispose();
+    // Лист, начатый с null, проходит и с пользователем внутри: значение его не отвергает.
+    model.leaf = BOB;
+    const level = bindTo(model.$.leaf);
+    void level.logout();
+    expect(model.leaf).toBeNull();
+    level.dispose();
 
     // В production проверки нет: она — подсказка разработчику, сборщик её вырезает.
     vi.stubEnv('NODE_ENV', 'production');
     try {
-      createLevel(authLevel({ transport, user: model.$.profile as never })).dispose();
+      bindTo(model.$.profile).dispose();
+      bindTo(model.$.me).dispose();
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it('гидратация поля, начатого с null: пользователь с сервера в поле — привязка не ошибка', async () => {
+    const net = fakeFetch();
+    const transport: AuthTransport<User, Credentials> = {
+      login: () => Promise.reject(new Error('not on server')),
+      restore: async () => ({ session: sessionOf('s1'), user: ANN }),
+    };
+    const define = (env: Partial<AppEnv>, initialState?: AppSnapshot) =>
+      createApp({
+        model: { user: null as User | null },
+        levels: (model) => ({
+          auth: authLevel<User, Credentials>({ transport, user: model.$.user }),
+        }),
+        env,
+        initialState,
+      });
+    const server = define({ ssr: true, fetch: net.fetch });
+    await server.auth.ready;
+    const snapshot = server.snapshot({ for: 'ssr' });
+    server.dispose();
+    expect(snapshot.model).toEqual({ user: ANN });
+
+    const client = define({ fetch: net.fetch }, snapshot);
+    expect(client.auth.user.value).toEqual(ANN);
+    void client.auth.logout();
+    expect(client.model.user).toBeNull();
+    client.dispose();
   });
 
   it('settled() ждёт выхода на сервере; createAuth — то же вне приложения', async () => {
