@@ -37,27 +37,20 @@ import { canReadNodeEnvironment } from '../environment';
  */
 const APP_KEY = Symbol.for('reformer.vue.app') as InjectionKey<AppApi>;
 
-/** Ошибка ядра: в разработке — с подсказкой, в production — коротко. */
-function bindingError(short: string, hint: () => string): Error {
-  let message = short;
-  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
-    message = hint();
-  }
-  return new Error(`[@reformer/core] ${message}`);
-}
-
 /**
  * Компонент, в `setup` которого идёт вызов; вне `setup` — ошибка: хуки жизненного цикла Vue
- * зарегистрировать некуда, и уровень или запуск остались бы без снятия.
+ * зарегистрировать некуда, и уровень или запуск остались бы без снятия. Подсказка — только в
+ * разработке: ветка с ней стоит у самого `throw`, и сборка приложения вырезает её целиком.
  */
 function requireInstance(where: string): void {
   if (getCurrentInstance() !== null) return;
-  throw bindingError(
-    `${where}: setup`,
-    () =>
+  let message = `${where}: setup`;
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+    message =
       `${where} вызван вне setup компонента: подключение после монтирования и снятие при ` +
-      'размонтировании держатся на хуках жизненного цикла компонента.'
-  );
+      'размонтировании держатся на хуках жизненного цикла компонента.';
+  }
+  throw new Error(`[@reformer/core] ${message}`);
 }
 
 /**
@@ -189,13 +182,14 @@ export function reformerPlugin(app: AppApi): Plugin {
 export function useApp<A = RegisteredApp>(): A {
   const app = hasInjectionContext() ? inject(APP_KEY, null) : null;
   if (app === null) {
-    throw bindingError(
-      'useApp: provideApp',
-      () =>
+    let message = 'useApp: provideApp';
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      message =
         'useApp вызван вне setup компонента под provideApp(app): приложения в контексте нет. ' +
         'Вызовите provideApp(app) в setup корневого компонента или подключите ' +
-        'reformerPlugin(app) — у ремоута микрофронтенда свой провайдер в его точке монтирования.'
-    );
+        'reformerPlugin(app) — у ремоута микрофронтенда свой провайдер в его точке монтирования.';
+    }
+    throw new Error(`[@reformer/core] ${message}`);
   }
   return app as A;
 }
