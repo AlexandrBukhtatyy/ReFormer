@@ -134,6 +134,53 @@ export type ModelObject<T> = {
 };
 
 /**
+ * Ключ строки массива модели: имя поля строки (`'id'`) либо функция значения строки
+ * (`(row) => row.id`). По ключу запись массива целиком сверяет строки — см. {@link ArrayOfOptions}.
+ *
+ * Функция получает строку без `null` и `undefined`: такие строки ключа не несут. Ключи сравниваются
+ * как ключи `Map`: строки и числа — по значению, объект — по ссылке, поэтому ключ — примитив
+ * (составной — строкой, как в примере).
+ *
+ * @typeParam U - Тип элемента массива.
+ *
+ * @example
+ * ```typescript
+ * const byId: ArrayRowKey<User> = 'id';
+ * const byPair: ArrayRowKey<Rate> = (rate) => `${rate.from}:${rate.to}`;
+ * ```
+ *
+ * @group Model
+ */
+export type ArrayRowKey<U> =
+  | (NonNullable<U> extends object ? Extract<keyof NonNullable<U>, string> : never)
+  | ((row: NonNullable<U>) => unknown);
+
+/**
+ * Параметры массива модели — третий аргумент `arrayOf(blank, items, options)`.
+ *
+ * @typeParam U - Тип элемента массива.
+ *
+ * @example
+ * ```typescript
+ * const model = createModel({ users: arrayOf(blankUser, users, { key: 'id' }) });
+ * ```
+ *
+ * @group Model
+ */
+export interface ArrayOfOptions<U> {
+  /**
+   * Ключ строки. С ним запись массива целиком — `set`, `patch`, `reset`, присваивание
+   * `model.items = […]` и `model.$.items.value = […]` — сверяет строки по ключу: строка, ключ
+   * которой уже есть в массиве, остаётся прежним узлом (те же сигналы, под-модель и форма строки),
+   * и в ней меняются только отличающиеся значения. Строки с новым ключом собираются заново,
+   * строки, ключа которых больше нет, снимаются. Строки с одинаковым ключом сопоставляются по
+   * порядку. Без ключа запись массива пересобирает все строки. Запись того же состава и значений
+   * подписчиков не уведомляет — с ключом и без.
+   */
+  readonly key?: ArrayRowKey<U>;
+}
+
+/**
  * Реактивный массив модели. Мутации (`push`/`removeAt`/…) меняют длину реактивно;
  * `map`/`forEach`/`at` отдают под-модель элемента ({@link FormModel}) для объектных элементов.
  *

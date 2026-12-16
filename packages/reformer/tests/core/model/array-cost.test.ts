@@ -3,8 +3,8 @@
  *
  * - `push` дописывает строку в массив узлов на месте: `n` вызовов стоят O(n), а не O(n²) копий
  *   массива.
- * - `insertAt`, `removeAt`, `move` и `swap` пересчитывают путь только у сдвинутых строк:
- *   вставка в конец длинного массива не обходит все его строки.
+ * - `insertAt`, `removeAt`, `move`, `swap` и сверка строк по ключу пересчитывают путь только у
+ *   сдвинутых строк: вставка в конец длинного массива не обходит все его строки.
  *
  * Сложность проверяется счётом, а не временем: число пересчётов пути и идентичность массива узлов
  * от машины не зависят. Замер времени — грубая страховка с порогом в разы выше ожидаемого, она ловит
@@ -25,8 +25,10 @@ const blankRow = (): Row => ({ id: 0, title: '' });
 const rowsOf = (length: number): Row[] =>
   Array.from({ length }, (_, id) => ({ id, title: `строка ${id}` }));
 
-function arrayModel(length: number) {
-  const model = createModel<{ items: Row[] }>({ items: arrayOf(blankRow, rowsOf(length)) });
+function arrayModel(length: number, key?: 'id') {
+  const model = createModel<{ items: Row[] }>({
+    items: arrayOf(blankRow, rowsOf(length), key ? { key } : undefined),
+  });
   const node = containerNodeOf(model.$.items) as ModelArrayNode;
   return { model, node };
 }
@@ -152,6 +154,18 @@ describe('массив модели — пути пересчитываются 
     const rebase = countRebases(node);
 
     model.items.swap(1, 8);
+
+    expect(rebase).toHaveBeenCalledTimes(2);
+    expectPathsInPlace(model);
+  });
+
+  it('сверка по ключу — только строки, сменившие место; новые собраны сразу с верным путём', () => {
+    const { model, node } = arrayModel(6, 'id');
+    const rebase = countRebases(node);
+    const rows = rowsOf(6);
+
+    // 0 1 2 3 4 5 → 0 2 1 3 [new] 5: переставлены две строки, строка 4 заменена новой.
+    model.$.items.value = [rows[0], rows[2], rows[1], rows[3], { id: 40, title: 'новая' }, rows[5]];
 
     expect(rebase).toHaveBeenCalledTimes(2);
     expectPathsInPlace(model);

@@ -19,6 +19,8 @@ export * from './form/types/index';
 export { createModel, eachLeafSignal, eachValueSignal } from './model/create-model';
 export { arrayOf } from './model/model-nodes';
 export type {
+  ArrayOfOptions,
+  ArrayRowKey,
   DeepPartial,
   FormModel,
   Model,

@@ -13,7 +13,8 @@
  * Состав (реэкспорты — из тех же файлов, что использует зонтик `.`, поэтому `.` и `/model` — один
  * module-инстанс: общий `derived`-WeakMap, единая идентичность `Signal`):
  * - **модель** — `createModel` + типы `FormModel`/`ModelArray`/… + `PathAwareSignal`;
- * - **шаблон элемента массива** — `arrayOf(blank)`: что кладёт `push()` без значения;
+ * - **массив с шаблоном и ключом строки** — `arrayOf(blank, items, { key })`: что кладёт `push()`
+ *   без значения и по какому ключу запись массива целиком сохраняет строки;
  * - **обход значений** — `eachLeafSignal` (листья) и `eachValueSignal` (листья и массивы целиком);
  * - **ручка → фасад** — `modelOf(model.$.<группа | массив>)`: под-модель или фасад массива;
  * - **value-операции** (реактивные правила) — `computeFrom`/`copyFrom`/`watchField`/`transformValue`/
@@ -39,9 +40,11 @@
 
 // Реактивная модель данных.
 export { createModel, eachLeafSignal, eachValueSignal } from './create-model';
-// Массив модели с шаблоном нового элемента — `push()` / «Добавить» без значения.
+// Массив модели с шаблоном нового элемента (`push()` / «Добавить» без значения) и ключом строки.
 export { arrayOf } from './model-nodes';
 export type {
+  ArrayOfOptions,
+  ArrayRowKey,
   DeepPartial,
   FormModel,
   Model,

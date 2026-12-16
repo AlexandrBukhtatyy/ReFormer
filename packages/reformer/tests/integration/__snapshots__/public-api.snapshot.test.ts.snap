@@ -3,6 +3,8 @@
 exports[`public API — входы сабпатов > PA-02 · . — имена и виды экспортов 1`] = `
 {
   "ActionCheck": "тип",
+  "ArrayOfOptions": "тип",
+  "ArrayRowKey": "тип",
   "BehaviorCleanup": "тип",
   "CORE_RUNTIME_TOKEN": "объект, заморожен",
   "CompileSchemaOptions": "тип",
@@ -274,6 +276,8 @@ exports[`public API — входы сабпатов > PA-02 · ./locale/ru — �
 
 exports[`public API — входы сабпатов > PA-02 · ./model — имена и виды экспортов 1`] = `
 {
+  "ArrayOfOptions": "тип",
+  "ArrayRowKey": "тип",
   "Behavior": "тип",
   "BehaviorCleanup": "тип",
   "DeepPartial": "тип",

@@ -19,6 +19,8 @@
 import { createModel } from './create-model';
 import { arrayOf } from './model-nodes';
 import type {
+  ArrayOfOptions,
+  ArrayRowKey,
   DeepPartial,
   FormModel,
   ModelArray,
@@ -186,6 +188,34 @@ export function createModelTypeChecks(): void {
   createModel<{ phones: Phone[] }>({ phones: arrayOf(() => ({ code: '' })) });
 
   void [quantity, title, explicit];
+}
+
+/** `arrayOf` с ключом строки: имя поля строки либо функция; массив без шаблона — `null`. */
+export function arrayKeyTypeChecks(): void {
+  interface User {
+    id: number;
+    name: string;
+  }
+  const blankUser = (): User => ({ id: 0, name: '' });
+
+  const byField = createModel({ users: arrayOf(blankUser, [], { key: 'id' }) });
+  const byFunction = createModel({ users: arrayOf(blankUser, [], { key: (user) => user.id }) });
+  const withoutBlank = createModel<{ users: User[] }>({
+    users: arrayOf<User>(null, [], { key: 'id' }),
+  });
+  createModel({ tags: arrayOf<string>(null, ['a'], { key: (tag) => tag }) });
+  // Функция получает строку без `null`: такие строки ключа не несут.
+  createModel({ users: arrayOf<User | null>(null, [null], { key: (user) => user.id }) });
+  const fieldKey: ArrayRowKey<User> = 'name';
+  const options: ArrayOfOptions<User> = { key: fieldKey };
+  const name: string = byField.users.at(0).name;
+
+  // @ts-expect-error — ключ — поле строки
+  arrayOf(blankUser, [], { key: 'email' });
+  // @ts-expect-error — у строки-примитива полей нет: ключ — функция
+  arrayOf<string>(null, [], { key: 'length' });
+
+  void [byFunction, withoutBlank, options, name];
 }
 
 /** Массив целиком (`string[]`) и поле из начального `null` (`File[] | null`, `Address | null`). */

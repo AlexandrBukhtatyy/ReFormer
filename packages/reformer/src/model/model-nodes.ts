@@ -11,7 +11,7 @@
  */
 
 import { batch, signal, type ReadonlySignal, type Signal } from '@preact/signals-core';
-import type { PathAwareSignal } from './types';
+import type { ArrayOfOptions, PathAwareSignal } from './types';
 import { isDerived } from './derived-registry';
 import { stampCoreRuntime } from '../runtime-realm';
 import { canReadNodeEnvironment } from '../runtime-environment';
@@ -341,13 +341,54 @@ export const deepEqual: (a: unknown, b: unknown) => boolean =
 /** Фабрика нового элемента массива. */
 type Blank = () => unknown;
 
-// Шаблон едет на самом массиве начальных значений под символом: массив остаётся обычным `U[]`
-// (тип данных формы не меняется), а в `Object.keys`/JSON/`clone` метка не попадает.
+// Шаблон и ключ строки едут на самом массиве начальных значений под символами: массив остаётся
+// обычным `U[]` (тип данных формы не меняется), а в `Object.keys`/JSON/`clone` метки не попадают.
 const BLANK = Symbol.for('@reformer/core:arrayBlank');
+const ROW_KEY = Symbol.for('@reformer/core:arrayKey');
+
+/** Ключ строки: имя поля либо функция значения строки ({@link ArrayOfOptions}). */
+type RowKey = string | ((row: unknown) => unknown);
+
+/** Метка `arrayOf` на массиве: шаблон или ключ строки. */
+const markOf = <T>(value: unknown, mark: symbol): T | undefined =>
+  Array.isArray(value) ? (value as unknown as Record<symbol, T | undefined>)[mark] : undefined;
 
 /** Шаблон элемента массива начальных значений (`arrayOf`); `undefined` — шаблона нет. @internal */
-export const blankOf = (value: unknown): Blank | undefined =>
-  Array.isArray(value) ? (value as { [BLANK]?: Blank })[BLANK] : undefined;
+export const blankOf = (value: unknown): Blank | undefined => markOf<Blank>(value, BLANK);
+
+/**
+ * Ключ значения строки. У `null` и `undefined` ключ — само значение: такие строки — листья, и
+ * сопоставлять их с группами по ключу незачем.
+ */
+const keyOfRow = (key: RowKey, row: unknown): unknown =>
+  row == null ? row : typeof key === 'function' ? key(row) : (row as Record<string, unknown>)[key];
+
+/** Ключ строки-узла. Имя поля читается из узла этого поля — без снимка всей строки. */
+const keyOfNode = (key: RowKey, node: ModelNode): unknown =>
+  typeof key === 'string' && node.kind === 'group'
+    ? node.children.get(key)?.peek()
+    : keyOfRow(key, node.peek());
+
+/**
+ * Прежняя строка для каждой новой — по ключу: первая ещё не взятая прежняя строка с тем же ключом,
+ * поэтому строки с одинаковым ключом сопоставляются по порядку. У новой строки без пары —
+ * `undefined`.
+ */
+function matchByKey(
+  previous: readonly ModelNode[],
+  rows: readonly unknown[],
+  key: RowKey
+): (ModelNode | undefined)[] {
+  // Очередь строк ключа лежит задом наперёд: `pop` отдаёт первую из них за O(1).
+  const queues = new Map<unknown, ModelNode[]>();
+  for (let index = previous.length - 1; index >= 0; index--) {
+    const rowKey = keyOfNode(key, previous[index]);
+    const queue = queues.get(rowKey);
+    if (queue) queue.push(previous[index]);
+    else queues.set(rowKey, [previous[index]]);
+  }
+  return rows.map((row) => queues.get(keyOfRow(key, row))?.pop());
+}
 
 /**
  * Образец того же места модели внутри шаблона родительского массива. Ленивый: шаблон родителя
@@ -373,27 +414,39 @@ function fillFromBlank(base: unknown, value: unknown): unknown {
 }
 
 /**
- * Массив модели с шаблоном нового элемента.
+ * Массив модели с шаблоном нового элемента и ключом строки.
  *
  * Шаблон — фабрика значения, которое получает `push()` / `insertAt(i)` без аргумента: кнопка
  * «Добавить» секции массива, `model.items.push()` в поведении. Частичное значение
  * (`push({ type: 'house' })`) дополняется из шаблона. Объявляется там же, где остальные
- * начальные значения, — в модели; схеме и JSX знать его не нужно.
+ * начальные значения, — в модели; схеме и JSX знать его не нужно. Массив без шаблона, но с
+ * ключом, — `arrayOf(null, items, { key })`.
  *
- * Возвращает обычный массив: тип поля остаётся `U[]`. Шаблон переживает `set` / `patch` / `reset`
- * модели. Вложенные массивы объявляются внутри шаблона элемента — тогда и элементы, пришедшие
- * обычными данными (загрузка с сервера), получают их шаблоны.
+ * Ключ строки (`{ key: 'id' }` или `{ key: (row) => row.id }`) нужен массиву, который
+ * перезаписывают целиком: загрузка с сервера, опрос API, гидратация, шаг отмены. С ключом `set`,
+ * `patch`, `reset` и присваивание массива сверяют строки по ключу: строка с тем же ключом
+ * остаётся прежним узлом — её сигналы, под-модель, форма строки (`touched`, замечания) и ключ
+ * строки в списке те же, а в ней меняются только отличающиеся значения. Строки с новым ключом
+ * собираются заново, строки, ключа которых нет в новом значении, снимаются. Строка, у которой
+ * изменился набор полей или вид поля (было `null`, стал объект), тоже собирается заново. Без ключа
+ * запись массива пересобирает все строки. Запись с тем же составом и значениями подписчиков не
+ * уведомляет — с ключом и без.
  *
- * Шаблон привязан к самому массиву, поэтому до `createModel` его нельзя копировать:
- * `structuredClone`, `JSON.parse(JSON.stringify(…))` и `[...array]` отдают массив без шаблона, и
+ * Возвращает обычный массив: тип поля остаётся `U[]`. Шаблон и ключ переживают `set` / `patch` /
+ * `reset` модели. Вложенные массивы объявляются внутри шаблона элемента — тогда и элементы,
+ * пришедшие обычными данными (загрузка с сервера), получают их шаблоны и ключи.
+ *
+ * Шаблон и ключ привязаны к самому массиву, поэтому до `createModel` его нельзя копировать:
+ * `structuredClone`, `JSON.parse(JSON.stringify(…))` и `[...array]` отдают массив без них, и
  * `push()` без значения бросит ошибку. Начальные значения с `arrayOf` держат в фабрике
  * (`const initial = () => ({ items: arrayOf(blank) })`), а не в константе, которую клонируют.
  *
  * @typeParam U - Тип элемента массива.
  * @param blank - Фабрика нового элемента. Вызывается на каждое добавление — значение не делится
- *   между элементами.
+ *   между элементами. `null` — массив без шаблона.
  * @param items - Начальные элементы. По умолчанию массив пуст.
- * @returns Массив начальных значений с шаблоном.
+ * @param options - Параметры массива: ключ строки ({@link ArrayOfOptions}).
+ * @returns Массив начальных значений с шаблоном и ключом.
  *
  * @example
  * ```typescript
@@ -405,13 +458,23 @@ function fillFromBlank(base: unknown, value: unknown): unknown {
  * model.coBorrowers.push(); // { name: '', phones: [] }
  * model.coBorrowers.at(0).phones.push(); // { number: '' }
  * model.coBorrowers.push({ name: 'Анна' }); // { name: 'Анна', phones: [] } — остальное из шаблона
+ *
+ * // Ключ строки: перезапись списка с сервера сохраняет строки с тем же id.
+ * const app = createModel({ users: arrayOf(blankUser, cachedUsers, { key: 'id' }) });
+ * const first = app.users.at(0);
+ * app.$.users.value = await api.loadUsers(); // строка с тем же id — тот же first и его форма
  * ```
  *
  * @group Model
  */
-export function arrayOf<U>(blank: () => U, items: readonly U[] = []): U[] {
+export function arrayOf<U>(
+  blank: (() => U) | null,
+  items: readonly U[] = [],
+  options?: ArrayOfOptions<U>
+): U[] {
   const array = [...items];
-  Object.defineProperty(array, BLANK, { value: blank });
+  if (blank) Object.defineProperty(array, BLANK, { value: blank });
+  if (options?.key !== undefined) Object.defineProperty(array, ROW_KEY, { value: options.key });
   return array;
 }
 
@@ -749,9 +812,10 @@ export class ModelArrayNode {
    */
   handle: object | undefined = undefined;
   private initial: unknown[];
-  // Шаблон нового элемента (`arrayOf`). Принадлежит узлу, а не значению: `set`/`reset` заменяют
-  // элементы, узел остаётся — и шаблон с ним.
+  // Шаблон нового элемента и ключ строки (`arrayOf`). Принадлежат узлу, а не значению:
+  // `set`/`reset` заменяют элементы, узел остаётся — и шаблон с ключом с ним.
   private blank: Blank | undefined;
+  private rowKey: RowKey | undefined;
   // Запасной шаблон — от того, кто строит модель извне (сборка формы передаёт `initialValue`).
   private fallback: Blank | undefined;
   // Образец элемента — один вызов шаблона. Нужен только ради вложенных шаблонов: элемент из
@@ -765,15 +829,21 @@ export class ModelArrayNode {
     public path: string,
     private readonly shape?: Shape
   ) {
-    this.blank = blankOf(initial);
+    this.blank = markOf(initial, BLANK);
+    this.rowKey = markOf(initial, ROW_KEY);
     this.items = new RowList(initial.map((v, i) => this.build(v, i)));
     this.initial = clone(initial);
   }
 
   /** Шаблон по старшинству: свой (`arrayOf`) → из шаблона родителя → запасной извне. @internal */
   template(): Blank | undefined {
-    this.blank ??= blankOf(this.shape?.());
+    this.blank ??= markOf(this.shape?.(), BLANK);
     return this.blank ?? this.fallback;
+  }
+
+  /** Ключ строки: свой (`arrayOf`) либо из шаблона родителя. @internal */
+  keySpec(): RowKey | undefined {
+    return (this.rowKey ??= markOf(this.shape?.(), ROW_KEY));
   }
 
   // Образец читается лениво — лишний вызов шаблона случается, только когда вложенному массиву
@@ -897,6 +967,8 @@ export class ModelArrayNode {
     this.reorder(arr, [a, b]);
   }
   clear(): void {
+    // Пустой массив не пишется: подписчики состава не уведомляются зря.
+    if (this.items.peek().length === 0) return;
     this.items.replace([]);
   }
 
@@ -928,13 +1000,25 @@ export class ModelArrayNode {
     }
     this.assign(value);
   }
-  /** Новый состав без проверки: так массив возвращается к своему же снимку. */
-  private assign(value: unknown): void {
-    const arr = Array.isArray(value) ? value : [];
+  /**
+   * Новый состав без проверки: так массив возвращается к своему же снимку, а строка, которую
+   * сверка оставила, принимает своё значение. Тот же состав и значения не пишутся вовсе.
+   *
+   * Массив с ключом сверяет строки по ключу ({@link reconcile}). Без ключа строки собираются
+   * заново. @internal
+   */
+  assign(value: unknown): void {
     const blank = this.template();
-    this.items.replace(
-      arr.map((v, i) => this.build(blank && isPlainObject(v) ? fillFromBlank(blank(), v) : v, i))
+    const rows = (Array.isArray(value) ? value : []).map((v) =>
+      blank && isPlainObject(v) ? fillFromBlank(blank(), v) : v
     );
+    const key = this.keySpec();
+    if (key !== undefined) {
+      this.reconcile(rows, key);
+      return;
+    }
+    if (deepEqual(this.peek(), rows)) return;
+    this.items.replace(rows.map((v, i) => this.build(v, i)));
   }
   /**
    * Производный ли массив — цель `computeFrom` или поле с `markDerived`. Его, как и производный
@@ -943,6 +1027,36 @@ export class ModelArrayNode {
   derived(): boolean {
     return this.handle !== undefined && isDerived(this.handle as Signal<unknown>);
   }
+
+  /**
+   * Сверка строк по ключу. Новая строка берёт прежнюю строку с тем же ключом
+   * ({@link matchByKey}), если та той же формы ({@link sameShape}), и получает в неё своё
+   * значение — пишутся только отличающиеся листья ({@link writeInto}). Иначе строка собирается
+   * заново. Состав пишется, только если он изменился; путь пересчитывается у строк, сменивших
+   * место. Всё — одной транзакцией: подписчик видит итог один раз.
+   */
+  private reconcile(rows: readonly unknown[], key: RowKey): void {
+    const previous = this.items.peek();
+    const matched = matchByKey(previous, rows, key);
+    const dropped = new Set(previous);
+    batch(() => {
+      const moved: number[] = [];
+      const next = rows.map((row, index) => {
+        const node = matched[index];
+        if (node === undefined || !sameShape(node, row)) return this.build(row, index);
+        dropped.delete(node);
+        writeInto(node, row);
+        if (node !== previous[index]) moved.push(index);
+        return node;
+      });
+      // Новая строка занимает место снятой либо удлиняет массив, поэтому состав тот же, только
+      // если длина прежняя, никто не снят и не сдвинут.
+      if (next.length !== previous.length || dropped.size > 0 || moved.length > 0) {
+        this.reorder(next, moved);
+      }
+    });
+  }
+
   resetToInitial(): void {
     if (!this.derived()) this.assign(clone(this.initial));
   }
@@ -967,6 +1081,42 @@ export class ModelArrayNode {
     const items = this.items.peek();
     if (!Array.isArray(snapshot) || snapshot.length !== items.length) return true;
     return items.some((node, index) => node.differsFrom(snapshot[index]));
+  }
+}
+
+/**
+ * Тот же ли вид у узла, что собрала бы из значения новая строка: массив — из массива, группа — из
+ * объекта с тем же набором полей той же формы, лист — из остального. Строку другой формы сверка
+ * собирает заново — так запись с ключом даёт то же дерево, что и без ключа.
+ */
+function sameShape(node: ModelNode, value: unknown): boolean {
+  if (node.kind === 'array') return Array.isArray(value);
+  if (node.kind === 'leaf') return !Array.isArray(value) && !isPlainObject(value);
+  if (!isPlainObject(value)) return false;
+  const keys = Object.keys(value);
+  return (
+    keys.length === node.children.size &&
+    keys.every((key) => {
+      const child = node.children.get(key);
+      return child !== undefined && sameShape(child, value[key]);
+    })
+  );
+}
+
+/**
+ * Записать в узел значение той же формы ({@link sameShape}). Лист пишется, только если значение
+ * отличается ({@link deepEqual}): равная дата или копия списка подписчиков не будит. Производные
+ * поля не затираются — ими владеет поведение, как и при записи группы. Вложенный массив сверяет
+ * свои строки сам.
+ */
+function writeInto(node: ModelNode, value: unknown): void {
+  if (node.kind === 'array') node.assign(value);
+  else if (node.kind === 'group') {
+    for (const [key, child] of node.children) {
+      writeInto(child, (value as Record<string, unknown>)[key]);
+    }
+  } else if (!isDerived(node.signal) && !deepEqual(node.signal.peek(), value)) {
+    node.signal.value = value;
   }
 }
 
@@ -1006,15 +1156,17 @@ function nonObjectGroups(
  * молча стала бы листом. В dev такая запись — ошибка, и ничего не записывается: и присваивание
  * массива, и `set`/`patch` с ним проверяют все строки до записи.
  *
- * Строка, у которой есть прежняя строка-группа того же индекса, сверяется с ней — это запись в её
- * группы. Новая строка (за концом прежних или на месте строки-листа) собирается из шаблона
+ * Строка, у которой есть прежняя строка-группа, сверяется с ней — это запись в её группы. Прежняя —
+ * строка того же индекса, а у массива с ключом — строка с тем же ключом ({@link matchByKey}). Новая
+ * строка (за концом прежних, с новым ключом или на месте строки-листа) собирается из шаблона
  * `arrayOf`, и сверяется с ним ({@link nonObjectFields}); без шаблона её форма ничем не задана.
  * Строка `null` целиком — законный элемент. С шаблоном ключ `undefined` — «взять из шаблона».
  */
 function nonObjectRows(array: ModelArrayNode, rows: unknown, found: string[] = []): string[] {
   if (!Array.isArray(rows)) return found;
   const blank = array.template();
-  const nodes = array.items.peek();
+  const key = array.keySpec();
+  const nodes = key === undefined ? array.items.peek() : matchByKey(array.items.peek(), rows, key);
   for (let index = 0; index < rows.length; index++) {
     const row: unknown = rows[index];
     if (row === null || typeof row !== 'object') continue;
