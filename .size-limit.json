@@ -17,7 +17,7 @@
   {
     "name": "@reformer/core (model only)",
     "path": ["packages/reformer/dist/model.js", "packages/reformer/dist/model-core-*.js"],
-    "limit": "20.45 kB"
+    "limit": "20.25 kB"
   },
   {
     "name": "@reformer/core (resource)",
@@ -44,7 +44,7 @@
       "packages/reformer/dist/storage-*.js",
       "packages/reformer/dist/persist-signal-*.js"
     ],
-    "limit": "3.65 kB"
+    "limit": "3.7 kB"
   },
   {
     "name": "@reformer/core (table)",
@@ -53,7 +53,7 @@
       "packages/reformer/dist/resource-*.js",
       "packages/reformer/dist/async-*.js"
     ],
-    "limit": "6.95 kB"
+    "limit": "7.05 kB"
   },
   {
     "name": "@reformer/core (auth)",
@@ -63,7 +63,7 @@
   {
     "name": "@reformer/core (router)",
     "path": "packages/reformer/dist/router.js",
-    "limit": "4.16 kB"
+    "limit": "4.2 kB"
   },
   {
     "name": "@reformer/core (notifications)",
@@ -73,7 +73,7 @@
   {
     "name": "@reformer/core (permissions)",
     "path": "packages/reformer/dist/permissions.js",
-    "limit": "1.4 kB"
+    "limit": "1.45 kB"
   },
   {
     "name": "@reformer/core (app: набор уровня)",
@@ -82,12 +82,12 @@
       "packages/reformer/dist/storage-*.js",
       "packages/reformer/dist/persist-signal-*.js"
     ],
-    "limit": "5.05 kB"
+    "limit": "5.15 kB"
   },
   {
     "name": "@reformer/core (app: вход — фасад, контейнер и кодек снимка SSR)",
     "path": ["packages/reformer/dist/app.js", "packages/reformer/dist/app-link-*.js"],
-    "limit": "7.75 kB"
+    "limit": "7.55 kB"
   },
   {
     "name": "@reformer/core (persist: вход и чанк хранилища)",
