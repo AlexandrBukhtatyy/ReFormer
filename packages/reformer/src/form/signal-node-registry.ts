@@ -189,8 +189,12 @@ export interface NodeScope {
   release(model: ModelNode): void;
 }
 
-/** Обойти поддерево узла модели: сам узел, дети группы, элементы массива. */
-function forEachModelNode(model: ModelNode, visit: (node: ModelNode) => void): void {
+/**
+ * Обойти поддерево узла модели: сам узел, дети группы, элементы массива.
+ *
+ * @internal
+ */
+export function forEachModelNode(model: ModelNode, visit: (node: ModelNode) => void): void {
   const pending: ModelNode[] = [model];
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     visit(node);

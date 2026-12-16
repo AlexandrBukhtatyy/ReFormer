@@ -201,6 +201,41 @@ describe('formBundleLevel — setup без подписок', () => {
     app.dispose();
   });
 
+  it('повторный старт занимает узлы модели заново — и после чужой формы над той же моделью', () => {
+    const app = createApp({ model: { order: orderValue() }, start: 'manual' });
+    const order = app.model.order as unknown as FormModel<Order>;
+    const first = app.create(formBundleLevel<Order>({ model: order, schema }));
+    const firstLive = (first as unknown as Record<symbol, () => () => void>)[
+      Symbol.for('reformer.form.live')
+    ];
+
+    let stop = firstLive();
+    // Строка, построенная живой синхронизацией, и строка, которую потом снимут.
+    order.lines.push({ title: 'вторая', tags: [] });
+    order.lines.push({ title: 'снятая', tags: [] });
+    const removed = order.lines.at(2)!;
+    order.lines.removeAt(2);
+    expect(getNodeForSignal(removed.$.title)).toBeUndefined();
+    stop();
+
+    // Пока первая стоит, узлы заняла другая форма.
+    const other = createForm<Order>({ model: order, schema });
+    expect(getNodeForSignal(order.$.email)).toBe(other.form.email);
+
+    stop = firstLive();
+    expect(getNodeForSignal(order.$.email)).toBe(first.form.email);
+    expect(getNodeForSignal(order.lines.at(1)!.$.title)).toBe(first.form.lines.at(1)!.title);
+    // Снятую строку старт не занимает.
+    expect(getNodeForSignal(removed.$.title)).toBeUndefined();
+    // Снятие чужой формы занятые узлы не освобождает.
+    other.dispose();
+    expect(getNodeForSignal(order.$.email)).toBe(first.form.email);
+
+    stop();
+    app.dispose();
+    expect(getNodeForSignal(order.$.email)).toBeUndefined();
+  });
+
   it('снятие лица и приложения снимает форму; dispose идемпотентен', () => {
     const app = createApp({ model: { order: orderValue() } });
     const order = app.model.order as unknown as FormModel<Order>;

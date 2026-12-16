@@ -23,7 +23,8 @@ import type { FormArrayNode } from '../nodes/form-array-node';
 import type { FormGroupNode } from '../nodes/form-group-node';
 import { isLazyLeaf } from '../nodes/lazy-leaf';
 import { kindOf, rawNode } from '../nodes/node-kind';
-import { createNodeScope, type NodeScope } from '../signal-node-registry';
+import { createNodeScope, forEachModelNode, type NodeScope } from '../signal-node-registry';
+import type { ModelNode } from '../../model/model-nodes';
 import { canReadNodeEnvironment } from '../../runtime-environment';
 
 /**
@@ -55,22 +56,33 @@ function setLive(node: unknown, live: boolean): void {
 }
 
 /**
- * Область нод, которая откладывает привязки узлов модели до `claim()`: сборка, которую так и не
- * запустили, в узлы общей модели не пишет. Свои ноды область до этого находит по пути от корня.
+ * Область нод, которая занимает узлы модели только запущенной сборкой.
+ *
+ * - До первого `claim()` привязки в узлы не пишутся: сборка, которую так и не запустили, общей
+ *   модели не касается. Свои ноды область до этого находит по пути от корня.
+ * - Каждый `claim()` занимает узлы заново: пока сборка стояла, их могла занять другая форма над
+ *   той же моделью, а запущенная сборка снова отдаёт общему реестру свои ноды.
+ *
+ * Привязки живых нод область помнит до их снятия: строка, которую сняли, свои забирает.
  */
 function stagedNodeScope(): { readonly nodes: NodeScope; claim(): void } {
   const nodes = createNodeScope();
-  const bind = nodes.bind;
-  let pending: Parameters<NodeScope['bind']>[] | undefined = [];
-  nodes.bind = (...args) => void pending!.push(args);
+  const { bind, release } = nodes;
+  const binds = new Map<ModelNode, Parameters<NodeScope['bind']>[1]>();
+  let claimed = false;
+  nodes.bind = (modelNode, node) => {
+    binds.set(modelNode, node);
+    if (claimed) bind(modelNode, node);
+  };
+  nodes.release = (model) => {
+    release(model);
+    forEachModelNode(model, (node) => binds.delete(node));
+  };
   return {
     nodes,
     claim() {
-      if (!pending) return;
-      const binds = pending;
-      pending = undefined;
-      nodes.bind = bind;
-      for (const args of binds) bind(...args);
+      claimed = true;
+      binds.forEach((node, modelNode) => bind(modelNode, node));
     },
   };
 }
