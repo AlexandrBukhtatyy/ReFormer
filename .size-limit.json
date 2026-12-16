@@ -61,6 +61,11 @@
     "limit": "3 kB"
   },
   {
+    "name": "@reformer/core (router)",
+    "path": "packages/reformer/dist/router.js",
+    "limit": "4 kB"
+  },
+  {
     "name": "@reformer/core (notifications)",
     "path": "packages/reformer/dist/notifications.js",
     "limit": "1.45 kB"
