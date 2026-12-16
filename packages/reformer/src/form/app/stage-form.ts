@@ -31,14 +31,16 @@ import { canReadNodeEnvironment } from '../../runtime-environment';
  * Запустить или остановить синхронизацию строк массивов поддерева ноды. Запуск подписывает массив
  * на состав модели (первый прогон сверяет строки) и запускает строки, построенные до него;
  * остановка снимает подписку, строки остаются. Оба идемпотентны.
+ *
+ * Нода — группа (корень сборки, вложенная группа, строка массива) или массив под-форм: других
+ * детей, кроме ленивых листьев, у группы нет, а листья обход пропускает.
  */
 function setLive(node: unknown, live: boolean): void {
-  const kind = kindOf(node);
-  if (kind === 'group') {
+  if (kindOf(node) === 'group') {
     for (const child of (node as FormGroupNode<unknown>).children.values()) {
       if (!isLazyLeaf(child)) setLive(child, live);
     }
-  } else if (kind === 'array') {
+  } else {
     const array = node as FormArrayNode<object>;
     if (live === (array.stopSync !== undefined)) return;
     if (live) {
