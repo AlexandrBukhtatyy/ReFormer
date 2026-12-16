@@ -189,6 +189,7 @@ const config: Config = {
           '../../packages/reformer/src/theme/index.ts',
           '../../packages/reformer/src/language/index.ts',
           '../../packages/reformer/src/table/index.ts',
+          '../../packages/reformer/src/notifications/index.ts',
           '../../packages/reformer/src/app/index.ts',
           '../../packages/reformer/src/persist/index.ts',
           '../../packages/reformer/src/undo/index.ts',

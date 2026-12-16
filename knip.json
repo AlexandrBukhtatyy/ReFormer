@@ -14,6 +14,7 @@
         "src/theme/index.ts",
         "src/language/index.ts",
         "src/table/index.ts",
+        "src/notifications/index.ts",
         "src/app/index.ts",
         "src/persist/index.ts",
         "src/undo/index.ts",

@@ -66,6 +66,9 @@ export default defineConfig({
         theme: resolve(__dirname, 'src/theme/index.ts'),
         language: resolve(__dirname, 'src/language/index.ts'),
         table: resolve(__dirname, 'src/table/index.ts'),
+        // Уровень уведомлений: очередь сообщений пользователю. Язык он берёт зависимостью по
+        // токену (`language/token`), поэтому код уровня языка в его чанк не попадает.
+        notifications: resolve(__dirname, 'src/notifications/index.ts'),
         // Состояние приложения на модели: набор для своих уровней (defineLevel, createLevel,
         // токены зависимостей). Тема, язык, таблица и загрузка стоят на том же наборе → общий
         // chunk `levels-*` (одна копия строителя уровня). Хранилище (persistSignal) и трассировка

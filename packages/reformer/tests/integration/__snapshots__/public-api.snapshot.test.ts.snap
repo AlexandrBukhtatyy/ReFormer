@@ -354,6 +354,25 @@ exports[`public API — входы сабпатов > PA-02 · ./model — им�
 }
 `;
 
+exports[`public API — входы сабпатов > PA-02 · ./notifications — имена и виды экспортов 1`] = `
+{
+  "Notice": "тип",
+  "NoticeAction": "тип",
+  "NoticeHandle": "тип",
+  "NoticeKey": "тип",
+  "NoticeKind": "тип",
+  "NoticeMessage": "тип",
+  "NoticeOptions": "тип",
+  "NoticePromiseMessages": "тип",
+  "NoticeUpdate": "тип",
+  "Notifications": "тип",
+  "NotificationsOptions": "тип",
+  "NotificationsToken": "объект, заморожен",
+  "createNotifications": "функция",
+  "notificationsLevel": "функция",
+}
+`;
+
 exports[`public API — входы сабпатов > PA-02 · ./persist — имена и виды экспортов 1`] = `
 {
   "PersistOptions": "тип",

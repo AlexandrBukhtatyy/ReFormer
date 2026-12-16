@@ -69,6 +69,10 @@
       "types": "./dist/table.d.ts",
       "import": "./dist/table.js"
     },
+    "./notifications": {
+      "types": "./dist/notifications.d.ts",
+      "import": "./dist/notifications.js"
+    },
     "./app": {
       "types": "./dist/app.d.ts",
       "import": "./dist/app.js"

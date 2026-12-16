@@ -48,6 +48,11 @@
     "limit": "6.7 kB"
   },
   {
+    "name": "@reformer/core (notifications)",
+    "path": "packages/reformer/dist/notifications.js",
+    "limit": "1.45 kB"
+  },
+  {
     "name": "@reformer/core (app: набор уровня)",
     "path": [
       "packages/reformer/dist/levels-*.js",
