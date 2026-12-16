@@ -23,7 +23,7 @@ import type { CommandEvent } from '../levels/trace';
 import { containerNodeOf } from '../model/model-signals-proxy';
 import { OwnedSignal } from '../model/owned-signal';
 import { isReplaying } from '../model/replay';
-import { flushDeferredWrites } from '../model/safe-effect';
+import { flushDeferredWrites, inDeferredWrite, writeSpan } from '../model/safe-effect';
 import { getCurrentScope } from '../model/scope';
 import { canReadNodeEnvironment } from '../runtime-environment';
 import { isSignal } from '../signals';
@@ -134,6 +134,13 @@ const DEFAULT_LIMIT = 200;
  *   (документ, строки таблицы), а не на всю модель приложения: тема и язык тогда не отменяются.
  * - **Шаг** — записи, слитые схлопыванием ({@link UndoCoalesce}); {@link Undo.transaction} и
  *   {@link Undo.breakMerge} задают шаги явно.
+ * - **Реакции правил** модели, отложенные на микрозадачу (нормализация `transformValue`, копия
+ *   `syncFields` и цепочки таких записей), входят в шаг правки, на которую правило ответило, при
+ *   любом схлопывании: одна команда — один шаг вместе с нормализацией. Реакции приходят после всех
+ *   записей такта, поэтому реакции двух команд одного такта входят в шаг второй. Реакция на правку,
+ *   которая в стек не пишется (пауза, гидратация), шагом не становится; реакция, поставленная в такте
+ *   создания отмены (нормализация правила, созданного рядом с ней в `setup`), — начальное
+ *   состояние, а не шаг.
  * - **Без записи в стек**: запись снимка при гидратации (`initialState`, `app.hydrate` — флаг
  *   воспроизведения), сами отмена и возврат, правки на паузе ({@link Undo.pause}).
  * - **Восстановление** — запись снимка в поддерево: производные поля (`computeFrom`) не
@@ -218,8 +225,13 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
   let current = source.peek();
   /** Пауза: счётчик `pause` и запись самой отмены. */
   let paused = 0;
-  /** Ключ текущего тика: сбрасывается микрозадачей. */
-  let tick: object | undefined;
+  /**
+   * Такт записей ({@link writeSpan}), в котором отмена последний раз учла правку: шагом, паузой,
+   * гидратацией или восстановлением. Отложенные записи правил, поставленные в этом такте, — реакции
+   * на учтённую правку: они входят в неё, а не в новый шаг. Начальный такт — такт создания:
+   * нормализация правил, созданных рядом с отменой, — начальное состояние, а не правка.
+   */
+  let span = writeSpan();
   /** Ключ окна по времени и время последней записи в нём. */
   let windowKey: object | undefined;
   let lastAt = 0;
@@ -244,12 +256,7 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
       lastAt = now;
       return windowKey;
     }
-    if (command !== undefined) return command;
-    if (!tick) {
-      tick = {};
-      queueMicrotask(() => (tick = undefined));
-    }
-    return tick;
+    return command ?? writeSpan();
   };
 
   /** Поддерево сменило значение: записать прежнее шагом либо слить с вершиной. */
@@ -257,6 +264,9 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
     if (next === current) return;
     const before = current;
     current = next;
+    // Реакция правила на учтённую правку: та уже записана шагом либо не записывается вовсе.
+    if (inDeferredWrite() && writeSpan() === span) return;
+    span = writeSpan();
     if (paused || isReplaying()) return;
     const key = keyNow();
     if (past[past.length - 1]?.key !== key) {
@@ -297,6 +307,7 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
     }
     // Внутри внешнего `batch` эффект отмены сработает позже: значение он увидит уже прежним.
     current = source.peek();
+    span = writeSpan();
     to.push({ value: before, key: undefined });
     breakMerge();
     sync();

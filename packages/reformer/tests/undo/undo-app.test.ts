@@ -3,9 +3,10 @@
  *
  * `coalesce: 'command'` складывает записи синхронной части одной внешней команды уровня в один шаг:
  * две команды одного тика — два шага, вложенная команда — часть внешней, запись вне команд — как
- * `'tick'`, запись после `await` внутри асинхронной команды — свой шаг. Приложение отмена получает
- * опцией `app` либо находит сама: в `setup` и `onStart` уровня, в правилах и плагине. Запись снимка
- * при гидратации (`initialState`, `app.hydrate`) в стек не попадает.
+ * `'tick'`, запись после `await` внутри асинхронной команды — свой шаг, отложенная нормализация
+ * правила после команды — в шаге команды. Приложение отмена получает опцией `app` либо находит
+ * сама: в `setup` и `onStart` уровня, в правилах и плагине. Запись снимка при гидратации
+ * (`initialState`, `app.hydrate`) в стек не попадает.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ import { createApp } from '../../src/app/create-app';
 import type { AppPlugin } from '../../src/app/types';
 import type { Clock } from '../../src/levels/env';
 import { defineLevel } from '../../src/levels/define-level';
+import { transformValue } from '../../src/model/behaviors-value';
 import { createModel } from '../../src/model/create-model';
 import { modelOf } from '../../src/model/model-value-proxy';
 import type { ModelGroupSignals } from '../../src/model/types';
@@ -191,6 +193,40 @@ describe("coalesce: 'command' — шаг на команду", () => {
     const app = docApp();
     createUndo(app.model.$.doc, { coalesce: 'command' });
     expect(warn).toHaveBeenCalledTimes(1);
+    app.dispose();
+  });
+
+  it('отложенная запись правила после команды — часть шага команды', async () => {
+    const codeLevel = defineLevel({
+      id: 'test/code@1',
+      setup(ctx, options: { form: ModelGroupSignals<{ code: string }> }) {
+        const form = modelOf(options.form);
+        const history = createUndo(options.form, { coalesce: 'command' });
+        transformValue(options.form.code, (code: string) => code.toUpperCase());
+        return {
+          history,
+          setCode: ctx.command('setCode', (code: string) => {
+            form.code = code;
+          }),
+        };
+      },
+    });
+    const app = createApp({
+      model: { form: { code: 'ab' } },
+      levels: (model) => ({ code: codeLevel({ form: model.$.form }) }),
+    });
+    await flushMicrotasks();
+    expect(app.model.form.code).toBe('AB'); // нормализация при создании правила — не шаг
+    expect(app.code.history.depth.value).toBe(0);
+
+    app.code.setCode('cd');
+    await flushMicrotasks();
+    expect(app.model.form.code).toBe('CD');
+    expect(app.code.history.depth.value).toBe(1);
+    app.code.history.undo();
+    expect(app.model.form.code).toBe('AB');
+    app.code.history.redo();
+    expect(app.model.form.code).toBe('CD');
     app.dispose();
   });
 

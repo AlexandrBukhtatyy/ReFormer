@@ -4,13 +4,18 @@
  * Шаг хранит значение агрегата поддерева до правки; отмена записывает его обратно, возврат —
  * значение после. Здесь: шаги, возврат и его обрезка новой записью, глубина, транзакция, граница
  * схлопывания, пауза, схлопывание по тику и по окну времени, восстановление массива с ключом строки
- * (узлы строк те же), производные поля, запись внутри `batch`, снятие и ошибки опций. Команды и
- * гидратация приложения — в `undo-app.test.ts`.
+ * (узлы строк те же), производные поля, отложенные реакции правил в шаге правки, запись внутри
+ * `batch`, снятие и ошибки опций. Команды и гидратация приложения — в `undo-app.test.ts`.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { batch, signal } from '@preact/signals-core';
-import { computeFrom, transformValue, watchField } from '../../src/model/behaviors-value';
+import {
+  computeFrom,
+  syncFields,
+  transformValue,
+  watchField,
+} from '../../src/model/behaviors-value';
 import { createModel } from '../../src/model/create-model';
 import { arrayOf, nullable } from '../../src/model/model-nodes';
 import { modelOf } from '../../src/model/model-value-proxy';
@@ -392,6 +397,62 @@ describe('createUndo — восстановление', () => {
     expect(history.canRedo.value).toBe(true); // новых шагов микротаск не принёс
     history.redo();
     expect(model.form.code).toBe('CD');
+    stop();
+  });
+
+  it('отложенная запись правила после правки — часть её шага, кто бы ни был создан первым', async () => {
+    const upper = (code: string): string => code.toUpperCase();
+    for (const undoFirst of [true, false]) {
+      const model = createModel({ form: { code: 'AB' } });
+      const stopBefore = undoFirst ? undefined : transformValue(model.$.form.code, upper);
+      const history = createUndo(model.$.form);
+      const stop = stopBefore ?? transformValue(model.$.form.code, upper);
+      await flushMicrotasks();
+
+      model.form.code = 'cd';
+      await flushMicrotasks();
+      expect(model.form.code).toBe('CD');
+      expect(history.depth.value).toBe(1);
+      history.undo(); // первая же отмена видна
+      expect(model.form.code).toBe('AB');
+      expect(history.canUndo.value).toBe(false);
+      history.redo();
+      expect(model.form.code).toBe('CD');
+      stop();
+    }
+  });
+
+  it('цепочка правил (копия и нормализация копии) — тоже часть шага правки', async () => {
+    const model = createModel({ form: { source: '', copy: '' } });
+    const history = createUndo(model.$.form);
+    const stopSync = syncFields(model.$.form.source, model.$.form.copy);
+    const stopUpper = transformValue(model.$.form.copy, (copy: string) => copy.toUpperCase());
+    await flushMicrotasks();
+
+    model.form.source = 'ab';
+    await flushMicrotasks(10);
+    expect(model.get().form).toEqual({ source: 'AB', copy: 'AB' });
+    expect(history.depth.value).toBe(1);
+    history.undo();
+    expect(model.get().form).toEqual({ source: '', copy: '' });
+    stopSync();
+    stopUpper();
+  });
+
+  it('нормализация правила, созданного в тике отмены, и реакция на правку на паузе — не шаги', async () => {
+    const model = createModel({ form: { code: 'ab' } });
+    const history = createUndo(model.$.form);
+    const stop = transformValue(model.$.form.code, (code: string) => code.toUpperCase());
+    await flushMicrotasks();
+    expect(model.form.code).toBe('AB');
+    expect(history.depth.value).toBe(0);
+
+    history.pause();
+    model.form.code = 'загрузка';
+    history.resume();
+    await flushMicrotasks();
+    expect(model.form.code).toBe('ЗАГРУЗКА');
+    expect(history.depth.value).toBe(0);
     stop();
   });
 

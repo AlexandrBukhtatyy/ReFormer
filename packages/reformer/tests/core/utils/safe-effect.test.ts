@@ -10,6 +10,7 @@
  * - deferredWritesSettled — ожидание отложенных записей тика вместе с порождёнными ими.
  * - runAssemblyWrites — записи, отложенные сборкой, выполняются до её возврата.
  * - flushDeferredWrites — поставленные записи выполняются сразу, не дожидаясь микротаска.
+ * - writeSpan — метка такта записей; в отложенной записи — такт начала её цепочки.
  * - предел цепочки — записи, которые пишут друг другу по кругу, обрываются с ошибкой, называющей
  *   поля-участники, и ожидание завершается.
  * - onDeferredWriteError — обработчик сбоев вместо консоли.
@@ -27,11 +28,13 @@ import {
   deferredWrites,
   deferredWritesSettled,
   flushDeferredWrites,
+  inDeferredWrite,
   onDeferredWriteError,
   runAssemblyWrites,
   runOutsideEffect,
   safeCallback,
   safeDebouncedCallback,
+  writeSpan,
 } from '../../../src/model/safe-effect';
 
 // setTimeout(0) — макрозадача, гарантированно после всех микрозадач текущего тика (после flush).
@@ -656,6 +659,35 @@ describe('предел цепочки отложенных записей', () =
 
     expect(runs).toBe(2000); // 1000 записей сборки и 1000 раундов на микротасках
     expect(loggedMessage(errSpy)).toContain('Поля-участники: «code».');
+  });
+});
+
+describe('writeSpan — такт записей', () => {
+  it('одна метка до микрозадачи; в отложенной записи и её продолжениях — такт начала цепочки', async () => {
+    const first = writeSpan();
+    expect(writeSpan()).toBe(first);
+    expect(inDeferredWrite()).toBe(false);
+    const seen: { span: object; deferred: boolean }[] = [];
+    runOutsideEffect(() => {
+      seen.push({ span: writeSpan(), deferred: inDeferredWrite() });
+      runOutsideEffect(() => {
+        seen.push({ span: writeSpan(), deferred: inDeferredWrite() });
+      });
+    });
+    await deferredWritesSettled();
+
+    expect(seen).toEqual([
+      { span: first, deferred: true },
+      { span: first, deferred: true },
+    ]);
+    expect(seen[1]!.span).toBe(first);
+    const next = writeSpan();
+    expect(next).not.toBe(first);
+    runOutsideEffect(() => {
+      seen.push({ span: writeSpan(), deferred: inDeferredWrite() });
+    });
+    flushDeferredWrites();
+    expect(seen[2]!.span).toBe(next);
   });
 });
 
