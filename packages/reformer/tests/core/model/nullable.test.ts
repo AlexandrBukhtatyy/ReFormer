@@ -14,14 +14,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { effect } from '@preact/signals-core';
 import {
   arrayOf,
+  computeFrom,
   createModel,
   eachLeafSignal,
   eachValueSignal,
   isModelContainerSignal,
   isValueSignal,
+  markDerived,
   modelOf,
   nullable,
   opaque,
+  unmarkDerived,
 } from '../../../src/model/index';
 import type { Model, PathAwareSignal } from '../../../src/model/index';
 import type { FormControl } from '../../../src/form/types/nodes';
@@ -312,6 +315,51 @@ describe('nullable — set, patch, reset', () => {
     expect(model.get().user?.name).toBe('Анна');
   });
 
+  it('производное поле (markDerived на ручке) запись группы, сброс и isDirty не трогают', () => {
+    const model = app();
+    markDerived(model.$.user);
+    model.user = anna(); // прямая запись — явный код, пишет как обычно
+
+    expect(model.isDirty()).toBe(false);
+    model.patch({ user: null });
+    expect(model.user).toEqual(anna());
+    model.set({ user: null, theme: 'dark' });
+    expect(model.get()).toEqual({ user: anna(), theme: 'dark' });
+    model.reset();
+    expect(model.get()).toEqual({ user: anna(), theme: 'light' });
+
+    unmarkDerived(model.$.user);
+    expect(model.isDirty()).toBe(true);
+    model.patch({ user: null });
+    expect(model.user).toBeNull();
+  });
+
+  it('цель computeFrom — поле nullable: запись данных её не перезаписывает', () => {
+    const model = app();
+    const stop = computeFrom([model.$.theme], model.$.user, (theme: string) =>
+      theme === 'dark' ? anna() : null
+    );
+    model.theme = 'dark';
+    expect(model.user).toEqual(anna());
+    // Источник не сменился — расчёт не повторится, и значение из записи осталось бы навсегда.
+    model.patch({ user: { ...anna(), name: 'Вера' } });
+    expect(model.user).toEqual(anna());
+    stop();
+  });
+
+  it('производное поле строки массива запись массива с ключом не трогает', () => {
+    const model = createModel({
+      tasks: arrayOf(() => ({ id: 0, owner: nullable(blankUser) }), [], { key: 'id' }),
+    });
+    model.$.tasks.value = [{ id: 1, owner: anna() }];
+    const owner = model.$.tasks[0]!.owner;
+    markDerived(owner);
+
+    model.$.tasks.value = [{ id: 1, owner: null }];
+    expect(model.get().tasks).toEqual([{ id: 1, owner: anna() }]);
+    unmarkDerived(owner);
+  });
+
   it('captureInitial: новая точка отсчёта поля и полей группы', () => {
     const model = app();
     model.user = anna();
@@ -577,8 +625,8 @@ describe('nullable — форма над полем', () => {
       }),
     });
     try {
-      // Поле над значением целиком — нода поля; тип формы для `User | null` её не знает.
-      const field = bundle.form.user as unknown as FormControl<User | null>;
+      // Поле над значением целиком — нода поля, и тип формы для `User | null` — поле.
+      const field: FormControl<User | null> = bundle.form.user;
 
       expect(field.value.value).toBeNull();
       expect((await bundle.validate()).status).toBe('invalid');

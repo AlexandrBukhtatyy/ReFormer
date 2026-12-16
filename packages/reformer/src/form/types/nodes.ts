@@ -168,8 +168,18 @@ type IsGroupObject<V> =
 type IsAny<T> = 0 extends 1 & T ? true : false;
 
 /**
+ * `null` входит в тип поля — то же правило, что у типов модели: такое поле (`Address | null`,
+ * `Item[] | null`) модель хранит значением целиком, и нода над ним — поле, а не группа и не
+ * массив под-форм. Без `strictNullChecks` у потребителя признак ложен.
+ * @internal
+ */
+type IncludesNull<V> = null extends string ? false : null extends V ? true : false;
+
+/**
  * Ноды полей группы по именам полей данных: массив объектов — {@link FormArray}, объект —
  * {@link FormGroup}, остальное (примитивы, массивы примитивов, даты, файлы) — {@link FormControl}.
+ * Поле, тип которого включает `null` (`Address | null`, `Item[] | null`, поле `nullable(blank)`
+ * модели), — тоже {@link FormControl} над значением целиком: в рантайме нода над ним — поле.
  * Опциональность снята: нода есть у каждого поля, опционально лишь значение.
  *
  * `FormFields<any>` — нестрогий словарь: так группа любой формы приводится к `FormGroup<any>`
@@ -182,13 +192,15 @@ export type FormFields<T> =
     ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
       Record<string, any>
     : {
-        [K in keyof T]-?: NonNullable<T[K]> extends ReadonlyArray<infer U>
-          ? IsGroupObject<U> extends true
-            ? FormArray<U & object>
-            : FormControl<T[K]>
-          : IsGroupObject<NonNullable<T[K]>> extends true
-            ? FormGroup<NonNullable<T[K]>>
-            : FormControl<T[K]>;
+        [K in keyof T]-?: IncludesNull<T[K]> extends true
+          ? FormControl<T[K]>
+          : NonNullable<T[K]> extends ReadonlyArray<infer U>
+            ? IsGroupObject<U> extends true
+              ? FormArray<U & object>
+              : FormControl<T[K]>
+            : IsGroupObject<NonNullable<T[K]>> extends true
+              ? FormGroup<NonNullable<T[K]>>
+              : FormControl<T[K]>;
       };
 
 /**

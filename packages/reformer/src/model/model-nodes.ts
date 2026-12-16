@@ -979,7 +979,7 @@ export class ModelGroupNode {
     batch(() => {
       for (const [key, node] of this.children) {
         // Производные поля (цели compute) не затираем значением из payload — ими владеет compute.
-        if (node.kind === 'leaf' ? isDerived(node.signal) : node.kind === 'array' && node.derived())
+        if (node.kind === 'leaf' ? isDerived(node.signal) : node.kind !== 'group' && node.derived())
           continue;
         if (!(key in v)) {
           missing?.push(joinPath(this.path, key));
@@ -1322,7 +1322,7 @@ export class ModelArrayNode {
    * лист, не пишут запись данных группы (`set`, `patch`) и сброс, и в `isDirty` он не входит.
    */
   derived(): boolean {
-    return this.handle !== undefined && isDerived(this.handle as Signal<unknown>);
+    return derivedHandle(this.handle);
   }
 
   /**
@@ -1392,6 +1392,13 @@ export class ModelArrayNode {
 }
 
 /**
+ * Помечена ли ручка узла производной (`markDerived`). Ручку массиву и полю `nullable` заводит
+ * `model-signals-proxy`; узел без ручки ещё никто не мог пометить.
+ */
+const derivedHandle = (handle: object | undefined): boolean =>
+  handle !== undefined && isDerived(handle as Signal<unknown>);
+
+/**
  * Поле {@link nullable}: группа, пока значение не `null`. Группа значения лежит в сигнале: ручка
  * `model.$.<поле>`, её агрегат и обращение к сигналам полей (`model.$.user.name`) внутри
  * `computed` подписываются на её смену и переходят на новую группу.
@@ -1402,6 +1409,11 @@ export class ModelNullableNode {
   readonly group: Signal<ModelGroupNode | null>;
   /** Слот ноды формы последней сборки над узлом — его ведёт реестр форм. @internal */
   formSlot: unknown = undefined;
+  /**
+   * Ручка поля в дереве `$` — её заводит `model-signals-proxy`. Пометку производного
+   * (`markDerived(model.$.user)`, цель `computeFrom`) несёт ручка, а не узел. @internal
+   */
+  handle: object | undefined = undefined;
   private initial: Record<string, unknown> | null;
   private readonly pathCell = new PathCell();
   // Образец группы — один вызов шаблона: из него вложенные массивы и пометки берут шаблоны, если
@@ -1541,8 +1553,17 @@ export class ModelNullableNode {
     }
   }
 
+  /**
+   * Производное ли поле — цель `computeFrom` или поле с `markDerived`. Его, как и производный
+   * массив, не пишут запись данных группы (`set`, `patch`, гидратация) и сброс, и в `isDirty` оно
+   * не входит.
+   */
+  derived(): boolean {
+    return derivedHandle(this.handle);
+  }
+
   resetToInitial(): void {
-    this.write(clone(this.initial), undefined);
+    if (!this.derived()) this.write(clone(this.initial), undefined);
   }
   /** Новая точка отсчёта поля и его группы: сброс поля формы над полем группы — к ней же. */
   captureInitial(): void {
@@ -1556,7 +1577,9 @@ export class ModelNullableNode {
   dirty(): boolean {
     return this.differsFrom(this.initial);
   }
+  /** Производное поле отличием не считается, как производный лист и массив. */
   differsFrom(snapshot: unknown): boolean {
+    if (this.derived()) return false;
     const group = this.group.peek();
     return group === null ? snapshot != null : group.differsFrom(snapshot);
   }
@@ -1623,15 +1646,16 @@ function holds(node: ModelNode, value: unknown): boolean {
 /**
  * Записать в узел значение той же формы ({@link sameShape}). Лист пишется, только если значение
  * отличается ({@link ModelLeafNode.holds}): равная дата или копия списка подписчиков не будит.
- * Производные поля не затираются — ими владеет поведение, как и при записи группы; производный
- * вложенный массив ({@link ModelArrayNode.derived}) — тоже. Вложенный массив и поле `nullable`
- * пишут значение сами.
+ * Производные поля не затираются — ими владеет поведение, как и при записи группы; производные
+ * вложенный массив и поле `nullable` ({@link ModelArrayNode.derived}) — тоже. Вложенный массив и
+ * поле `nullable` пишут значение сами.
  */
 function writeInto(node: ModelNode, value: unknown): void {
   if (node.kind === 'array') {
     if (!node.derived()) node.assign(value);
-  } else if (node.kind === 'nullable') node.write(value, undefined);
-  else if (node.kind === 'group') {
+  } else if (node.kind === 'nullable') {
+    if (!node.derived()) node.write(value, undefined);
+  } else if (node.kind === 'group') {
     for (const [key, child] of node.children) {
       writeInto(child, (value as Record<string, unknown>)[key]);
     }

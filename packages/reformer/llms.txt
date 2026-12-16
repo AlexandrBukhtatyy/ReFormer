@@ -1514,9 +1514,12 @@ const model = createModel<MyForm>({
 
 Какой ноде формы соответствует поле, решает вид значения: объект — `FormGroup`
 (`form.address.city`), массив объектов — `FormArray` (`form.items.at(0)`), примитив, массив
-примитивов, `Date`, `File` — `FormControl`. Вычисляемые поля (цели `compute`) удобно держать
-отдельным типом и объявлять форму пересечением: `type MyFormFull = MyForm & MyFormDerived` — тогда
-на сервер уходит только ввод (`MyForm`), а вычисляемые ключи отрезаются перед отправкой.
+примитивов, `Date`, `File` — `FormControl`. Поле, тип которого включает `null` (`Address | null`,
+`Item[] | null`, поле `nullable(blank)`), — тоже `FormControl` над значением целиком: модель хранит
+его значением, а поля группы правит форма над под-моделью (`modelOf(model.$.address)`).
+Вычисляемые поля (цели `compute`) удобно держать отдельным типом и объявлять форму пересечением:
+`type MyFormFull = MyForm & MyFormDerived` — тогда на сервер уходит только ввод (`MyForm`), а
+вычисляемые ключи отрезаются перед отправкой.
 
 ## 9. 8. SCHEMA FORMAT (CRITICALLY IMPORTANT)
 
@@ -8466,6 +8469,9 @@ app.user = null; // выход: группы нет, app.$.user.name — undefin
   пока значение не `null` (компонент, который показывается только для вошедшего пользователя).
 - Ручка `app.$.user` — сигнал значения целиком: на неё подписываются, к ней привязывают поле
   формы (`{ model: app.$.user, component: UserPicker }`) и правило (`validate(app.$.user, [required()])`).
+  В типах формы такое поле — `FormControl<User | null>`, а не группа.
+- Вычисляемое поле — цель `computeFrom` или `markDerived(app.$.user)`: запись данных (`set`,
+  `patch`, гидратация) и `reset` его не пишут, `isDirty` не учитывает.
 - Пометка работает и в шаблоне строки: `arrayOf(() => ({ id: 0, assignee: nullable(blankUser) }))`
   — строки с сервера получают такое поле по образцу.
 
@@ -14718,6 +14724,8 @@ _Source: src/form/types/nodes.ts_
 
 Ноды полей группы по именам полей данных: массив объектов — {@link FormArray}, объект —
 {@link FormGroup}, остальное (примитивы, массивы примитивов, даты, файлы) — {@link FormControl}.
+Поле, тип которого включает `null` (`Address | null`, `Item[] | null`, поле `nullable(blank)`
+модели), — тоже {@link FormControl} над значением целиком: в рантайме нода над ним — поле.
 Опциональность снята: нода есть у каждого поля, опционально лишь значение.
 
 `FormFields<any>` — нестрогий словарь: так группа любой формы приводится к `FormGroup<any>`
@@ -14730,13 +14738,15 @@ export type FormFields<T> =
     ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
       Record<string, any>
     : {
-        [K in keyof T]-?: NonNullable<T[K]> extends ReadonlyArray<infer U>
-          ? IsGroupObject<U> extends true
-            ? FormArray<U & object>
-            : FormControl<T[K]>
-          : IsGroupObject<NonNullable<T[K]>> extends true
-            ? FormGroup<NonNullable<T[K]>>
-            : FormControl<T[K]>;
+        [K in keyof T]-?: IncludesNull<T[K]> extends true
+          ? FormControl<T[K]>
+          : NonNullable<T[K]> extends ReadonlyArray<infer U>
+            ? IsGroupObject<U> extends true
+              ? FormArray<U & object>
+              : FormControl<T[K]>
+            : IsGroupObject<NonNullable<T[K]>> extends true
+              ? FormGroup<NonNullable<T[K]>>
+              : FormControl<T[K]>;
       };
 ```
 

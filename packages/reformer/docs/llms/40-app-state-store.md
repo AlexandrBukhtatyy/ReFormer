@@ -181,6 +181,9 @@ app.user = null; // выход: группы нет, app.$.user.name — undefin
   пока значение не `null` (компонент, который показывается только для вошедшего пользователя).
 - Ручка `app.$.user` — сигнал значения целиком: на неё подписываются, к ней привязывают поле
   формы (`{ model: app.$.user, component: UserPicker }`) и правило (`validate(app.$.user, [required()])`).
+  В типах формы такое поле — `FormControl<User | null>`, а не группа.
+- Вычисляемое поле — цель `computeFrom` или `markDerived(app.$.user)`: запись данных (`set`,
+  `patch`, гидратация) и `reset` его не пишут, `isDirty` не учитывает.
 - Пометка работает и в шаблоне строки: `arrayOf(() => ({ id: 0, assignee: nullable(blankUser) }))`
   — строки с сервера получают такое поле по образцу.
 
