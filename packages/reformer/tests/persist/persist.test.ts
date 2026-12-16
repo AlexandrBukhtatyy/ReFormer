@@ -12,12 +12,12 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { signal } from '@preact/signals-core';
+import { computed, signal } from '@preact/signals-core';
 import { createApp } from '../../src/app/create-app';
 import { createLevel, defineLevel } from '../../src/levels/define-level';
 import { webStorage, type StorageAdapter } from '../../src/levels/storage';
 import { createModel } from '../../src/model/create-model';
-import { arrayOf } from '../../src/model/model-nodes';
+import { arrayOf, nullable } from '../../src/model/model-nodes';
 import { modelOf } from '../../src/model/model-value-proxy';
 import { runReplaying } from '../../src/model/replay';
 import { createScope } from '../../src/model/scope';
@@ -526,6 +526,56 @@ describe('persist — группа и массив модели', () => {
     const model = createModel({ settings: { theme: 'light' } });
     track(persist(model.$.settings.theme, { key: 'theme', storage }));
     expect(model.settings.theme).toBe('dark');
+  });
+});
+
+describe('persist — цель только для чтения', () => {
+  it('computed и view уровня — понятная ошибка в разработке; хранилище не тронуто', () => {
+    const storage = memoryStorage({ total: envelope(5) });
+    const count = signal(1);
+    const total = computed(() => count.value * 2);
+    expect(() => persist(total, { key: 'total', storage })).toThrow(
+      /persist\('total'\): цель только для чтения/
+    );
+    const owner = track(persist(signal(''), { key: 'owner', storage }));
+    expect(() => persist(owner.restored, { key: 'restored', storage })).toThrow(TypeError);
+    expect(storage.get).toHaveBeenCalledTimes(1); // только чтение 'owner'
+  });
+
+  it('лист, массив, группа, поле nullable и сигнал — записываемые цели; в production проверки нет', () => {
+    const model = createModel({
+      settings: { theme: 'light', pageSize: 20 },
+      tags: [] as string[],
+      owner: nullable(() => ({ name: '' })),
+    });
+    const draft = signal('');
+    const storage = memoryStorage({
+      settings: envelope({ pageSize: 50 }),
+      tags: envelope(['a']),
+      owner: envelope({ name: 'Ann' }),
+      draft: envelope('typed'),
+    });
+    expect(() => {
+      track(persist(model.$.settings, { key: 'settings', storage }));
+      track(persist(model.$.settings.theme, { key: 'theme', storage }));
+      track(persist(model.$.tags, { key: 'tags', storage }));
+      track(persist(model.$.owner, { key: 'owner', storage }));
+      track(persist(draft, { key: 'draft', storage }));
+    }).not.toThrow();
+    expect(model.settings).toEqual({ theme: 'light', pageSize: 50 });
+    expect(model.$.tags.peek()).toEqual(['a']);
+    expect(model.owner).toEqual({ name: 'Ann' });
+    expect(draft.value).toBe('typed');
+
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(() =>
+      track(
+        persist(
+          computed(() => 1),
+          { key: 'derived', storage }
+        )
+      )
+    ).not.toThrow();
   });
 });
 

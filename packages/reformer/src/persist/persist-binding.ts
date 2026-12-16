@@ -24,10 +24,11 @@ import { OwnedSignal } from '../model/owned-signal';
 import { createScope, getCurrentScope, onScopeDispose, type Scope } from '../model/scope';
 import type { FormModel } from '../model/types';
 import { bindStorage } from '../levels/bind-storage';
-import { activeLevel } from '../levels/context';
+import { activeLevel, hasValueSetter } from '../levels/context';
 import { resolveEnv } from '../levels/env';
 import { reportListenerError } from '../levels/report-error';
 import { webStorage, type StorageAdapter } from '../levels/storage';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 /**
  * Настройки {@link persist}.
@@ -132,7 +133,8 @@ const noop = (): void => {};
  *
  * @typeParam T - Значение цели.
  * @param target - Сигнал или ручка модели: `model.$.settings` (группа), `model.$.users` (массив),
- *   `model.$.settings.theme` (лист).
+ *   `model.$.settings.theme` (лист). Сигнал только для чтения (`computed`, `view` уровня) не
+ *   годится — в него не записать восстановленное значение: в режиме разработки `TypeError`.
  * @param options - Ключ, хранилище, версия и миграция, проверка, задержка, способ восстановления и
  *   обработчик отказов.
  * @returns Готовность восстановления, `flush`, `clear`, `dispose`.
@@ -174,6 +176,21 @@ const noop = (): void => {};
  */
 export function persist<T>(target: ReadonlySignal<T>, options: PersistOptions<T>): Persistence {
   const { key, version = 0, migrate, parse, debounce = 0, onError } = options;
+  // Ручка контейнера модели: группа, массив, поле `nullable`. Массив и `nullable` пишутся `.value`.
+  const kind = (target as { readonly __kind?: unknown }).__kind;
+  const group = kind === 'group';
+  if (
+    /* @__PURE__ */ canReadNodeEnvironment() &&
+    process.env.NODE_ENV !== 'production' &&
+    kind === undefined &&
+    (target instanceof OwnedSignal || !hasValueSetter(target))
+  ) {
+    throw new TypeError(
+      `[@reformer/core] persist('${key}'): цель только для чтения (computed, view уровня) — в неё ` +
+        'не записать восстановленное значение. Передайте записываемый сигнал или ручку модели, а ' +
+        'для производного значения — его источник.'
+    );
+  }
   const context = activeLevel();
   const { ssr, clock, document: page } = context ? context.env : resolveEnv();
   const storage =
@@ -237,7 +254,6 @@ export function persist<T>(target: ReadonlySignal<T>, options: PersistOptions<T>
       return undefined;
     }
   };
-  const group = (target as { readonly __kind?: unknown }).__kind === 'group';
   let assign = (value: T): void => {
     // Восстановленное значение (и правка из другой вкладки) главнее отложенной записи.
     drop();

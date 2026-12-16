@@ -390,8 +390,13 @@ export function writeState(entry: StateEntry, raw: unknown): void {
   else entry.source.value = value;
 }
 
-/** Можно ли записать `.value`: у `computed` в цепочке прототипов есть только геттер. */
-function hasValueSetter(source: object): boolean {
+/**
+ * Можно ли записать `.value`: у `computed` в цепочке прототипов есть только геттер. Проверка
+ * разработки для `ctx.state` и `persist`.
+ *
+ * @internal
+ */
+export function hasValueSetter(source: object): boolean {
   for (let proto: object | null = source; proto; proto = Object.getPrototypeOf(proto) as object) {
     const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
     if (descriptor) return descriptor.set !== undefined || descriptor.writable === true;
