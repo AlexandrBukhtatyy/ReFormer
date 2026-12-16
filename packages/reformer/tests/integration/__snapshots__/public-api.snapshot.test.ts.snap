@@ -518,6 +518,36 @@ exports[`public API — входы сабпатов > PA-02 · ./resource — и
 }
 `;
 
+exports[`public API — входы сабпатов > PA-02 · ./router — имена и виды экспортов 1`] = `
+{
+  "BindQueryOptions": "тип",
+  "Codec": "тип",
+  "Codecs": "тип",
+  "HistoryAdapter": "тип",
+  "NavigateOptions": "тип",
+  "NavigateResult": "тип",
+  "NavigationBlocker": "тип",
+  "RouteDef": "тип",
+  "RouteMatch": "тип",
+  "RouteMeta": "тип",
+  "RouteParams": "тип",
+  "RouteQuery": "тип",
+  "RouteTarget": "тип",
+  "RouterLevel": "тип",
+  "RouterLocation": "тип",
+  "RouterOptions": "тип",
+  "RouterScopeOptions": "тип",
+  "RouterState": "тип",
+  "RouterToken": "объект, заморожен",
+  "browserHistory": "функция",
+  "codecs": "объект",
+  "createRouter": "функция",
+  "hashHistory": "функция",
+  "memoryHistory": "функция",
+  "routerLevel": "функция",
+}
+`;
+
 exports[`public API — входы сабпатов > PA-02 · ./signals — имена и виды экспортов 1`] = `
 {
   "ReadonlySignal": "тип",

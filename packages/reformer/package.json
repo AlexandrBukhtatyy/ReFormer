@@ -81,6 +81,10 @@
       "types": "./dist/auth.d.ts",
       "import": "./dist/auth.js"
     },
+    "./router": {
+      "types": "./dist/router.d.ts",
+      "import": "./dist/router.js"
+    },
     "./app": {
       "types": "./dist/app.d.ts",
       "import": "./dist/app.js"

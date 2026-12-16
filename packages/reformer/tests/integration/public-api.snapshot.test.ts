@@ -35,6 +35,7 @@ import * as table from '../../src/table/index';
 import * as notifications from '../../src/notifications/index';
 import * as permissions from '../../src/permissions/index';
 import * as auth from '../../src/auth/index';
+import * as router from '../../src/router/index';
 import * as app from '../../src/app/index';
 import * as persistEntry from '../../src/persist/index';
 import * as undo from '../../src/undo/index';
@@ -108,6 +109,11 @@ const ENTRIES: Readonly<Record<string, Entry>> = {
     source: 'src/auth/index.ts',
     module: auth,
     load: () => import('../../src/auth/index'),
+  },
+  './router': {
+    source: 'src/router/index.ts',
+    module: router,
+    load: () => import('../../src/router/index'),
   },
   './app': {
     source: 'src/app/index.ts',

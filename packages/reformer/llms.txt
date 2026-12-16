@@ -55,6 +55,7 @@
 - 49-notifications.md — Уровень уведомлений — createNotifications, notificationsLevel
 - 50-permissions.md — Уровень прав — createPermissions, permissionsLevel
 - 51-auth.md — Уровень входа — authLevel, createAuth, httpAuth
+- 52-router.md — Маршрутизатор — routerLevel, createRouter, bindQuery
 - 53-persist.md — Сохранение в хранилище — persist
 - 54-undo.md — Отмена правок — createUndo
 - 57-vue-angular-bindings.md — Привязки Vue и Angular — @reformer/core/vue, @reformer/core/angular
@@ -8181,11 +8182,12 @@ await credit.submission.submit(sendApplication);
 `createStore` (`40-app-state-store.md`). Над той же моделью стоят готовые уровни UI: загрузка
 `resource` (`41-resource.md`), тема, язык, таблица и уведомления (`43-ui-theme.md`,
 `44-ui-language.md`, `45-data-table.md`, `49-notifications.md`), права (`50-permissions.md`),
-правила между ними — `defineBehavior` (`46-cross-level-rules.md`). Свой уровень — `defineLevel` из
-`@reformer/core/app` (`47-custom-level.md`), приложение из модели и уровней с зависимостями, стартом
-и снимком SSR — `createApp` (`48-app.md`), отмена правок поддерева модели — `createUndo`
-(`54-undo.md`). Настройки и черновики помнит `persist` из `@reformer/core/persist`
-(`53-persist.md`). Форма собирается над частью этой модели: `createForm({ model: app.user })`.
+вход (`51-auth.md`), маршрутизатор (`52-router.md`), правила между ними — `defineBehavior`
+(`46-cross-level-rules.md`). Свой уровень — `defineLevel` из `@reformer/core/app`
+(`47-custom-level.md`), приложение из модели и уровней с зависимостями, стартом и снимком SSR —
+`createApp` (`48-app.md`), отмена правок поддерева модели — `createUndo` (`54-undo.md`). Настройки
+и черновики помнит `persist` из `@reformer/core/persist` (`53-persist.md`). Форма собирается над
+частью этой модели: `createForm({ model: app.user })`.
 
 ## 119. Installation
 
@@ -8213,6 +8215,8 @@ npm install @reformer/core
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим; `tableLevel` — то же определение для приложения и `createLevel` |
 | `@reformer/core/notifications`                     | `createNotifications`, `notificationsLevel` — очередь уведомлений без отрисовки: `max` на экране, остальные ждут; текст или ключ перевода, перевод заново при смене языка; таймеры по часам окружения |
 | `@reformer/core/permissions`                       | `createPermissions`, `permissionsLevel` — права: правила как данные в стиле CASL (`action`, `subject`, `fields`, `when`, `inverted`), `can` реактивен внутри `computed`; `PermissionsToken` — зависимость по токену |
+| `@reformer/core/auth`                              | `authLevel`, `createAuth`, `httpAuth` — вход: статус, пользователь, сессия только в памяти; `fetch` с общим обновлением сессии и повтором после 401; `AuthToken` — зависимость по токену |
+| `@reformer/core/router`                            | `routerLevel`, `createRouter` — маршрутизатор: адрес сигналами, `navigate` с итогом, защита `meta.auth` и `meta.can`, `bindQuery` (параметр адреса ↔ поле модели), `scope(base)` для микрофронтенда; `browserHistory`, `hashHistory`, `memoryHistory`, `codecs` |
 | `@reformer/core/app`                               | `createApp` — приложение: модель, уровни по зависимостям, старт со счётчиком, снимок и гидратация; `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart`; `serializeSnapshot` и `readSnapshot` — снимок SSR с сервера на клиент |
 | `@reformer/core/undo`                              | `createUndo` — отмена и возврат правок поддерева модели: шаги-снимки, шаг на тик, команду уровня или окно времени |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
@@ -11534,6 +11538,364 @@ auth.dispose();
 
 ## 193. Purpose
 
+**Маршрутизатор — routerLevel, createRouter, bindQuery**
+
+`routerLevel` из `@reformer/core/router` — маршрутизатор как уровень приложения: адрес страницы
+сигналами, навигация с итогом, защита маршрутов через уровни входа и прав, связь параметров адреса
+с полями модели и вид с базовым путём для микрофронтенда. Вид маршрутов ядро не рисует: страницу
+выбирает приложение по `match`.
+
+- `routerLevel(options)` — определение для приложения (`48-app.md`) с ключом токена
+  `reformer/router@1`. Одиночка страницы: у истории браузера один владелец. Другие уровни и
+  микрофронтенды берут маршрутизатор зависимостью `RouterToken`, не вшивая код уровня.
+  `createRouter(options)` — то же вне приложения: `createLevel(routerLevel(options))`.
+- Адаптеры истории: `browserHistory()`, `hashHistory()`, `memoryHistory(url)` — сервер и тесты.
+- `codecs` — кодеки параметров адреса для `bindQuery`: `int`, `string`, `bool`, `list`, `json`.
+
+## 194. Key Concepts
+
+- **Адрес** — сигналы `location` (`{ pathname, search, hash, state? }`), `pathname`, `query`
+  (параметры строки запроса; повторённый — последнее значение), `match` (`{ name, params, route }`
+  или `null`) и `notFound` (адрес не совпал ни с одним маршрутом). Адрес читается из истории при
+  сборке, и на сервере тоже: разметка сервера и первый рендер клиента видят один адрес.
+- **Маршруты плоские, с рангом.** Шаблон: `/users/:id` — параметр сегмента, `/files/*` — остаток
+  пути (параметр `*`, ноль и больше сегментов). Статический сегмент выше параметра, параметр выше
+  конца шаблона, конец выше остатка: `/users/new` побеждает `/users/:id`, `/files` — `/files/*`.
+  При равном ранге — объявленный первым. Параметры декодируются.
+- **Навигация** — команда `navigate(to, { replace?, state? })`. Цель — путь приложения
+  (`'/users/42?tab=1'`) или маршрут по имени: `{ name, params?, query?, hash? }` (`null` и
+  `undefined` в `query` не пишутся). Итог:
+  - `ok` — адрес сменился;
+  - `blocked` — переход остановила блокировка;
+  - `redirected` — защита увела на страницу входа или `forbidden`;
+  - `superseded` — пока переход ждал (блокировку, состояние входа), началась новая навигация:
+    побеждает последняя.
+
+  Переход на тот же адрес заменяет запись, а не добавляет. Строка — всегда путь приложения: адрес
+  другого сайта становится путём (`'https://evil.test'` → `/https:/evil.test`), поэтому `next` из
+  адреса можно передать `navigate` как есть. Неизвестное имя маршрута и пропущенный параметр
+  шаблона — ошибка сразу (`UNKNOWN_ROUTE`, `MISSING_PARAM`).
+- **Защита маршрутов** — `meta` маршрута:
+  - `auth: true` — только для вошедших: без входа переход уходит на страницу входа с возвратом —
+    `/login?next=%2Fadmin%3Ftab%3D1`;
+  - `can: [action, subject]` — право уровня прав (`permissions.can`): без права — на `forbidden`
+    (по умолчанию `/`), а без входа — на вход.
+
+  Уровни входа и прав маршрутизатор берёт по токенам (`optional(AuthToken)`,
+  `optional(PermissionsToken)`): без уровня его вид защиты не действует. Навигация к защищённому
+  маршруту ждёт `auth.ready` (восстановление сессии), `pending` в это время — `true`. После старта
+  защита следит за текущим адресом: выход или потеря права на защищённой странице уводит на вход
+  (или `forbidden`) с заменой записи. Пока идут восстановление или вход, защита ждёт их исхода.
+  Страницу входа и `forbidden` не защищайте: переход на них защита не проверяет. Права на клиенте
+  — интерфейс, а не защита данных: сервер проверяет каждый запрос сам.
+- **`redirect`** — адрес, куда защита отправила текущий переход (`null` — не отправляла). На
+  сервере защита не переходит, а выставляет `redirect`: ответ — 302 на него. Адрес — от корня сайта.
+- **Блокировка** — `block((to, from) => boolean | Promise<boolean>)`: `true` останавливает переход
+  (несохранённая форма). Действует и на «назад» браузера: запись истории возвращается, пока
+  блокировка решает, и переход повторяется, если она разрешила. Снимается возвращённой функцией
+  или с областью, в которой поставлена (правила приложения, локальный уровень, `createStore`).
+  Запись, о которой адаптер не знает сдвига (открыта не через историю приложения), блокировка не
+  останавливает.
+- **`bindQuery(name, поле, кодек, { default, replace? })`** связывает поле модели с параметром
+  адреса в обе стороны:
+  - адрес → поле сразу при вызове, и на сервере: разметка `/users?page=3` рисуется со страницей 3,
+    снимок уносит её на клиент. Затем — при каждой смене адреса: навигация, «назад», «вперёд».
+    Адрес главнее поля: значение, записанное в поле до привязки, заменяется значением из адреса
+    или `default`. Нет параметра или кодек его не разобрал — `default`. Значение, которое кодек
+    записывает так же, как текущее, не пишется: после гидратации записи нет;
+  - запись из адреса идёт под флагом воспроизведения (как гидратация): правила уровней, которые
+    реагируют на поле, её пропускают. Смена фильтра «назад» не сбрасывает страницу таблицы на
+    первую, а ещё не загруженные строки не обрезают страницу из адреса. Операторы `watchField`,
+    `copyFrom` на эту запись тоже не отвечают;
+  - поле → адрес — при записи поля: все поля, сменившиеся за такт, — одной записью истории
+    (сброс страницы правилом таблицы вместе со сменой фильтра — одна запись). Значение `default`
+    (строки `format` совпадают) убирает параметр. С `replace` — замена записи, если все сменившиеся
+    поля такие. Сервер адрес не пишет, перемотка devtools (`app.hydrate`) — тоже.
+
+  `default` обязателен: значение поля в момент привязки зависит от снимка и прежних записей.
+- **Вид `scope(base, { routes?, queryPrefix? })`** — маршрутизатор для микрофронтенда. История
+  одна: вид переходит через маршрутизатор хоста. База сравнивается по сегментам: `/billing/7` под
+  базой `/billing`, `/billing-old` — нет.
+  - Относительно базы: `pathname` и `location.pathname` (`/billing/7` → `/7`), `match` по
+    маршрутам вида, цели `navigate`, `href` и `isActive`. Уйти за базу — `navigate` хоста.
+  - Общее с хостом: строка запроса и якорь (`query` — все параметры), `pending`, `back`, `redirect`.
+  - `bindQuery` вида — с префиксом: по умолчанию сегменты базы через точку (`billing.page`,
+    `billing.admin.page`), свой — `queryPrefix`.
+  - `block` вида останавливает любой переход страницы и получает адреса от корня сайта.
+  - `notFound` вида — адрес под базой без маршрута вида. Адрес вне базы: `match` — `null`,
+    `notFound` и `isActive` — `false`, `pathname` — путь хоста как есть.
+  - Без `routes` — маршруты хоста. Вид вида складывает базы.
+  - Защита и ответ сервера — по маршрутам хоста: `meta.auth` и `meta.can` в маршрутах вида не
+    действуют (в разработке — предупреждение). Хост закрывает микрофронтенд маршрутом с остатком
+    пути: `{ name: 'billing', path: '/billing/*', meta: { auth: true } }`.
+- **Жизнь уровня.** Сборка читает адрес из истории. Старт (только клиент): сверка адреса с
+  историей (под флагом воспроизведения), подписка на «назад» и «вперёд», защита текущего адреса.
+  Остановка снимает подписку. На сервере (`env.ssr`) — первая загрузка: дождаться `auth.ready` и
+  выставить `redirect`. В снимок SSR маршрутизатор ничего не пишет: адрес есть у обоих.
+- **История.** `browserHistory({ base? })` — `history.pushState`, номер записи — в её состоянии
+  (для «назад» с блокировкой); `base` — путь приложения на сайте (`/app`). `hashHistory()` —
+  адрес в якоре (`/#/users`). `memoryHistory(url)` — записи в памяти; `url` — путь или полный
+  адрес запроса. Создание адаптера платформу не трогает. Без опции `history` — история браузера, а
+  на сервере и без `window` — память с адресом `/` (на сервере — предупреждение в разработке).
+
+## 195. API
+
+```typescript
+routerLevel<const Name extends string>({
+  routes: readonly RouteDef<Name>[], // { name, path, meta?: { auth?, can?: [action, subject], ... } }
+  history?: HistoryAdapter, // browserHistory(); сервер — memoryHistory(request.url)
+  login?: string, // '/login' — путь без строки запроса
+  forbidden?: string, // '/' — куда meta.can уводит вошедшего без права
+}): LevelSpec<RouterState<Name>>; // ключ 'reformer/router@1', одиночка страницы
+
+createRouter(options): RouterState<Name> & { dispose(): void }; // то же вне приложения
+
+interface RouterState<Name> {
+  location: ReadonlySignal<RouterLocation>; // { pathname, search, hash, state? }
+  pathname: ReadonlySignal<string>;
+  query: ReadonlySignal<Readonly<Record<string, string>>>;
+  match: ReadonlySignal<{ name: Name; params; route } | null>;
+  pending: ReadonlySignal<boolean>; // ждёт блокировку или состояние входа
+  redirect: ReadonlySignal<string | null>; // сервер: ответ 302
+  notFound: ReadonlySignal<boolean>; // сервер: ответ 404
+  navigate(to: RouteTarget<Name>, options?: { replace?; state? }): Promise<NavigateResult>;
+  back(): void;
+  href(to: RouteTarget<Name>): string; // для <a href>: с базой сайта, у хеша — '#/…'
+  isActive(to: RouteTarget<Name>, options?: { exact? }): boolean; // реактивно в computed
+  block(blocker: (to, from) => boolean | PromiseLike<boolean>): () => void;
+  bindQuery<T>(name: string, field: Signal<T>, codec: Codec<T>, options: { default: T; replace? }): () => void;
+  scope<N>(base: string, options?: { routes?: RouteDef<N>[]; queryPrefix?: string }): RouterState<N>;
+}
+// NavigateResult = 'ok' | 'blocked' | 'redirected' | 'superseded'
+// RouteTarget = string | { name; params?; query?; hash? }
+
+interface HistoryAdapter {
+  location(): RouterLocation;
+  push(path: string, state?: unknown): void;
+  replace(path: string, state?: unknown): void;
+  go(delta: number): void;
+  listen(listener: (location: RouterLocation, delta: number) => void): () => void; // delta 0 — неизвестен
+  createHref(path: string): string;
+}
+
+codecs.int; codecs.string; codecs.bool; // Codec<number | string | boolean>
+codecs.list(item?: Codec<T>, separator = ','); // Codec<T[]>
+codecs.json(check?: (value: unknown) => T | undefined); // Codec<T>
+// Codec<T> { parse(raw: string): T | undefined; format(value: T): string | undefined }
+```
+
+## 196. Examples
+
+### Приложение: маршруты, защита и страница в адресе
+
+```typescript
+import { createApp } from '@reformer/core/app';
+import { authLevel, httpAuth } from '@reformer/core/auth';
+import { permissionsLevel } from '@reformer/core/permissions';
+import { browserHistory, codecs, routerLevel } from '@reformer/core/router';
+import { tableLevel } from '@reformer/core/table';
+
+export const routes = [
+  { name: 'home', path: '/' },
+  { name: 'login', path: '/login' },
+  { name: 'users', path: '/users', meta: { auth: true } },
+  { name: 'user', path: '/users/:id', meta: { auth: true } },
+  { name: 'settings', path: '/settings', meta: { auth: true, can: ['manage', 'Settings'] } },
+  { name: 'billing', path: '/billing/*', meta: { auth: true } }, // микрофронтенд
+] as const;
+
+export const createDemoApp = (env?: Partial<AppEnv>, initialState?: AppSnapshot, url?: string) =>
+  createApp({
+    model: { filters: { q: '', page: 0 }, users: arrayOf(null, [] as User[], { key: 'id' }) },
+    levels: (m) => ({
+      auth: authLevel({ transport: httpAuth('/api/auth') }),
+      permissions: permissionsLevel({ rules }),
+      router: routerLevel({ routes, history: url ? memoryHistory(url) : browserHistory() }),
+      users: tableLevel({
+        data: m.$.users,
+        columns: [{ id: 'name', filterable: true, filter: m.$.filters.q }],
+        state: { pageIndex: m.$.filters.page },
+      }),
+    }),
+    rules: (app) => {
+      // Адрес ↔ поле модели ↔ таблица: ?q=ann&page=2 переживает перезагрузку и «назад».
+      app.router.bindQuery('q', app.model.$.filters.q, codecs.string, { default: '' });
+      app.router.bindQuery('page', app.model.$.filters.page, codecs.int, { default: 0 });
+    },
+    env,
+    initialState,
+  });
+```
+
+### Страницы и ссылки в React
+
+```tsx
+import { useComputed, useSignalSnapshot } from '@reformer/core/react';
+
+// app — экземпляр приложения страницы (модуль состояния или контекст привязки).
+function Root() {
+  const match = useSignalSnapshot(app.router.match);
+  if (!match) return <NotFound />;
+  switch (match.name) {
+    case 'users':
+      return <UsersPage />;
+    case 'user':
+      return <UserPage id={match.params.id} />;
+    // …
+  }
+}
+
+function Link({ to, children }: { to: RouteTarget<(typeof routes)[number]['name']>; children: ReactNode }) {
+  const active = useComputed(() => app.router.isActive(to), [to]);
+  return (
+    <a
+      href={app.router.href(to)}
+      aria-current={active ? 'page' : undefined}
+      onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+        event.preventDefault();
+        void app.router.navigate(to);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+```
+
+### Вход и возврат на next
+
+```typescript
+async function signIn(credentials: Credentials) {
+  await app.auth.login(credentials);
+  // next — путь приложения: адрес другого сайта navigate превращает в путь.
+  await app.router.navigate(app.router.query.value.next ?? '/', { replace: true });
+}
+```
+
+### Сервер: 302 и 404
+
+```typescript
+const app = createDemoApp({ ssr: true, fetch: requestFetch(request) }, undefined, request.url);
+await app.ready; // вход восстановлен, защита решила
+await app.settled({ timeout: 2000 });
+const location = app.router.redirect.value;
+if (location) {
+  app.dispose();
+  return Response.redirect(new URL(location, request.url), 302);
+}
+const status = app.router.notFound.value ? 404 : 200;
+const html = render(app);
+const state = serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce });
+app.dispose();
+
+// Клиент: адрес — из браузера, страница таблицы — из снимка; гидратация ничего не пишет в адрес.
+const app = createDemoApp({}, readSnapshot());
+```
+
+### Микрофронтенд: вид с базовым путём
+
+```typescript
+import { RouterToken } from '@reformer/core/router';
+
+const billingLevel = defineLevel({
+  id: 'acme/billing@1',
+  deps: { router: RouterToken },
+  setup(ctx) {
+    const view = ctx.deps.router.scope('/billing', {
+      routes: [
+        { name: 'invoices', path: '/' },
+        { name: 'invoice', path: '/:id' },
+      ],
+    });
+    const page = signal(0);
+    view.bindQuery('page', page, codecs.int, { default: 0 }); // ?billing.page=2
+    return {
+      match: view.match, // invoices | invoice | null; notFound — страница 404 ремоута
+      open: (id: string) => view.navigate({ name: 'invoice', params: { id } }), // /billing/:id
+      page,
+    };
+  },
+});
+// Хост: app.create(billingLevel(), { key: 'billing' }) при монтировании ремоута — привязки и
+// блокировки вида снимаются вместе с локальным уровнем.
+```
+
+### Несохранённая форма
+
+```typescript
+const stop = app.router.block(() => form.isDirty.value && !confirm('Уйти без сохранения?'));
+// «назад» браузера тоже спрашивает; снимается stop() или с областью, где поставлено
+```
+
+### Тесты
+
+```typescript
+import { createLevel } from '@reformer/core/app';
+import { memoryHistory, routerLevel } from '@reformer/core/router';
+
+const history = memoryHistory('/admin');
+const router = createLevel(routerLevel({ routes, history }), { deps: { auth: fakeAuth } });
+expect(await router.navigate('/users')).toBe('redirected');
+history.go(-1); // «назад» — как в браузере
+router.dispose();
+```
+
+## 197. Anti-patterns
+
+### Свой эффект «адрес ↔ поле»
+
+```typescript
+// ❌ effect(() => { model.filters.page = Number(router.query.value.page ?? 0) })
+//    запись из эффекта будит правила таблицы: смена фильтра «назад» сбрасывает страницу
+// ✅ router.bindQuery('page', model.$.filters.page, codecs.int, { default: 0 })
+```
+
+### navigate внутри эффекта или computed
+
+```typescript
+// ❌ effect(() => { if (!auth.isAuthenticated.value) router.navigate('/login') })
+// ✅ meta: { auth: true } — защита сама уведёт на вход с next, и на сервере выставит redirect
+```
+
+### navigate на сервере вместо redirect
+
+```typescript
+// ❌ if (!user) await app.router.navigate('/login') // адрес сервера разойдётся с браузером
+// ✅ защита маршрута выставляет redirect: if (app.router.redirect.value) return 302
+```
+
+### Свой маршрутизатор в микрофронтенде
+
+```typescript
+// ❌ ремоут объявляет routerLevel({ history: browserHistory() }) — у истории два владельца
+// ✅ ctx.deps.router.scope('/billing') — вид маршрутизатора хоста
+```
+
+### Защита в маршрутах вида
+
+```typescript
+// ❌ router.scope('/billing', { routes: [{ name: 'x', path: '/x', meta: { auth: true } }] })
+// ✅ хост: { name: 'billing', path: '/billing/*', meta: { auth: true } }
+```
+
+### Сервер без memoryHistory
+
+```typescript
+// ❌ routerLevel({ routes }) на сервере — адрес «/» на любой запрос
+// ✅ routerLevel({ routes, history: memoryHistory(request.url) })
+```
+
+## 198. See also
+
+- `47-custom-level.md` — набор уровня: `defineLevel`, `onLoad`, `onStart`, токены.
+- `48-app.md` — приложение, SSR, микрофронтенды.
+- `51-auth.md` — вход: `ready`, статус, `httpAuth`.
+- `50-permissions.md` — права: `can`, правила по роли.
+- `45-data-table.md` — таблица: сброс страницы при смене фильтра, привязка страницы к полю модели.
+
+## 199. Purpose
+
 **Сохранение в хранилище — persist**
 
 `persist(target, { key, … })` из `@reformer/core/persist` помнит сигнал или ручку модели в
@@ -11546,7 +11908,7 @@ auth.dispose();
 окружения с префиксом `storageKey`, восстановление — при старте на клиенте (после гидратации SSR),
 на сервере хранилище не трогается.
 
-## 194. Key Concepts
+## 200. Key Concepts
 
 - **Цель** — сигнал или ручка модели: лист (`model.$.settings.theme`), группа (`model.$.settings`),
   массив (`model.$.users`). Сигнал, лист и массив восстанавливаются целиком (ключевой `arrayOf`
@@ -11589,7 +11951,7 @@ auth.dispose();
   ключ без `storageKey`). Сохранение объявляйте в `setup` или `onStart`, а в остальных местах
   передавайте `storage` явно.
 
-## 195. API Reference
+## 201. API Reference
 
 ```typescript
 import { persist, webStorage, type Persistence, type StorageAdapter } from '@reformer/core/persist';
@@ -11628,7 +11990,7 @@ interface StorageAdapter {
 | `onStart` уровня                                 | `env.storage` (`storageKey:`) | сразу (уровень запущен)                         | `onStart` не идёт     | остановка                            |
 | `onLoad`, команда уровня                         | `env.storage` (`storageKey:`) | при старте; уровень уже запущен — сразу         | ничего, `ready` сразу | область вызова, без неё — уровень    |
 
-## 196. Examples
+## 202. Examples
 
 ### Настройки приложения
 
@@ -11757,7 +12119,7 @@ data.get('color'); // { v: 0, data: 'blue' }
 saved.dispose();
 ```
 
-## 197. Anti-patterns
+## 203. Anti-patterns
 
 ### Чтение хранилища в setup
 
@@ -11801,14 +12163,14 @@ saved.dispose();
 `debounce` экономит записи, но последнее изменение ждёт таймера. Скрытие страницы и `dispose()`
 пишут отложенное сами; перед отправкой формы или переходом без снятия — `await saved.flush()`.
 
-## 198. See also
+## 204. See also
 
 - `48-app.md` — приложение: `env.storage`, `storageKey`, `rules`, гидратация и старт.
 - `47-custom-level.md` — `persistSignal(ctx, …)`: хранилище выбора уровня (тема, язык) без
   конверта — тот же механизм и тот же хаб.
 - `40-app-state-store.md` — модель, ручки `model.$`, `modelOf`, ключевой `arrayOf`.
 
-## 199. Purpose
+## 205. Purpose
 
 **Отмена правок — createUndo**
 
@@ -11822,7 +12184,7 @@ saved.dispose();
 нетронутые ветки и строки остаются теми же объектами. Поэтому шаг — ссылка на прежнее значение, а
 не копия, и сто шагов над таблицей в тысячу строк делят почти всё.
 
-## 200. Key Concepts
+## 206. Key Concepts
 
 - **Поддерево** — ручка модели: `model.$.<группа>`, `model.$.<массив>`, поле `nullable`, вся модель
   (`model.$`) или лист. Правки вне поддерева отмену не касаются. Вешайте отмену на то, что правит
@@ -11881,7 +12243,7 @@ saved.dispose();
   строк при сверке по ключу). Это далеко от порога 2 мс, но обход растёт с размером поддерева:
   отмена на всю модель большого приложения платит за все её листья.
 
-## 201. API Reference
+## 207. API Reference
 
 ```typescript
 createUndo(
@@ -11913,7 +12275,7 @@ interface Undo {
 сообщения короткие: `createUndo: target`, `createUndo: app`, `createUndo: limit`. `undo()` и
 `redo()` внутри `effect` или `computed` в режиме разработки предупреждают.
 
-## 202. Examples
+## 208. Examples
 
 ### Отмена над строками таблицы
 
@@ -12046,7 +12408,7 @@ const model = createModel({ doc: { title: '', body: '' } });
 const app = createApp({ model, plugins: [undoPlugin(model.$.doc)] });
 ```
 
-## 203. Anti-patterns
+## 209. Anti-patterns
 
 ### Отмена на всю модель приложения
 
@@ -12099,13 +12461,13 @@ const load = ctx.command('load', async () => {
 // ✅ onKeyDown={(event) => isUndo(event) && history.undo()} или команда уровня
 ```
 
-## 204. See also
+## 210. See also
 
 - `40-app-state-store.md` — модель как стор приложения, агрегат `model.$` и структурный шаринг.
 - `47-custom-level.md` — свой уровень: `setup`, команды, `onStart`.
 - `48-app.md` — приложение: команды, события плагинов, гидратация.
 
-## 205. Purpose
+## 211. Purpose
 
 **Привязки Vue и Angular — @reformer/core/vue, @reformer/core/angular**
 
@@ -12119,7 +12481,7 @@ const load = ctx.command('load', async () => {
 только тому, кто импортирует `@reformer/core/vue`, `@angular/core` — только тому, кто импортирует
 `@reformer/core/angular`.
 
-## 206. Key Concepts
+## 212. Key Concepts
 
 - **Старт после монтирования.** Провайдер вызывает `app.start()`, когда дерево смонтировано, и
   останавливает свой запуск при размонтировании. Приложение со снимком сервера (`initialState`)
@@ -12142,7 +12504,7 @@ const load = ctx.command('load', async () => {
   (`@reformer/core/app`, `/signals`, `/i18n`), поэтому ремоут микрофронтенда вшивает мост к своему
   фреймворку, а рантайм получает общим модулем хоста.
 
-## 207. Vue
+## 213. Vue
 
 ### API
 
@@ -12270,7 +12632,7 @@ const BillingPage = defineComponent({
 `/signals`, `/i18n` — и `@preact/signals-core`; корень `@reformer/core` (форма целиком) — только
 если ремоут сам строит формы.
 
-## 208. Angular
+## 214. Angular
 
 Вход `@reformer/core/angular` — только функции рантайма, без компонентов и директив: его собирает
 Vite ядра, ng-packagr и метаданные Ivy не нужны, AOT-сборка Angular CLI (`@angular/build`) берёт его
@@ -12326,7 +12688,7 @@ Vite ядра, ng-packagr и метаданные Ivy не нужны, AOT-сб�
   инициализаторы — вручную (`injector.get(APP_INITIALIZER)`). У такого инжектора нет приложения
   Angular, и «после первой отрисовки» исполняется сразу.
 
-## 209. Examples
+## 215. Examples
 
 ### Vue: приложение, переключатель темы и язык
 
@@ -12464,7 +12826,7 @@ export async function mount(element: HTMLElement, { app }: { app: HostApp & AppS
 }
 ```
 
-## 210. Anti-patterns
+## 216. Anti-patterns
 
 ### Vue: мост вне setup
 
@@ -12550,14 +12912,14 @@ protected readonly theme = injectLevel(injectApp().theme); // `{{ theme.resolved
 }
 ```
 
-## 211. See also
+## 217. See also
 
 - `48-app.md` — приложение `createApp`, привязка React, SSR и микрофронтенды.
 - `47-custom-level.md` — свой уровень: `defineLevel`, `onLoad`, `onStart`, `ctx.command`, снимок.
 - `44-ui-language.md` — уровень языка.
 - `40-app-state-store.md` — модель и стор.
 
-## 212. API Reference
+## 218. API Reference
 
 _Auto-generated from JSDoc on public exports._
 
@@ -14258,6 +14620,58 @@ inline-подписью ({@link hasInlineLabel}); без него эти props �
 
 _Source: src/platforms/react/field-binding/field-adapter.ts_
 
+### BindQueryOptions
+
+**Kind:** `interface`
+
+Настройки {@link RouterState.bindQuery}.
+
+**Signature:**
+```typescript
+export interface BindQueryOptions<T> {
+  /**
+   * Значение без параметра, обязательно. Адрес без параметра или с параметром, который кодек не
+   * разобрал, даёт полю это значение. Поле, которое кодек записывает так же (строки `format`
+   * совпадают), убирает параметр из адреса.
+   *
+   * Задаётся явно, а не берётся из поля: значение поля в момент привязки зависит от гидратации
+   * (снимок сервера, отрисовавшего `?page=3`, даёт полю 3) и от записей до привязки (локальный
+   * уровень, созданный после старта). С таким значением без параметра адрес `/users` дал бы
+   * странице 3, а начальная страница 0 записалась бы в адрес как `?page=0`.
+   */
+  readonly default: T;
+  /** Запись поля в адрес заменяет запись истории, а не добавляет («назад» её минует). */
+  readonly replace?: boolean;
+}
+```
+
+_Source: src/router/token.ts_
+
+### browserHistory
+
+**Kind:** `function`
+
+История браузера (`history.pushState`): адрес приложения — путь страницы.
+
+**Signature:**
+```typescript
+export function browserHistory(options: { readonly base?: string } = {}): HistoryAdapter
+```
+
+**Parameters:**
+- `options` — - `base` — путь, под которым приложение лежит на сайте (`/app`): адреса
+приложения — без него, ссылки (`href`) и записи истории — с ним.
+
+**Returns:** Адаптер истории.
+
+**Examples:**
+
+```typescript
+routerLevel({ routes, history: browserHistory({ base: '/app' }) });
+```
+
+_Source: src/router/history.ts_
+
 ### browserLanguage
 
 **Kind:** `function`
@@ -14369,6 +14783,101 @@ export interface Clock {
 ```
 
 _Source: src/levels/env.ts_
+
+### Codec
+
+**Kind:** `interface`
+
+Кодек параметра адреса: строка параметра ↔ значение поля.
+
+**Signature:**
+```typescript
+export interface Codec<T> {
+  /**
+   * Значение из параметра.
+   *
+   * @param raw - Строка параметра.
+   * @returns Значение; `undefined` — строка не годится (поле получает значение по умолчанию).
+   */
+  parse(raw: string): T | undefined;
+  /**
+   * Параметр из значения.
+   *
+   * @param value - Значение поля.
+   * @returns Строка параметра; `undefined` — параметр не пишется.
+   */
+  format(value: T): string | undefined;
+}
+```
+
+**Examples:**
+
+```typescript
+const int: Codec<number> = {
+  parse: (raw) => (/^-?\d+$/.test(raw) ? Number(raw) : undefined),
+  format: (value) => String(value),
+};
+```
+
+_Source: src/router/token.ts_
+
+### codecs
+
+**Kind:** `const`
+
+Готовые кодеки для `router.bindQuery`.
+
+**Signature:**
+```typescript
+export const codecs: Codecs
+```
+
+**Examples:**
+
+```typescript
+import { codecs } from '@reformer/core/router';
+
+app.router.bindQuery('page', app.model.$.filters.page, codecs.int, { default: 0 });
+app.router.bindQuery('tags', tags, codecs.list(), { default: [] });
+```
+
+_Source: src/router/codecs.ts_
+
+### Codecs
+
+**Kind:** `interface`
+
+Готовые кодеки: число, строка, флаг, список, JSON.
+
+Строка, которую кодек не разобрал (`?page=abc` у `int`), даёт полю значение по умолчанию
+привязки, а не ошибку: адрес пишет и пользователь.
+
+**Signature:**
+```typescript
+export interface Codecs {
+  /** Целое число: `-12`, `0`, `42`. Дробь, пробелы и числа вне `Number.MAX_SAFE_INTEGER` — нет. */
+  readonly int: Codec<number>;
+  /** Строка как есть. */
+  readonly string: Codec<string>;
+  /** Флаг: `true` или `false`. */
+  readonly bool: Codec<boolean>;
+  /**
+   * Список через разделитель: `?tags=a,b`. Один неразобранный элемент — весь параметр не годится.
+   *
+   * @param item - Кодек элемента; по умолчанию — строка.
+   * @param separator - Разделитель; по умолчанию `,`.
+   */
+  list<T = string>(item?: Codec<T>, separator?: string): Codec<T[]>;
+  /**
+   * Значение JSON: фильтр-объект в одном параметре.
+   *
+   * @param check - Проверка разобранного значения: `undefined` — не годится.
+   */
+  json<T>(check?: (value: unknown) => T | undefined): Codec<T>;
+}
+```
+
+_Source: src/router/codecs.ts_
 
 ### ColumnDef
 
@@ -15711,6 +16220,46 @@ permissions.explain('update', 'Article', 'published').reason; // 'Публику
 ```
 
 _Source: src/permissions/create-permissions.ts_
+
+### createRouter
+
+**Kind:** `function`
+
+Создать маршрутизатор вне приложения: собирается и сразу стартует — подписывается на историю.
+Снимается `dispose()` (или вместе с областью `createStore`). Защите маршрутов нужны лица входа и
+прав: `createLevel(routerLevel(options), { deps: { auth, permissions } })`.
+
+**Signature:**
+```typescript
+export function createRouter<const Name extends string = string>(
+  options: RouterOptions<Name>
+): Store<RouterState<Name>>
+```
+
+**Parameters:**
+- `options` — - См. {@link RouterOptions}.
+
+**Returns:** Лицо маршрутизатора с `dispose()`.
+
+**Examples:**
+
+```typescript
+import { createRouter, memoryHistory } from '@reformer/core/router';
+
+const router = createRouter({
+  history: memoryHistory('/users/7'),
+  routes: [
+    { name: 'users', path: '/users' },
+    { name: 'user', path: '/users/:id' },
+  ],
+});
+router.match.value; // { name: 'user', params: { id: '7' }, route }
+await router.navigate('/users?page=2');
+router.query.value.page; // '2'
+router.dispose();
+```
+
+_Source: src/router/create-router.ts_
 
 ### createSchemaController
 
@@ -18489,6 +19038,28 @@ export function getScope<T>(): BehaviorScope<T>
 
 _Source: src/form/behaviors/context.ts_
 
+### hashHistory
+
+**Kind:** `function`
+
+История в якоре адреса (`/#/users?page=2`): для хостинга без настройки сервера под адреса
+приложения. Ссылки — `#/путь`.
+
+**Signature:**
+```typescript
+export function hashHistory(): HistoryAdapter
+```
+
+**Returns:** Адаптер истории.
+
+**Examples:**
+
+```typescript
+routerLevel({ routes, history: hashHistory() });
+```
+
+_Source: src/router/history.ts_
+
 ### hasInlineLabel
 
 **Kind:** `function`
@@ -18548,6 +19119,64 @@ hideWhen(schema.node('company'), () => model.customerType !== 'company');
 ```
 
 _Source: src/form/behaviors/schema-operators.ts_
+
+### HistoryAdapter
+
+**Kind:** `interface`
+
+Адаптер истории: где живёт адрес. Браузер (`browserHistory`), хеш (`hashHistory`) или память
+(`memoryHistory(url)` — сервер и тесты).
+
+Адаптер не трогает платформу при создании: адрес читается вызовом `location()`, подписка на
+переходы — `listen`. Поэтому адаптер браузера можно создать при сборке приложения и на сервере.
+
+**Signature:**
+```typescript
+export interface HistoryAdapter {
+  /** Текущий адрес. */
+  location(): RouterLocation;
+  /**
+   * Добавить запись истории.
+   *
+   * @param path - Путь приложения со строкой запроса и якорем: `/users?page=2`.
+   * @param state - Состояние записи.
+   */
+  push(path: string, state?: unknown): void;
+  /**
+   * Заменить текущую запись истории.
+   *
+   * @param path - Путь приложения со строкой запроса и якорем.
+   * @param state - Состояние записи.
+   */
+  replace(path: string, state?: unknown): void;
+  /**
+   * Перейти по истории: `-1` — назад.
+   *
+   * @param delta - На сколько записей.
+   */
+  go(delta: number): void;
+  /**
+   * Подписка на переходы не через `push` и `replace`: «назад», «вперёд», `go`.
+   *
+   * Сдвиг нужен блокировке: остановленное «назад» маршрутизатор возвращает `go(-delta)`. Сдвиг 0 —
+   * неизвестен (запись без отметки адаптера, например открытая по ссылке с другим якорем): такой
+   * переход блокировка не останавливает.
+   *
+   * @param listener - Получает новый адрес и сдвиг по истории: `-1` — назад на одну запись.
+   * @returns Отписка.
+   */
+  listen(listener: (location: RouterLocation, delta: number) => void): () => void;
+  /**
+   * Адрес ссылки для пути приложения: у истории браузера — с базой сайта, у хеша — `#/path`.
+   *
+   * @param path - Путь приложения.
+   * @returns Значение `href` ссылки.
+   */
+  createHref(path: string): string;
+}
+```
+
+_Source: src/router/token.ts_
 
 ### httpAuth
 
@@ -20564,6 +21193,33 @@ const theme = createTheme({ system: mediaQuerySystemTheme() }); // так и п�
 
 _Source: src/theme/adapters.ts_
 
+### memoryHistory
+
+**Kind:** `function`
+
+История в памяти: сервер (адрес запроса) и тесты. `back()` и `go` идут по записям и сообщают
+подписчикам, как «назад» браузера.
+
+**Signature:**
+```typescript
+export function memoryHistory(url = '/'): HistoryAdapter
+```
+
+**Parameters:**
+- `url` — - Начальный адрес: путь (`/users?page=2`) или полный адрес запроса
+(`https://example.com/users`). По умолчанию `/`.
+
+**Returns:** Адаптер истории.
+
+**Examples:**
+
+```typescript
+// Сервер: адрес запроса.
+routerLevel({ routes, history: memoryHistory(request.url) });
+```
+
+_Source: src/router/history.ts_
+
 ### mergeNodeProps
 
 **Kind:** `function`
@@ -21361,6 +22017,64 @@ validate(model.$.rating, [multipleOf(0.5, { code: 'rating.multipleOf' })]);
 ```
 
 _Source: src/form/validators/multiple-of.ts_
+
+### NavigateOptions
+
+**Kind:** `interface`
+
+Настройки навигации.
+
+**Signature:**
+```typescript
+export interface NavigateOptions {
+  /** Заменить текущую запись истории, а не добавить новую. */
+  readonly replace?: boolean;
+  /** Состояние записи истории. */
+  readonly state?: unknown;
+}
+```
+
+_Source: src/router/token.ts_
+
+### NavigateResult
+
+**Kind:** `type`
+
+Итог навигации:
+
+- `ok` — адрес сменился;
+- `blocked` — переход остановила блокировка ({@link RouterState.block});
+- `redirected` — защита маршрута отправила на другой адрес (вход, нет прав);
+- `superseded` — пока переход ждал, началась новая навигация: побеждает последняя.
+
+**Signature:**
+```typescript
+export type NavigateResult = 'ok' | 'blocked' | 'redirected' | 'superseded';
+```
+
+_Source: src/router/token.ts_
+
+### NavigationBlocker
+
+**Kind:** `type`
+
+Блокировка навигации: несохранённая форма, идущая загрузка.
+
+**Signature:**
+```typescript
+export type NavigationBlocker = (
+  to: RouterLocation,
+  from: RouterLocation
+) => boolean | PromiseLike<boolean>;
+```
+
+**Parameters:**
+- `to` — - Куда переходят.
+- `from` — - Откуда.
+
+**Returns:** `true` — остановить переход; промис — решение после подтверждения пользователя.
+
+_Source: src/router/token.ts_
 
 ### needsControl
 
@@ -23939,6 +24653,474 @@ revalidateWhen([model.$.maxAmount], () => void validateModel(model, schema));
 ```
 
 _Source: src/model/behaviors-value.ts_
+
+### RouteDef
+
+**Kind:** `interface`
+
+Маршрут: имя, шаблон пути и метаданные. Маршруты плоские, без вложенности.
+
+Шаблон: `/users/:id` — параметр сегмента, `/files/*` — остаток пути (параметр `*`). Из
+совпавших маршрутов побеждает старший по рангу: статический сегмент выше параметра, параметр
+выше остатка; при равном ранге — объявленный первым.
+
+**Signature:**
+```typescript
+export interface RouteDef<Name extends string = string> {
+  /** Имя: цель навигации `{ name }` и `match.name`. */
+  readonly name: Name;
+  /** Шаблон пути. */
+  readonly path: string;
+  /** Метаданные: защита (`auth`, `can`) и свои поля. */
+  readonly meta?: RouteMeta;
+}
+```
+
+_Source: src/router/token.ts_
+
+### RouteMatch
+
+**Kind:** `interface`
+
+Совпавший маршрут.
+
+**Signature:**
+```typescript
+export interface RouteMatch<Name extends string = string> {
+  /** Имя маршрута. */
+  readonly name: Name;
+  /** Параметры пути. */
+  readonly params: RouteParams;
+  /** Маршрут целиком — с метаданными. */
+  readonly route: RouteDef<Name>;
+}
+```
+
+_Source: src/router/token.ts_
+
+### RouteMeta
+
+**Kind:** `interface`
+
+Метаданные маршрута: защита и свои поля приложения.
+
+**Signature:**
+```typescript
+export interface RouteMeta {
+  /**
+   * Маршрут только для вошедших: без входа навигация уходит на страницу входа с возвратом
+   * (`next`), на сервере — выставляет `redirect`. Навигация ждёт, пока состояние входа станет
+   * известно (`auth.ready`).
+   */
+  readonly auth?: boolean;
+  /** Право на маршрут: `[action, subject]` проверяется уровнем прав (`permissions.can`). */
+  readonly can?: readonly [action: string, subject: string];
+  /** Свои поля приложения: заголовок, раскладка. */
+  readonly [field: string]: unknown;
+}
+```
+
+_Source: src/router/token.ts_
+
+### RouteParams
+
+**Kind:** `type`
+
+Параметры пути маршрута: `/users/:id` → `{ id: '42' }`.
+
+**Signature:**
+```typescript
+export type RouteParams = Readonly<Record<string, string>>;
+```
+
+_Source: src/router/token.ts_
+
+### RouteQuery
+
+**Kind:** `type`
+
+Параметры строки запроса: `?page=2&q=x` → `{ page: '2', q: 'x' }`. Повторённый параметр — его
+последнее значение; список — значение с разделителем и кодек списка.
+
+**Signature:**
+```typescript
+export type RouteQuery = Readonly<Record<string, string>>;
+```
+
+_Source: src/router/token.ts_
+
+### routerLevel
+
+**Kind:** `const`
+
+Определение маршрутизатора для приложения: одиночка страницы (у истории один владелец), ключ —
+ключ {@link RouterToken}. Вне приложения — {@link createRouter}.
+
+- **Адрес** — сигналы `location`, `pathname`, `query`, `match` (`{ name, params, route }`);
+  несовпадение — `notFound` (ответ сервера — 404). Маршруты плоские с рангом: статический сегмент
+  выше параметра, параметр выше остатка пути; при равном ранге — объявленный первым.
+- **Навигация** — `navigate(to, { replace?, state? })` → `ok`, `blocked` (блокировка),
+  `redirected` (защита увела на вход или `forbidden`), `superseded` (началась новая навигация).
+  Цель — путь приложения (`'/users/42?tab=1'`) или маршрут по имени с `params`, `query`, `hash`.
+  Строка — всегда путь: адрес другого сайта становится путём, поэтому `next` из адреса можно
+  передать `navigate` как есть.
+- **Защита** — `meta.auth` (без входа — на `login` с `next`) и `meta.can: [action, subject]` (без
+  права — на `forbidden`, а без входа — на вход). Навигация к защищённому маршруту ждёт
+  `auth.ready`. На сервере защита выставляет `redirect`, на клиенте после старта следит за входом
+  и правами. Права на клиенте — интерфейс, а не защита: данные закрывает сервер.
+- **`block`** останавливает переходы, «назад» браузера тоже: запись возвращается, пока
+  блокировка решает. Снимается с областью, в которой поставлена, или возвращённой функцией.
+- **`bindQuery(name, поле, кодек, { default })`** связывает поле модели с параметром адреса в
+  обе стороны: адрес → поле сразу (и на сервере) и при каждой смене адреса, под флагом
+  воспроизведения (правила таблицы R1/R2 запись пропускают); поле → адрес — одной записью
+  истории на такт, значение `default` убирает параметр.
+- **`scope(base)`** — вид для микрофронтенда: `pathname`, `match`, `navigate`, `href`, `isActive`
+  относительно базы, `bindQuery` с префиксом (`billing.page`); история, строка запроса, `pending`,
+  `redirect` и `back` — общие с хостом.
+
+В снимок SSR маршрутизатор ничего не пишет: адрес есть и у сервера, и у клиента.
+
+**Signature:**
+```typescript
+export const routerLevel
+```
+
+**Examples:**
+
+```typescript
+import { createApp } from '@reformer/core/app';
+import { browserHistory, codecs, routerLevel } from '@reformer/core/router';
+
+const app = createApp({
+  model: { filters: { page: 0 } },
+  levels: () => ({
+    auth: authLevel({ transport: httpAuth('/api/auth') }),
+    router: routerLevel({
+      history: browserHistory(),
+      routes: [
+        { name: 'home', path: '/' },
+        { name: 'users', path: '/users', meta: { auth: true } },
+        { name: 'user', path: '/users/:id', meta: { auth: true } },
+        { name: 'login', path: '/login' },
+      ],
+    }),
+  }),
+  rules: (app) => {
+    app.router.bindQuery('page', app.model.$.filters.page, codecs.int, { default: 0 });
+  },
+});
+
+await app.router.navigate({ name: 'user', params: { id: 42 } }); // 'ok' или 'redirected'
+app.router.match.value?.params.id; // '42'
+```
+
+_Source: src/router/create-router.ts_
+
+### RouterLevel
+
+**Kind:** `interface`
+
+Определение маршрутизатора: имена маршрутов выводятся из опций.
+
+**Signature:**
+```typescript
+export interface RouterLevel extends Omit<
+  LevelDef<RouterState, RouterOptions, RouterDeps>,
+  'with'
+> {
+  /** Спецификация маршрутизатора с опциями — см. {@link RouterOptions}. */
+  <const Name extends string = string>(options: RouterOptions<Name>): LevelSpec<RouterState<Name>>;
+  /**
+   * Спецификация, опции которой зависят от других уровней.
+   *
+   * @param deps - Зависимости опций: имя → токен.
+   * @param options - Опции по лицам зависимостей.
+   */
+  with<E extends DepsMap, const Name extends string = string>(
+    deps: E,
+    options: (deps: ResolvedDeps<E>) => RouterOptions<Name>
+  ): LevelSpec<RouterState<Name>>;
+}
+```
+
+_Source: src/router/create-router.ts_
+
+### RouterLocation
+
+**Kind:** `interface`
+
+Адрес страницы.
+
+**Signature:**
+```typescript
+export interface RouterLocation {
+  /** Путь: `/users/42`. */
+  readonly pathname: string;
+  /** Строка запроса с `?` или пустая: `?page=2`. */
+  readonly search: string;
+  /** Якорь с `#` или пустой. */
+  readonly hash: string;
+  /** Состояние записи истории (`navigate(to, { state })`). */
+  readonly state?: unknown;
+}
+```
+
+_Source: src/router/token.ts_
+
+### RouterOptions
+
+**Kind:** `interface`
+
+Настройки маршрутизатора.
+
+**Signature:**
+```typescript
+export interface RouterOptions<Name extends string = string> {
+  /** Маршруты: плоский список, ранг — по сегментам (см. `RouteDef`). */
+  routes: readonly RouteDef<Name>[];
+  /**
+   * Где живёт адрес. По умолчанию — история браузера, а на сервере и без `window` — память с
+   * адресом `/`: серверу передайте `memoryHistory(request.url)`.
+   */
+  history?: HistoryAdapter;
+  /**
+   * Страница входа — путь без строки запроса. Сюда `meta.auth` (и `meta.can` без входа) отправляет
+   * переход с возвратом: `/login?next=%2Fadmin`. По умолчанию `/login`. Саму её не защищайте.
+   */
+  login?: string;
+  /**
+   * Куда `meta.can` отправляет вошедшего пользователя без права. По умолчанию `/`. Саму её
+   * правом не закрывайте: переход на неё защита не проверяет.
+   */
+  forbidden?: string;
+}
+```
+
+_Source: src/router/create-router.ts_
+
+### RouterScopeOptions
+
+**Kind:** `interface`
+
+Настройки вида с базовым путём ({@link RouterState.scope}).
+
+**Signature:**
+```typescript
+export interface RouterScopeOptions<Name extends string = string> {
+  /**
+   * Маршруты вида — пути относительно базы: выбирают страницу микрофронтенда (`match`,
+   * `notFound` вида), но не защищают — `meta.auth` и `meta.can` здесь не действуют. Без них —
+   * маршруты маршрутизатора под базой, со своей защитой.
+   */
+  readonly routes?: readonly RouteDef<Name>[];
+  /**
+   * Префикс параметров `bindQuery` вида: два микрофронтенда с параметром `page` не делят его.
+   * По умолчанию — сегменты базы через точку и точка: `/billing` → `billing.page`,
+   * `/billing/admin` → `billing.admin.page`.
+   */
+  readonly queryPrefix?: string;
+}
+```
+
+_Source: src/router/token.ts_
+
+### RouterState
+
+**Kind:** `interface`
+
+Лицо маршрутизатора.
+
+Адрес — сигналы: страницы, таблицы и формы читают их в `computed` и эффектах. Навигация —
+команда уровня; побеждает последняя. Защита маршрутов (`meta.auth`, `meta.can`) берёт уровни
+входа и прав зависимостями по токенам; без них защита соответствующего вида не действует.
+
+**Signature:**
+```typescript
+export interface RouterState<Name extends string = string> {
+  /** Адрес целиком. */
+  readonly location: ReadonlySignal<RouterLocation>;
+  /** Путь адреса. */
+  readonly pathname: ReadonlySignal<string>;
+  /** Параметры строки запроса. */
+  readonly query: ReadonlySignal<RouteQuery>;
+  /** Совпавший маршрут; `null` — адрес не совпал ни с одним. */
+  readonly match: ReadonlySignal<RouteMatch<Name> | null>;
+  /** Идёт навигация: ждёт состояния входа, блокировок или защиты. */
+  readonly pending: ReadonlySignal<boolean>;
+  /**
+   * Адрес, на который защита маршрута отправила текущий переход (вход с `next`); `null` — не
+   * отправляла. На сервере защита не переходит, а выставляет `redirect`: ответ — 302 на него.
+   * Адрес — от корня сайта; у вида ({@link RouterState.scope}) сигнал общий с хостом.
+   */
+  readonly redirect: ReadonlySignal<string | null>;
+  /**
+   * Адрес не совпал ни с одним маршрутом: ответ сервера — 404. У вида
+   * ({@link RouterState.scope}) — адрес под базой без маршрута вида; адрес вне базы — `false`.
+   */
+  readonly notFound: ReadonlySignal<boolean>;
+  /**
+   * Перейти по адресу или к маршруту по имени.
+   *
+   * @param to - Адрес или маршрут с параметрами.
+   * @param options - Замена записи истории, состояние записи.
+   * @returns Итог: `ok`, `blocked`, `redirected` или `superseded`.
+   */
+  navigate(to: RouteTarget<Name>, options?: NavigateOptions): Promise<NavigateResult>;
+  /** Назад по истории. */
+  back(): void;
+  /**
+   * Адрес ссылки: значение `href` для `<a>` (с базой сайта, у хеша — `#/…`).
+   *
+   * @param to - Адрес или маршрут с параметрами.
+   * @returns Адрес ссылки.
+   */
+  href(to: RouteTarget<Name>): string;
+  /**
+   * Активна ли цель: текущий адрес — она или, без `exact`, вложен в неё (`/users/42` в
+   * `/users`). Внутри `computed` — реактивно.
+   *
+   * @param to - Адрес или маршрут с параметрами.
+   * @param options - `exact` — только точное совпадение пути.
+   * @returns `true` — активна.
+   */
+  isActive(to: RouteTarget<Name>, options?: { readonly exact?: boolean }): boolean;
+  /**
+   * Блокировать навигацию, пока функция возвращает `true` (несохранённая форма). Блокировка
+   * действует и на «назад» браузера. Снимается с областью, в которой поставлена (локальный
+   * уровень микрофронтенда — с ним), или возвращённой функцией.
+   *
+   * @param blocker - Решение о переходе.
+   * @returns Снять блокировку.
+   */
+  block(blocker: NavigationBlocker): () => void;
+  /**
+   * Связать поле модели с параметром адреса в обе стороны. Привязка снимается с областью, в
+   * которой создана (правила приложения — с приложением), или возвращённой функцией.
+   *
+   * - Адрес → поле — сразу при вызове, и на сервере тоже: разметка `/users?page=3` рисуется со
+   *   страницей 3, и снимок уносит её на клиент. Затем — при каждой смене адреса: навигация,
+   *   «назад», «вперёд» (подписка на историю браузера — со старта приложения). Адрес главнее
+   *   поля: значение, записанное в поле до привязки, заменяется значением из адреса или
+   *   `default`. Значение, которое кодек записывает так же, как текущее, не пишется: после
+   *   гидратации снимок и адрес совпадают, и записи нет.
+   * - Запись из адреса идёт под флагом гидратации (`replaying`). Правила уровней, которые
+   *   реагируют на поле, её пропускают: смена фильтра «назад» не сбрасывает страницу таблицы,
+   *   ещё не загруженные данные её не обрезают.
+   * - Поле → адрес — при записи поля: параметр пишется (`format`), а при значении `default`
+   *   убирается; с `replace` — заменой записи истории.
+   *
+   * @typeParam T - Значение поля.
+   * @param name - Имя параметра: `page`.
+   * @param field - Поле модели: `app.model.$.filters.page`.
+   * @param codec - Кодек параметра: строка ↔ значение.
+   * @param options - Значение без параметра (обязательно), замена записи истории.
+   * @returns Снять привязку.
+   *
+   * @example
+   * ```typescript
+   * // rules приложения: страница таблицы — в адресе, `/users` — первая страница.
+   * // Кодек int — из примера Codec.
+   * app.router.bindQuery('page', app.model.$.filters.page, int, { default: 0 });
+   * ```
+   */
+  bindQuery<T>(
+    name: string,
+    field: Signal<T>,
+    codec: Codec<T>,
+    options: BindQueryOptions<T>
+  ): () => void;
+  /**
+   * Вид для микрофронтенда с базовым путём. История остаётся одна: вид переходит через
+   * маршрутизатор хоста. База сравнивается по сегментам: `/billing/7` под базой `/billing`, а
+   * `/billing-old` — нет.
+   *
+   * - Относительно базы: `pathname` и `location.pathname` (адрес `/billing/7` → `/7`), `match`
+   *   по маршрутам вида, цели `navigate`, `href` и `isActive` (`navigate('/7')` ведёт на
+   *   `/billing/7`). Уйти за базу — `navigate` самого маршрутизатора, а не вида.
+   * - Общее с хостом: строка запроса и якорь (`query` — все параметры адреса, префикс получает
+   *   только `bindQuery`), `pending`, `back` (назад по общей истории, в том числе за базу),
+   *   `redirect` — адрес от корня сайта, куда защита отправила переход.
+   * - `block` вида останавливает любой переход страницы, в том числе уход за базу: несохранённая
+   *   форма микрофронтенда держит и его закрытие. Блокировка получает адреса от корня сайта:
+   *   цель может лежать вне базы.
+   * - Адрес под базой, не совпавший ни с одним маршрутом вида, — `notFound` вида: страницу 404
+   *   рисует микрофронтенд. Адрес вне базы — не адрес вида: `match` — `null`, `notFound` —
+   *   `false`, `isActive` — `false`, `pathname` — путь хоста как есть.
+   * - Ответ сервера (302 и 404) и защита маршрутов — по маршрутизатору хоста: маршрутов вида он
+   *   не знает. `meta.auth` и `meta.can` в маршрутах вида не действуют (в разработке —
+   *   предупреждение). Хост закрывает микрофронтенд и не отвечает 404 на его адреса маршрутом с
+   *   остатком пути: `/billing/*` с защитой.
+   *
+   * Вид вида складывает базы: `router.scope('/billing').scope('/admin')` — база
+   * `/billing/admin`.
+   *
+   * @typeParam N - Имена маршрутов вида.
+   * @param base - Базовый путь: `/billing`.
+   * @param options - Маршруты вида и префикс параметров.
+   * @returns Вид маршрутизатора.
+   */
+  scope<N extends string = string>(base: string, options?: RouterScopeOptions<N>): RouterState<N>;
+}
+```
+
+_Source: src/router/token.ts_
+
+### RouterToken
+
+**Kind:** `const`
+
+Токен маршрутизатора: ключ `reformer/router@1`, лицо — {@link RouterState}.
+
+Микрофронтенд берёт маршрутизатор хоста зависимостью по токену и работает с его видом
+(`router.scope('/billing')`).
+
+**Signature:**
+```typescript
+export const RouterToken: Token<RouterState>
+```
+
+**Examples:**
+
+```typescript
+import { computed } from '@reformer/core/signals';
+import { defineLevel } from '@reformer/core/app';
+import { RouterToken } from '@reformer/core/router';
+
+const billingLevel = defineLevel({
+  id: 'acme/billing@1',
+  deps: { router: RouterToken },
+  setup: (ctx) => {
+    const view = ctx.deps.router.scope('/billing');
+    return { page: computed(() => view.match.value?.name ?? null) };
+  },
+});
+```
+
+_Source: src/router/token.ts_
+
+### RouteTarget
+
+**Kind:** `type`
+
+Цель навигации: адрес (`'/users/42?tab=1'`) или маршрут по имени с параметрами.
+
+**Signature:**
+```typescript
+export type RouteTarget<Name extends string = string> =
+  | string
+  | {
+      /** Имя маршрута. */
+      readonly name: Name;
+      /** Параметры пути. */
+      readonly params?: Readonly<Record<string, string | number>>;
+      /** Строка запроса: `null` и `undefined` — параметр не пишется. */
+      readonly query?: Readonly<Record<string, string | number | boolean | null | undefined>>;
+      /** Якорь без `#`. */
+      readonly hash?: string;
+    };
+```
+
+_Source: src/router/token.ts_
 
 ### RowKey
 

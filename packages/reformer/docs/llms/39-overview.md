@@ -28,11 +28,12 @@
 `createStore` (`40-app-state-store.md`). Над той же моделью стоят готовые уровни UI: загрузка
 `resource` (`41-resource.md`), тема, язык, таблица и уведомления (`43-ui-theme.md`,
 `44-ui-language.md`, `45-data-table.md`, `49-notifications.md`), права (`50-permissions.md`),
-правила между ними — `defineBehavior` (`46-cross-level-rules.md`). Свой уровень — `defineLevel` из
-`@reformer/core/app` (`47-custom-level.md`), приложение из модели и уровней с зависимостями, стартом
-и снимком SSR — `createApp` (`48-app.md`), отмена правок поддерева модели — `createUndo`
-(`54-undo.md`). Настройки и черновики помнит `persist` из `@reformer/core/persist`
-(`53-persist.md`). Форма собирается над частью этой модели: `createForm({ model: app.user })`.
+вход (`51-auth.md`), маршрутизатор (`52-router.md`), правила между ними — `defineBehavior`
+(`46-cross-level-rules.md`). Свой уровень — `defineLevel` из `@reformer/core/app`
+(`47-custom-level.md`), приложение из модели и уровней с зависимостями, стартом и снимком SSR —
+`createApp` (`48-app.md`), отмена правок поддерева модели — `createUndo` (`54-undo.md`). Настройки
+и черновики помнит `persist` из `@reformer/core/persist` (`53-persist.md`). Форма собирается над
+частью этой модели: `createForm({ model: app.user })`.
 
 ## Installation
 
@@ -60,6 +61,8 @@ npm install @reformer/core
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим; `tableLevel` — то же определение для приложения и `createLevel` |
 | `@reformer/core/notifications`                     | `createNotifications`, `notificationsLevel` — очередь уведомлений без отрисовки: `max` на экране, остальные ждут; текст или ключ перевода, перевод заново при смене языка; таймеры по часам окружения |
 | `@reformer/core/permissions`                       | `createPermissions`, `permissionsLevel` — права: правила как данные в стиле CASL (`action`, `subject`, `fields`, `when`, `inverted`), `can` реактивен внутри `computed`; `PermissionsToken` — зависимость по токену |
+| `@reformer/core/auth`                              | `authLevel`, `createAuth`, `httpAuth` — вход: статус, пользователь, сессия только в памяти; `fetch` с общим обновлением сессии и повтором после 401; `AuthToken` — зависимость по токену |
+| `@reformer/core/router`                            | `routerLevel`, `createRouter` — маршрутизатор: адрес сигналами, `navigate` с итогом, защита `meta.auth` и `meta.can`, `bindQuery` (параметр адреса ↔ поле модели), `scope(base)` для микрофронтенда; `browserHistory`, `hashHistory`, `memoryHistory`, `codecs` |
 | `@reformer/core/app`                               | `createApp` — приложение: модель, уровни по зависимостям, старт со счётчиком, снимок и гидратация; `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart`; `serializeSnapshot` и `readSnapshot` — снимок SSR с сервера на клиент |
 | `@reformer/core/undo`                              | `createUndo` — отмена и возврат правок поддерева модели: шаги-снимки, шаг на тик, команду уровня или окно времени |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
