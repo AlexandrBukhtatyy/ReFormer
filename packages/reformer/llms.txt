@@ -54,6 +54,7 @@
 - 48-app.md — Приложение — createApp
 - 53-persist.md — Сохранение в хранилище — persist
 - 54-undo.md — Отмена правок — createUndo
+- 57-vue-angular-bindings.md — Привязки Vue и Angular — @reformer/core/vue, @reformer/core/angular
 - API Reference (auto-generated from JSDoc)
 
 ## 1. 1. API Reference
@@ -10505,6 +10506,7 @@ createApp({ levels, plugins: [commandLog] });
 
 ## 172. See also
 
+- `57-vue-angular-bindings.md` — привязки Vue и Angular: провайдер, лица уровней, SSR.
 - `47-custom-level.md` — свой уровень: `defineLevel`, контекст `setup`, токены, хранилище.
 - `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`, `41-resource.md` — готовые уровни.
 - `46-cross-level-rules.md` — правила между уровнями; `40-app-state-store.md` — модель и стор.
@@ -11083,7 +11085,275 @@ const load = ctx.command('load', async () => {
 - `47-custom-level.md` — свой уровень: `setup`, команды, `onStart`.
 - `48-app.md` — приложение: команды, события плагинов, гидратация.
 
-## 185. API Reference
+## 185. Purpose
+
+**Привязки Vue и Angular — @reformer/core/vue, @reformer/core/angular**
+
+Модуль приложения (`createApp`, рецепт `48-app.md`) один для React, Vue и Angular: уровни, снимок
+и жизненный цикл фреймворк не знают. Привязка фреймворка — тонкий мост во входе ядра: она кладёт
+приложение в контекст, запускает его после монтирования, отдаёт лица уровней реактивными значениями
+фреймворка и владеет локальными уровнями компонентов. Привязка React — раздел «React» рецепта
+`48-app.md`; здесь — Vue (`@reformer/core/vue`) и Angular (`@reformer/core/angular`).
+
+Общие правила привязок:
+
+- **Старт после монтирования.** Провайдер вызывает `app.start()`, когда дерево смонтировано, и
+  останавливает свой запуск при размонтировании. Приложение со снимком сервера (`initialState`)
+  стартует только так: первый рендер гидратации видит значения сервера, а восстановление из
+  хранилища и подписки на систему (`onStart`) приходят после.
+- **Владение.** Провайдер, получивший готовое приложение, его не снимает: снимает тот, кто создал
+  (модуль приложения, обработчик запроса на сервере, хост микрофронтенда). `start()` со счётчиком,
+  поэтому размонтирование одного ремоута не останавливает `onStart` уровней хоста и других ремоутов.
+- **Граница рантайма.** Приложение или лицо уровня другой копии ядра — ошибка `FOREIGN_RUNTIME`.
+- **Мост свой, рантайм общий.** Вход привязки берёт рантайм ядра голыми спецификаторами входов
+  (`@reformer/core/app`, `/signals`, `/i18n`), поэтому ремоут микрофронтенда вшивает мост к своему
+  фреймворку, а рантайм получает общим модулем хоста.
+- Фреймворк — необязательная peer-зависимость: `vue ^3.5` нужен только тому, кто импортирует
+  `@reformer/core/vue`.
+
+## 186. Vue
+
+### API
+
+| API                             | Что делает                                                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `provideApp(app)`               | в `setup` корня: `provide` приложения, `app.start()` в `onMounted`, остановка в `onUnmounted`; готовое не снимает         |
+| `reformerPlugin(app)`           | то же для всего приложения Vue: `createApp(App).use(reformerPlugin(app))`; старт — после `mount()`                        |
+| `useApp<A = RegisteredApp>()`   | приложение провайдера в `setup`; тип — из `Register`; вне провайдера — ошибка                                             |
+| `useLevel(face)`                | лицо уровня для Vue: сигнал — `shallowRef` (заводится при первом чтении поля), команда — как есть                         |
+| `useAppLevel(spec, { key? })`   | локальный уровень компонента: `setup` уровня в `setup`, подключение и `onStart` — в `onMounted`, снятие — в `onUnmounted` |
+| `useSignalValue(read)`          | значение из сигналов ядра как `shallowRef`; на сервере — одно чтение без подписки                                         |
+| `useCoreComputed(fn, isEqual?)` | селектор: то же, но с равным результатом ссылка не меняется и рендер не просыпается                                       |
+| `provideLanguage(language)`     | ручка перевода уровня языка (`app.language`, `createLanguage`) для поддерева — `shallowRef`, следует за сменой языка      |
+| `useI18n()`                     | ручка перевода ближайшего `provideLanguage` как `shallowRef`; без провайдера — встроенный английский                      |
+
+### Мост сигналов
+
+Сигналы ядра Vue не видит: чтение `signal.value` в рендер-функции компонент не подписывает. Мост
+читает сигналы в effect ядра и кладёт результат в `shallowRef` — на него рендер подписывается как
+обычно. Только `shallowRef`: глубокая реактивность Vue обернула бы ноды и ручки модели прокси, а
+ядро сопоставляет их по ссылке.
+
+- **Область.** Подписка снимается вместе с областью, где вызван мост: `setup` компонента или
+  `effectScope().run()`. Вызов вне области в разработке — ошибка: подписку снять было бы некому.
+- **Сервер.** Серверный рендерер Vue (`renderToString`) не останавливает области компонентов, и
+  effect из `setup` пережил бы запрос. Поэтому при рендере на сервере мост читает значение один раз
+  и effect не заводит — так же ведут себя `useLevel`, `useCoreComputed` и `provideLanguage`.
+- Реактивные значения Vue внутри `read` зависимостями не становятся: читайте в ней сигналы ядра.
+
+### useLevel — лицо уровня ссылками
+
+- Сигнал лица — `Readonly<ShallowRef<V>>`, заведённый при первом чтении поля: компонент подписан
+  только на прочитанное. Поля можно разобрать в `setup` — `const { code, set } = useLevel(lang)`:
+  ссылки реактивность не теряют, а возвращённые из `setup` шаблон разворачивает сам.
+- Команды (`ctx.command` и `dispose` лица) — те же функции, что у лица.
+- Функция лица без `ctx.command` (`t`, `can`, `row`, `inlineScript`) отдаётся обёрткой: её вызов
+  подписывает текущий рендер на все сигналы лица — что она читает внутри, мосту не видно.
+- Вид только для чтения: запись в него — `TypeError`. Вложенное лицо (`table.selection`) — своим
+  вызовом `useLevel`.
+
+### useAppLevel — локальный уровень компонента
+
+Уровень собирается в `setup` только чистым `setup` (`app.prepare`): приложение о нём не знает до
+`onMounted`, где он подключается (обзор, снимок с `key`, события плагинов) и, если приложение
+запущено, стартует. Снимается в `onUnmounted`. Провайдер выше по дереву стартует приложение после
+потомков, поэтому уровень, подключённый до старта, стартует вместе с приложением. С `key` уровень
+попадает в снимок, а при гидратации берёт состояние из `initialState`.
+
+На сервере хуков жизненного цикла нет: уровень подключается сразу, начинает первую загрузку и
+снимается вместе с приложением — `app.dispose()` после рендера.
+
+### Язык во время работы
+
+`provideLanguage(language)` кладёт в контекст `shallowRef` с ручкой показанного языка
+(`language.i18n`). Смена языка — `language.set('en')` или запись в поле модели, к которому привязан
+уровень, — меняет ссылку, когда словарь загрузился, и компоненты, прочитавшие `useI18n().value` в
+рендере, перерисовываются. Пока новый язык грузится, на экране прежний; состояние загрузки —
+`useLevel(app.language).pending`.
+
+### SSR и гидратация
+
+```ts
+// server.ts — на каждый запрос новое приложение: рендер, снимок, снятие
+import { createSSRApp } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { serializeSnapshot } from '@reformer/core/app';
+import { reformerPlugin } from '@reformer/core/vue';
+
+const app = createDemoApp({ ssr: true, storage: cookieStorage(request) });
+await app.settled({ timeout: 2000 }); // висящая загрузка не вешает ответ
+// Серверный рендер приложение Vue не монтирует: плагин даёт контекст, старта нет.
+const html = await renderToString(createSSRApp(Root).use(reformerPlugin(app)));
+const state = serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce });
+app.dispose(); // области компонентов сервер не останавливает — снимает приложение
+
+// client.ts — снимок при загрузке модуля; старт — после mount(), когда дерево гидратировано
+import { readSnapshot } from '@reformer/core/app';
+
+const app = createDemoApp(undefined, readSnapshot());
+createSSRApp(Root).use(reformerPlugin(app)).mount('#root');
+```
+
+Компоненты, которые Vue гидратирует позже корня (асинхронный `setup` в `Suspense`, ленивая
+гидратация `defineAsyncComponent`), видят уже клиентские значения: приложение стартовало в
+`onMounted` корня. Значения, которые `onStart` меняет (восстановление из хранилища), в таких
+границах не читайте — иначе Vue сообщит о расхождении гидратации.
+
+### Микрофронтенд: ремоут на Vue
+
+Ремоут получает приложение хоста и не снимает его; своё состояние — локальным уровнем с ключом:
+
+```ts
+import { createApp, defineComponent, h } from 'vue';
+import { assertOwnRuntime, type AppState } from '@reformer/core/app';
+import { provideApp, useAppLevel, useLevel } from '@reformer/core/vue';
+
+export function mount(element: HTMLElement, { app }: { app: AppState }) {
+  assertOwnRuntime(app, 'billing: mount');
+  const remote = createApp(
+    defineComponent({
+      setup() {
+        provideApp(app);
+        return () => h(BillingPage);
+      },
+    })
+  );
+  remote.mount(element);
+  return () => remote.unmount(); // свой запуск остановлен, приложение хоста живо
+}
+
+const BillingPage = defineComponent({
+  setup() {
+    const billing = useAppLevel(billingLevel(), { key: 'billing' });
+    const { invoices } = useLevel(billing);
+    return () =>
+      h(
+        'ul',
+        invoices.value.map((invoice) => h('li', invoice.title))
+      );
+  },
+});
+```
+
+Общим модулем ремоут выносит входы, которые импортирует мост Vue: `@reformer/core/app`,
+`/signals`, `/i18n` — и `@preact/signals-core`; корень `@reformer/core` (форма целиком) — только
+если ремоут сам строит формы.
+
+## 187. Examples
+
+### Приложение, переключатель темы и язык
+
+```ts
+// main.ts
+import { createApp } from 'vue';
+import { reformerPlugin } from '@reformer/core/vue';
+
+createApp(App).use(reformerPlugin(app)).mount('#root');
+```
+
+```ts
+// App.ts
+import { defineComponent, h } from 'vue';
+import { provideLanguage, useApp, useI18n, useLevel } from '@reformer/core/vue';
+
+declare module '@reformer/core/app' {
+  interface Register {
+    app: DemoApp;
+  }
+}
+
+export const App = defineComponent({
+  setup() {
+    provideLanguage(useApp().language); // язык переключается во время работы
+    return () => [h(ThemeSwitch), h(Title)];
+  },
+});
+
+const ThemeSwitch = defineComponent({
+  setup() {
+    const { resolved, toggle } = useLevel(useApp().theme); // toggle — команда, как есть
+    return () => h('button', { onClick: toggle }, resolved.value);
+  },
+});
+
+const Title = defineComponent({
+  setup() {
+    const i18n = useI18n();
+    return () => h('h1', i18n.value.t('app.title'));
+  },
+});
+```
+
+### Селектор над моделью
+
+```ts
+import { shallowEqual } from '@reformer/core/model';
+import { useCoreComputed } from '@reformer/core/vue';
+
+// в setup: новый массив на каждый пересчёт — с равенством, иначе лишние перерисовки
+const titles = useCoreComputed(
+  () => cart.model.$.items.value.map((item) => item.title),
+  shallowEqual
+);
+```
+
+## 188. Anti-patterns
+
+### Мост вне setup
+
+```ts
+// ❌ подписка без области: снять её некому, в разработке — ошибка
+const value = useSignalValue(() => app.theme.resolved.value);
+
+// ✅ в setup компонента или в effectScope, который потом остановлен
+const scope = effectScope();
+const value = scope.run(() => useSignalValue(() => app.theme.resolved.value))!;
+scope.stop();
+```
+
+### Сигнал ядра прямо в рендере
+
+```ts
+// ❌ Vue не видит сигнал ядра: компонент не перерисуется
+return () => h('span', app.theme.resolved.value);
+
+// ✅ через ссылку привязки
+const { resolved } = useLevel(app.theme);
+return () => h('span', resolved.value);
+```
+
+### Старт до монтирования при гидратации
+
+```ts
+// ❌ onStart поменял значения до гидратации — Vue сообщит о расхождении
+app.start();
+createSSRApp(Root).mount('#root');
+
+// ✅ старт — в provideApp или reformerPlugin, после монтирования
+createSSRApp(Root).use(reformerPlugin(app)).mount('#root');
+```
+
+### Снятие приложения хоста в ремоуте
+
+```ts
+// ❌ ремоут получил готовое приложение — снимает его тот, кто создал
+return () => {
+  remote.unmount();
+  app.dispose();
+};
+
+// ✅ ремоут только размонтирует своё дерево
+return () => remote.unmount();
+```
+
+## 189. See also
+
+- `48-app.md` — приложение `createApp`, привязка React, SSR и микрофронтенды.
+- `47-custom-level.md` — свой уровень: `defineLevel`, `ctx.command`, снимок.
+- `44-ui-language.md` — уровень языка.
+- `40-app-state-store.md` — модель и стор.
+
+## 190. API Reference
 
 _Auto-generated from JSDoc on public exports._
 
@@ -17587,6 +17857,22 @@ export interface LevelLoad {
 
 _Source: src/levels/context.ts_
 
+### LevelRefs
+
+**Kind:** `type`
+
+Лицо уровня для Vue: сигнал — ссылка только для чтения с его значением, команда и прочее — как
+есть.
+
+**Signature:**
+```typescript
+export type LevelRefs<F> = {
+  readonly [K in keyof F]: F[K] extends ReadonlySignal<infer V> ? Readonly<ShallowRef<V>> : F[K];
+};
+```
+
+_Source: src/platforms/vue/use-level.ts_
+
 ### LevelSpec
 
 **Kind:** `interface`
@@ -19957,6 +20243,99 @@ export function primaryIssue(issues: readonly ValidationIssue[]): ValidationIssu
 
 _Source: src/render/issues.ts_
 
+### provideApp
+
+**Kind:** `function`
+
+Провайдер приложения `createApp` для поддерева: контекст для {@link useApp} и запуск после
+монтирования. Вызывается в `setup` корневого компонента (или точки монтирования ремоута).
+
+- **Старт.** После монтирования (`onMounted`) — `app.start()`, при размонтировании — остановка
+  этого запуска. Счётчик запусков переживает несколько провайдеров одного приложения.
+- **Гидратация.** Приложение со снимком сервера стартует только здесь: первый рендер видит
+  значения сервера, восстановление из хранилища и подписки на систему (`onStart`) — после.
+- **Сервер.** Хуков жизненного цикла на сервере нет: приложение не стартует.
+- **Владение.** Готовое приложение провайдер не снимает — снимает тот, кто его создал.
+- **Граница рантайма.** Приложение другой копии ядра (ремоут вшил свою) — `FOREIGN_RUNTIME`.
+
+Плагин для всего приложения Vue — {@link reformerPlugin}. Значения лиц уровней — {@link useLevel},
+локальное состояние компонента — {@link useAppLevel}.
+
+**Signature:**
+```typescript
+export function provideApp(app: AppApi): void
+```
+
+**Parameters:**
+- `app` — - Приложение `createApp`.
+
+**Examples:**
+
+```ts
+import { createSSRApp, defineComponent, h } from 'vue';
+import { readSnapshot } from '@reformer/core/app';
+import { provideApp } from '@reformer/core/vue';
+
+const app = createDemoApp(undefined, readSnapshot()); // со снимком — ждёт старта провайдера
+const Root = defineComponent({
+  setup() {
+    provideApp(app);
+    return () => h(Page);
+  },
+});
+createSSRApp(Root).mount('#root');
+```
+
+_Source: src/platforms/vue/app.ts_
+
+### provideLanguage
+
+**Kind:** `function`
+
+Язык интерфейса для поддерева: ручка перевода показанного языка как `shallowRef`. Вызывается в
+`setup`.
+
+Ссылка следует за уровнем языка: смена языка во время работы — `language.set('en')` или запись в
+поле модели, к которому привязан уровень, — меняет ручку, когда словарь загрузился, и компоненты,
+прочитавшие её в рендере ({@link useI18n}), перерисовываются. Пока новый язык грузится, на экране
+прежний. На сервере ссылка — ручка языка на момент рендера.
+
+**Signature:**
+```typescript
+export function provideLanguage(language: {
+  readonly i18n: ReadonlySignal<I18nHandle>;
+}): Readonly<ShallowRef<I18nHandle>>
+```
+
+**Parameters:**
+- `language` — - Уровень языка: `app.language`, `createLanguage(...)` или любое лицо с сигналом
+`i18n`.
+
+**Returns:** Та же ссылка, что получат потомки.
+
+**Examples:**
+
+```ts
+import { defineComponent, h } from 'vue';
+import { provideLanguage, useApp, useI18n } from '@reformer/core/vue';
+
+const Root = defineComponent({
+  setup() {
+    provideLanguage(useApp().language);
+    return () => h(Title);
+  },
+});
+
+const Title = defineComponent({
+  setup() {
+    const i18n = useI18n();
+    return () => h('h1', i18n.value.t('app.title'));
+  },
+});
+```
+
+_Source: src/platforms/vue/language.ts_
+
 ### ReadonlySignal
 
 **Kind:** `type`
@@ -20006,6 +20385,38 @@ hydrateRoot(root, <AppProvider app={app}><Root /></AppProvider>);
 ```
 
 _Source: src/app/snapshot-codec.ts_
+
+### reformerPlugin
+
+**Kind:** `function`
+
+Плагин Vue — {@link provideApp} для всего приложения Vue: контекст для {@link useApp} и запуск
+после монтирования.
+
+Приложение стартует, когда `mount()` приложения Vue смонтировал (или гидратировал) дерево, и
+останавливает свой запуск при `unmount()`. Серверный рендер (`renderToString`) приложение Vue не
+монтирует — там старта нет. Готовое приложение плагин не снимает.
+
+**Signature:**
+```typescript
+export function reformerPlugin(app: AppApi): Plugin
+```
+
+**Parameters:**
+- `app` — - Приложение `createApp`.
+
+**Returns:** Плагин для `vueApp.use(...)`.
+
+**Examples:**
+
+```ts
+import { createApp } from 'vue';
+import { reformerPlugin } from '@reformer/core/vue';
+
+createApp(App).use(reformerPlugin(app)).mount('#root');
+```
+
+_Source: src/platforms/vue/app.ts_
 
 ### Register
 
@@ -22647,13 +23058,13 @@ _Source: src/form/validators/url.ts_
 
 **Kind:** `function`
 
-Приложение ближайшего {@link AppProvider}.
+Приложение ближайшего {@link provideApp} (или {@link reformerPlugin}). Вызывается в `setup`.
 
 Тип — из регистрации: `declare module '@reformer/core/app' { interface Register { app: typeof
 app } }`; без неё — общий `AppState`. Параметр типа — для приложения без регистрации
 (микрофронтенд, тест): `useApp<BillingApp>()`.
 
-Хук не подписывает компонент на значения: значения лиц уровней в рендере — {@link useLevel}.
+Функция не подписывает компонент на значения: значения лиц уровней — {@link useLevel}.
 
 **Signature:**
 ```typescript
@@ -22664,20 +23075,22 @@ export function useApp<A = RegisteredApp>(): A
 
 **Examples:**
 
-```tsx
+```ts
 declare module '@reformer/core/app' {
   interface Register {
     app: DemoApp;
   }
 }
 
-function LanguageName() {
-  const app = useApp(); // DemoApp
-  return <span>{useLevel(app.language).code}</span>;
-}
+const LanguageName = defineComponent({
+  setup() {
+    const { code } = useLevel(useApp().language); // DemoApp
+    return () => h('span', code.value);
+  },
+});
 ```
 
-_Source: src/platforms/react/app/app-provider.ts_
+_Source: src/platforms/vue/app.ts_
 
 ### useAppLevel
 
@@ -22829,6 +23242,50 @@ const total = useComputed(() => cart.model.$.items.value.length);
 ```
 
 _Source: src/platforms/react/hooks/useComputed.ts_
+
+### useCoreComputed
+
+**Kind:** `function`
+
+Вычисленное значение из сигналов и моделей ядра — селектор для Vue: компонент перерисовывается,
+только когда меняется результат `fn`, а не всё, что `fn` прочитал.
+
+`fn` исполняется в effect ядра: всё, что она читает (`model.$.x.value`, другие сигналы), —
+зависимость. Объект из агрегата модели (`model.$.items.value.find(…)`) равенства не требует:
+строка, которую правка не тронула, — тот же объект. Если `fn` каждый раз собирает новый объект
+или массив (`map`, `filter`, `{ ... }`), передайте `isEqual` (например `shallowEqual` из
+`@reformer/core/model`) — при равном результате ссылка остаётся прежней, и перерисовки нет.
+
+Область и сервер — как у {@link useSignalValue}.
+
+**Signature:**
+```typescript
+export function useCoreComputed<T>(
+  fn: () => T,
+  isEqual?: (previous: T, next: T) => boolean
+): Readonly<ShallowRef<T>>
+```
+
+**Parameters:**
+- `fn` — - Вычисление над сигналами и моделями ядра.
+- `isEqual` — - Равенство результатов. По умолчанию — по ссылке.
+
+**Returns:** Ссылка только для чтения с текущим результатом `fn`.
+
+**Examples:**
+
+```ts
+import { shallowEqual } from '@reformer/core/model';
+import { useCoreComputed } from '@reformer/core/vue';
+
+// в setup: новый массив на каждый пересчёт — с равенством
+const titles = useCoreComputed(
+  () => cart.model.$.items.value.map((item) => item.title),
+  shallowEqual
+);
+```
+
+_Source: src/platforms/vue/signals.ts_
 
 ### useFieldHandleRef
 
@@ -23451,24 +23908,31 @@ _Source: src/platforms/react/hooks/use-form-validation.ts_
 
 **Kind:** `function`
 
-Активная локаль: перевод ключей приложения, форматирование чисел, дат и размеров, состояние
-загрузки языка. Без провайдера — английский с пустым словарём.
+Ручка перевода ближайшего {@link provideLanguage} как `shallowRef`: перевод ключей приложения,
+форматирование чисел, дат и размеров. Без провайдера — встроенный английский с пустым словарём.
+
+Читайте `.value` в рендере: смена языка перерисует компонент.
 
 **Signature:**
 ```typescript
-export function useI18n(): I18nContextValue
+export function useI18n(): Readonly<ShallowRef<I18nHandle>>
 ```
+
+**Returns:** Ссылка только для чтения на ручку показанного языка.
 
 **Examples:**
 
-```tsx
-function LangBadge() {
-  const { code, pending, t } = useI18n();
-  return <span aria-busy={pending}>{t('app.language')}: {code}</span>;
-}
+```ts
+const Price = defineComponent({
+  props: { amount: { type: Number, required: true } },
+  setup(props) {
+    const i18n = useI18n();
+    return () => h('span', i18n.value.number(props.amount, { style: 'currency', currency: 'EUR' }));
+  },
+});
 ```
 
-_Source: src/platforms/react/i18n/hooks.ts_
+_Source: src/platforms/vue/language.ts_
 
 ### useIssueMessage
 
@@ -23508,48 +23972,53 @@ _Source: src/platforms/react/i18n/hooks.ts_
 
 **Kind:** `function`
 
-Значения лица уровня в рендере: сигналы — значениями, команды — как есть.
+Лицо уровня в компоненте Vue: сигналы — ссылками, команды — как есть. Вызывается в `setup`.
 
-- **Подписка по прочитанному.** Компонент перерисовывается, только когда сменился сигнал, который
-  он прочитал в рендере. Чтение функции лица, объявленной без `ctx.command` (`t`, `can`), —
-  подписка на все сигналы лица: что она читает внутри, хуку не видно.
-- **Команды** (`ctx.command` и `dispose` лица) — те же функции, что у лица: стабильные ссылки
-  для зависимостей эффектов и обработчиков.
-- **Гидратация.** Первый рендер гидратации рисует значения сервера, даже если приложение уже
-  стартовало (граница `Suspense`, гидратированная позже): их запоминает {@link AppProvider} перед
-  стартом. Затем React перерисовывает компонент текущими значениями.
+- **Подписка по прочитанному.** Ссылка на сигнал заводится при первом чтении поля, и компонент
+  перерисовывается только от сигналов, которые прочитал. Поля можно разобрать в `setup`
+  (`const { code, set } = useLevel(app.language)`) — ссылки от этого не теряют реактивности, а
+  из `setup` шаблон разворачивает их сам.
+- **Команды** (`ctx.command` и `dispose` лица) — те же функции, что у лица: стабильные ссылки.
+- **Функция без `ctx.command`** (`t`, `can`, `row`) отдаётся обёрткой: её вызов подписывает
+  текущий рендер на все сигналы лица — что она читает внутри, мосту не видно.
+- **Снятие.** Подписки живут в области, где вызван `useLevel` (`setup` компонента), и снимаются с
+  ней. Вызов вне области в разработке — ошибка.
+- **Сервер.** При рендере на сервере ссылки — текущие значения, без подписок.
 - **Граница рантайма.** Лицо уровня другой копии ядра — ошибка `FOREIGN_RUNTIME`.
 
 Работает с любым лицом: уровня приложения (`app.theme`), локального (`useAppLevel`) и уровня вне
-приложения (`createLevel`). Набор полей лица берётся при первом вызове с этим лицом.
+приложения (`createLevel`). Вложенное лицо (`table.selection`) — своим вызовом `useLevel`.
 
 **Signature:**
 ```typescript
-export function useLevel<F extends object>(face: F): LevelValues<F>
+export function useLevel<F extends object>(face: F): LevelRefs<F>
 ```
 
 **Parameters:**
 - `face` — - Лицо уровня.
 
-**Returns:** Вид лица: тот же объект, пока не сменился прочитанный сигнал.
+**Returns:** Вид лица для Vue: только для чтения.
 
 **Examples:**
 
-```tsx
-import { useApp, useLevel } from '@reformer/core/react';
+```ts
+import { defineComponent, h } from 'vue';
+import { useApp, useLevel } from '@reformer/core/vue';
 
-function ThemeSwitch() {
-  const app = useApp();
-  const theme = useLevel(app.theme); // перерисовка — только при смене прочитанного
-  return (
-    <button onClick={() => theme.set(theme.resolved === 'dark' ? 'light' : 'dark')}>
-      {theme.resolved}
-    </button>
-  );
-}
+export const ThemeSwitch = defineComponent({
+  setup() {
+    const { resolved, set } = useLevel(useApp().theme);
+    return () =>
+      h(
+        'button',
+        { onClick: () => set(resolved.value === 'dark' ? 'light' : 'dark') },
+        resolved.value
+      );
+  },
+});
 ```
 
-_Source: src/platforms/react/app/use-level.ts_
+_Source: src/platforms/vue/use-level.ts_
 
 ### useLocalized
 
@@ -23704,6 +24173,48 @@ const address = useSignalSnapshot(model.$.address); // { city, street }
 ```
 
 _Source: src/platforms/react/hooks/useSignalSnapshot.ts_
+
+### useSignalValue
+
+**Kind:** `function`
+
+Значение, вычисленное из сигналов ядра, как `shallowRef` Vue.
+
+`read` исполняется в effect ядра: каждый прочитанный в ней сигнал становится зависимостью, и
+смена любого пересчитывает значение. Первое значение готово сразу — effect ядра синхронный.
+Значение с той же ссылкой перерисовку не вызывает.
+
+- **Область.** Подписка снимается вместе с областью, в которой вызван мост: `setup` компонента
+  или `effectScope`. Вызов вне области в разработке — ошибка: подписку снять было бы некому.
+- **Сервер.** При рендере на сервере (`renderToString`) мост читает значение один раз и effect не
+  заводит: области компонентов серверный рендерер не останавливает.
+- Реактивные значения Vue внутри `read` зависимостями не становятся: читайте в ней сигналы ядра.
+
+**Signature:**
+```typescript
+export function useSignalValue<T>(read: () => T): Readonly<ShallowRef<T>>
+```
+
+**Parameters:**
+- `read` — - Чтение сигналов ядра.
+
+**Returns:** Ссылка только для чтения; пишет в неё один мост.
+
+**Examples:**
+
+```ts
+import { defineComponent, h } from 'vue';
+import { useSignalValue } from '@reformer/core/vue';
+
+export const Total = defineComponent({
+  setup() {
+    const total = useSignalValue(() => cart.model.$.items.value.length);
+    return () => h('span', String(total.value));
+  },
+});
+```
+
+_Source: src/platforms/vue/signals.ts_
 
 ### useStore
 

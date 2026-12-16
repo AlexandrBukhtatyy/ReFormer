@@ -480,6 +480,7 @@ createApp({ levels, plugins: [commandLog] });
 
 ## See also
 
+- `57-vue-angular-bindings.md` — привязки Vue и Angular: провайдер, лица уровней, SSR.
 - `47-custom-level.md` — свой уровень: `defineLevel`, контекст `setup`, токены, хранилище.
 - `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`, `41-resource.md` — готовые уровни.
 - `46-cross-level-rules.md` — правила между уровнями; `40-app-state-store.md` — модель и стор.
