@@ -185,7 +185,12 @@ describe('права с сервера: свой уровень грузит и�
   });
 });
 
-describe('страница таблицы в адресе', () => {
+// Порядок привязок важен для проверки: привязка страницы раньше фильтра без флага воспроизведения
+// не спасла бы страницу — сброс правилом таблицы при записи фильтра шёл бы после записи страницы.
+describe.each([
+  ['фильтр, затем страница', false],
+  ['страница, затем фильтр', true],
+])('страница таблицы в адресе: привязки — %s', (_order, pageFirst) => {
   const ROWS = Array.from({ length: 30 }, (_, index) => ({ id: index + 1, name: `ab-${index}` }));
 
   function tableApp(url: string) {
@@ -206,8 +211,13 @@ describe('страница таблицы в адресе', () => {
         }),
       }),
       rules: (state) => {
-        state.router.bindQuery('q', state.model.$.filters.q, codecs.string, { default: '' });
-        state.router.bindQuery('page', state.model.$.filters.page, codecs.int, { default: 0 });
+        const bindings = [
+          () =>
+            state.router.bindQuery('q', state.model.$.filters.q, codecs.string, { default: '' }),
+          () =>
+            state.router.bindQuery('page', state.model.$.filters.page, codecs.int, { default: 0 }),
+        ];
+        for (const bind of pageFirst ? bindings.reverse() : bindings) bind();
       },
     });
     return { app, history };
