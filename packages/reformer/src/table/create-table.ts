@@ -293,8 +293,6 @@ function setupTable<Row, Id extends string>(
       )
     : clientSource(ctx, options as ClientTableOptions<Row, Id>, state, byId, onIndexKey, onKeys);
 
-  /** `setup` закончен: правила пишут в привязанные поля только после сборки. */
-  let built = false;
   const pageCount = computed(() =>
     Math.max(1, Math.ceil(source.total.value / Math.max(1, state.pageSize.value)))
   );
@@ -336,17 +334,20 @@ function setupTable<Row, Id extends string>(
   // известно: серверный режим — после ответа на те же фильтры, клиентский — на непустом массиве.
   // Иначе страница из адреса обрезалась бы до первой, пока данные не загружены. Серверный режим
   // ограничивает так же запись страницы за последней известной (адрес, модель): запрос уже ушёл за
-  // последней (query), номер страницы догоняет его. Первый прогон эффекта — на сборке, а setup в
-  // привязанные поля не пишет: граница из снимка (гидратация) уже известна, но страница из адреса
-  // ограничивается на старте (onStart ниже). Запрос и без записи идёт за последней страницей.
+  // последней (query), номер страницы догоняет его — правило следит за парой «страница, последняя».
+  // Первый прогон — на сборке, и watchField его пропускает: setup в привязанные поля не пишет.
+  // Граница из снимка (гидратация) известна уже на сборке, но страница из адреса ограничивается на
+  // старте (onStart ниже); запрос и без записи идёт за последней страницей.
   const trimPage = (last: number): void => {
     if (state.pageIndex.peek() > last) state.pageIndex.value = last;
   };
   if (server) {
-    ctx.scope.effect(() => {
-      const last = lastPage.value;
-      if (state.pageIndex.value > last && built && !ctx.replaying) untracked(() => trimPage(last));
-    });
+    watchField(
+      computed(() => [state.pageIndex.value, lastPage.value] as const),
+      ([, last]) => {
+        if (!ctx.replaying) trimPage(last);
+      }
+    );
   } else {
     watchField(lastPage, (last) => {
       if (!ctx.replaying) trimPage(last);
@@ -537,7 +538,6 @@ function setupTable<Row, Id extends string>(
   };
   // Шов для слоёв поверх таблицы (редактирование строк): их состояние — в реестре расширений.
   registerTable(face, ctx.scope);
-  built = true;
   return face;
 }
 
