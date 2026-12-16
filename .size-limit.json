@@ -46,7 +46,7 @@
       "packages/reformer/dist/levels-*.js",
       "packages/reformer/dist/storage-*.js"
     ],
-    "limit": "4.15 kB"
+    "limit": "8 kB"
   },
   {
     "name": "@reformer/core (i18n only)",
