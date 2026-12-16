@@ -9,12 +9,14 @@
  *
  * Вторая копия здесь настоящая: `vi.resetModules()` и повторный импорт модулей ядра, а если пакет
  * собран — ещё и `dist` (отдельный граф модулей). Штамп второй копии — в общем слоте, который
- * читает и `checkRuntime()` guard'а реестра форм.
+ * читает и `checkRuntime()` guard'а реестра форм. Устаревший `dist` — собранный до меток
+ * рантайма — проверку пропускает с причиной в имени теста, а не падает: его объекты меток не несут,
+ * и их не отличить от своих.
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createApp } from '../../src/app/create-app';
 import { assertOwnRuntime, markOwn } from '../../src/app/runtime-check';
@@ -185,10 +187,50 @@ describe('штамп второй копии', () => {
 const distModel = resolve(__dirname, '../../dist/model.js');
 const distApp = resolve(__dirname, '../../dist/app.js');
 
-(existsSync(distModel) && existsSync(distApp) ? describe : describe.skip)(
-  'FOREIGN_RUNTIME — собранный dist как вторая копия',
-  () => {
-    it('модель и приложение из dist для исходников — другая копия ядра', async () => {
+/** Метки рантайма, по которым граница узнаёт объекты другой копии: приложение, фасад, лист. */
+const RUNTIME_MARKS = ['reformer.app', 'reformer.model', 'reformer.model-leaf'];
+
+/** Текст модуля `dist` и его статических импортов из `dist` (чанки). */
+function bundleText(entry: string): string {
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  const visit = (file: string): void => {
+    if (seen.has(file) || !existsSync(file)) return;
+    seen.add(file);
+    const text = readFileSync(file, 'utf8');
+    parts.push(text);
+    for (const [, path] of text.matchAll(/(?:from|import)\s*["'](\.\/[^"']+)["']/g)) {
+      visit(resolve(dirname(file), path!));
+    }
+  };
+  visit(entry);
+  return parts.join('\n');
+}
+
+/** Есть ли в тексте модулей метка `Symbol.for(<ключ>)` — в любых кавычках. */
+const hasMark = (text: string, key: string): boolean =>
+  text.includes(`Symbol.for("${key}")`) || text.includes(`Symbol.for('${key}')`);
+
+/**
+ * Почему `dist` не годится второй копией: не собран или собран до меток рантайма (по содержимому
+ * его модулей). `undefined` — годится.
+ */
+function distSkipReason(): string | undefined {
+  if (!existsSync(distModel) || !existsSync(distApp)) return 'dist не собран';
+  const text = bundleText(distApp) + bundleText(distModel);
+  const missing = RUNTIME_MARKS.filter((mark) => !hasMark(text, mark));
+  return missing.length === 0
+    ? undefined
+    : `dist собран до меток рантайма (${missing.join(', ')}) — пересоберите пакет`;
+}
+
+const skipDist = distSkipReason();
+const DIST_TITLE = 'модель и приложение из dist для исходников — другая копия ядра';
+
+describe('FOREIGN_RUNTIME — собранный dist как вторая копия', () => {
+  it.skipIf(skipDist !== undefined)(
+    skipDist === undefined ? DIST_TITLE : `${DIST_TITLE} (пропуск: ${skipDist})`,
+    async () => {
       const dist = {
         model: (await import(/* @vite-ignore */ pathToFileURL(distModel).href)) as {
           createModel(value: object): { $: { page: object } };
@@ -207,6 +249,6 @@ const distApp = resolve(__dirname, '../../dist/app.js');
       expect(() => createApp({ parent: dist.app.createApp({ start: 'manual' }) as never })).toThrow(
         /FOREIGN_RUNTIME/
       );
-    });
-  }
-);
+    }
+  );
+});
