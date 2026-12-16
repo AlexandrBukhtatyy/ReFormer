@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, type PropType } from 'vue';
-import { createForm, type FormControl, type FormModel } from '@reformer/core';
+import { createForm, type FormBundle, type FormControl, type FormModel } from '@reformer/core';
 import { defineFormBehavior, hideWhen } from '@reformer/core/behaviors';
 import { defineIssueMessages } from '@reformer/core/i18n';
 import { defineValidation, validate } from '@reformer/core/validation';
@@ -291,5 +291,39 @@ describe('useFormBundle', () => {
     unmount();
     expect(stop).toHaveBeenCalledTimes(1);
     expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('форма-уровень: на монтировании запускает её живую часть, а не армирует проверку сам', () => {
+    const start = vi.fn();
+    const stopLive = vi.fn();
+    const live = vi.fn(() => stopLive);
+    let created: FormBundle<Shape> | undefined;
+
+    const Host = defineComponent({
+      setup() {
+        const bundle = useFormBundle(() => {
+          created = createForm<Shape>({
+            initial: initial(),
+            schema,
+            validation: defineValidation<Shape>(({ model }) => {
+              validate(model.$.name, [required({ code: 'name.required' })]);
+            }),
+          });
+          created.validation!.controller.start = start as never;
+          // Ключ живой части формы-уровня (`formBundleLevel` из `@reformer/core/app/form`).
+          Object.defineProperty(created, Symbol.for('reformer.form.live'), { value: live });
+          return created;
+        });
+        return () => h(FormRenderer, { form: bundle });
+      },
+    });
+
+    const { unmount } = mount(Host);
+    expect(live).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+
+    unmount();
+    expect(stopLive).toHaveBeenCalledTimes(1);
+    expect(created).toBeDefined();
   });
 });

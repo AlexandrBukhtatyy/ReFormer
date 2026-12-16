@@ -16,11 +16,30 @@ export interface FormBundleLike {
 }
 
 /**
+ * Ключ живой части формы-уровня (`formBundleLevel` из `@reformer/core/app/form`) на её лице.
+ * `Symbol.for` — тот же ключ, что у ядра, без импорта модуля формы-уровня.
+ */
+const FORM_LIVE = Symbol.for('reformer.form.live');
+
+/**
+ * Живая часть сборки: у формы-уровня — её собственный запуск (поведение, синхронизация строк
+ * массивов, живая проверка; со счётчиком запусков), у остальных форм — живая проверка.
+ */
+function startLive(bundle: FormBundleLike): (() => void) | undefined {
+  const live = (bundle as { [FORM_LIVE]?: () => () => void })[FORM_LIVE];
+  return live ? live() : bundle.validation?.controller.start();
+}
+
+/**
  * Собрать форму один раз на компонент и снять её вместе с ним.
  *
  * Фабрика вызывается в `setup` — один раз. Живая проверка запускается на монтировании (на сервере
  * хук монтирования не исполняется, и стратегия молчит), при снятии компонента останавливается, а
  * сборка снимается: поведение формы, подписки нод и идущие проверки не переживают компонент.
+ *
+ * Форма-уровень (`() => app.create(formBundleLevel(config))`) до монтирования не подписана на
+ * модель: на монтировании хук запускает её живую часть — поведение, синхронизацию строк и живую
+ * проверку, — а не армирует проверку сам.
  *
  * Сборка помечается `markRaw`: реактивность Vue не оборачивает её в прокси, даже если она попадёт
  * в `ref()` или `reactive()`. Ядро сопоставляет ноды и ручки модели по ссылке.
@@ -41,7 +60,7 @@ export function useFormBundle<B extends FormBundleLike>(factory: () => B): B {
   const bundle = markRaw(factory() as B & object) as B;
   let stop: (() => void) | undefined;
   onMounted(() => {
-    stop = bundle.validation?.controller.start();
+    stop = startLive(bundle);
   });
   onScopeDispose(() => {
     stop?.();
