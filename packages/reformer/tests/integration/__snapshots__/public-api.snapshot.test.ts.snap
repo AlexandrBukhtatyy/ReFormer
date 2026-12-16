@@ -655,7 +655,20 @@ exports[`public API — входы сабпатов > PA-02 · ./validators/<п�
 }
 `;
 
-exports[`public API — входы сабпатов > PA-02 · ./vue — имена и виды экспортов 1`] = `{}`;
+exports[`public API — входы сабпатов > PA-02 · ./vue — имена и виды экспортов 1`] = `
+{
+  "LevelRefs": "тип",
+  "provideApp": "функция",
+  "provideLanguage": "функция",
+  "reformerPlugin": "функция",
+  "useApp": "функция",
+  "useAppLevel": "функция",
+  "useCoreComputed": "функция",
+  "useI18n": "функция",
+  "useLevel": "функция",
+  "useSignalValue": "функция",
+}
+`;
 
 exports[`public API — входы сабпатов > PA-03: одно имя в нескольких входах — одно значение либо намеренно разные 1`] = `
 {
@@ -686,6 +699,10 @@ exports[`public API — входы сабпатов > PA-03: одно имя в 
   "syncFields": "./model ./behaviors — разные значения",
   "transformValue": "./model ./behaviors — разные значения",
   "unmarkDerived": ". ./model — одно значение",
+  "useApp": "./react ./vue — разные значения",
+  "useAppLevel": "./react ./vue — разные значения",
+  "useI18n": "./react ./vue — разные значения",
+  "useLevel": "./react ./vue — разные значения",
   "webStorage": "./theme ./language ./app ./persist — одно значение",
 }
 `;

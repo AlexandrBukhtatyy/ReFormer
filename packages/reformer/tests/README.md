@@ -26,6 +26,7 @@ tests/
 ├── perf/             # бенчи времени (*.bench.ts): npm run bench, в npm test не входят
 ├── persist/          # сохранение в хранилище          → src/persist/
 ├── types/            # сквозные compile-time проверки (*.type-test.ts)
+├── vue/              # привязка к Vue: мост, приложение, SSR → src/platforms/vue/
 └── test-utils/       # общие помощники — см. test-utils/README.md
 ```
 
@@ -35,7 +36,8 @@ tests/
 ## Окружения
 
 - **node** — по умолчанию.
-- **happy-dom** — React-хуки и провайдеры, которым нужны эффекты, монтаж и размонтирование.
+- **happy-dom** — React-хуки и провайдеры, которым нужны эффекты, монтаж и размонтирование;
+  компоненты Vue (`test-utils/vue`: `mountVue`, `errorInSetup`).
   Первая строка файла — `// @vitest-environment happy-dom`; в теле — `afterEach(cleanup)` из
   `test-utils/react` (глобалов vitest в пакете нет, автоочистка testing-library сама не включится).
   Помощники: `renderHookCounting` (счётчик рендеров), `StrictWrapper`.
