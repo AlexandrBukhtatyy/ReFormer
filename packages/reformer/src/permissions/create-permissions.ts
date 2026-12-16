@@ -98,6 +98,25 @@ const matches = (value: string | readonly string[], wanted: string, wildcard: st
     ? value === wanted || value === wildcard
     : value.includes(wanted) || value.includes(wildcard);
 
+/** Действие или тип правила из снимка: строка или список. */
+const isNames = (value: unknown): boolean => typeof value === 'string' || Array.isArray(value);
+
+/**
+ * Годится ли элемент снимка в правило: то, что читает проверка, — нужного вида. Условия `when` в
+ * правилах снимка не бывает (функцию в него не перенести), поэтому её наличие — тоже порча.
+ */
+const isRule = (value: unknown): value is PermissionRule => {
+  const rule = value as Partial<PermissionRule> | null;
+  return (
+    typeof rule === 'object' &&
+    rule !== null &&
+    isNames(rule.action) &&
+    isNames(rule.subject) &&
+    (!rule.fields || Array.isArray(rule.fields)) &&
+    !rule.when
+  );
+};
+
 /**
  * Определение уровня прав для приложения. Вне приложения — {@link createPermissions}, это то же
  * самое.
@@ -185,7 +204,9 @@ export const permissionsLevel = defineLevel<
         }
         return null;
       },
-      parse: (raw) => (Array.isArray(raw) ? (raw as readonly PermissionRule[]) : undefined),
+      // Испорченный элемент (не объект, без действия или типа) отвергает снимок целиком: выбросить
+      // один элемент — значит, может быть, потерять запрет и показать лишнее.
+      parse: (raw) => (Array.isArray(raw) && raw.every(isRule) ? raw : undefined),
     });
 
     const explain = (

@@ -15,6 +15,7 @@
  *   правил опций, а правила опций остаются.
  * - Снимок SSR: в снимок идут только правила `set` и гидратируются; правила опций — код, сервер и
  *   клиент строят их сами. Правила `set` с условием `when` — в снимке `null` и предупреждение.
+ *   Испорченное правило в снимке отвергает его целиком.
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -556,6 +557,49 @@ describe('снимок SSR', () => {
     app.hydrate({ v: 1, levels: { permissions: { rules: 'испорчено' } } });
     expect(app.permissions.rules.value).toEqual(data);
     app.dispose();
+  });
+
+  it('испорченное правило в снимке отвергает снимок целиком: проверка не падает', () => {
+    const loaded: PermissionRule[] = [{ action: 'read', subject: 'Article' }];
+    const corrupted: unknown[] = [
+      [null],
+      ['read'],
+      [{ subject: 'Article' }],
+      [{ action: 1, subject: 'Article' }],
+      [{ action: 'read', subject: null }],
+      [{ action: 'read', subject: 'Article', fields: 'title' }],
+      [{ action: 'read', subject: 'Article', when: 'own' }],
+      // Годный элемент рядом с испорченным не спасает снимок: запрет мог быть в испорченном.
+      [
+        { action: 'manage', subject: 'all' },
+        { action: 'delete', inverted: true },
+      ],
+    ];
+    for (const rules of corrupted) {
+      const client = createApp({
+        levels: () => ({ permissions: permissionsLevel() }),
+        initialState: { v: 1, levels: { permissions: { rules } } },
+      });
+      expect(client.permissions.rules.value).toEqual([]);
+      expect(client.permissions.can('read', 'Article')).toBe(false);
+      client.permissions.set(loaded);
+      client.hydrate({ v: 1, levels: { permissions: { rules } } });
+      expect(client.permissions.rules.value).toEqual(loaded);
+      client.dispose();
+    }
+    // Годные правила, в том числе с полями null из JSON, гидратируются.
+    const valid = [
+      { action: ['read', 'update'], subject: 'Article', fields: null },
+      { action: 'update', subject: ['Article'], fields: ['title'], inverted: true, reason: 'Нет' },
+    ];
+    const client = createApp({
+      levels: () => ({ permissions: permissionsLevel() }),
+      initialState: { v: 1, levels: { permissions: { rules: valid } } },
+    });
+    expect(client.permissions.rules.value).toEqual(valid);
+    expect(client.permissions.can('update', 'Article', 'title')).toBe(false);
+    expect(client.permissions.can('update', 'Article', 'body')).toBe(true);
+    client.dispose();
   });
 
   it('живая гидратация с условиями в опциях: правила set — те, что были до перемотки', () => {
