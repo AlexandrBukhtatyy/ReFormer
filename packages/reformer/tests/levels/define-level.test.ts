@@ -402,6 +402,30 @@ describe('resolveEnv — окружение с умолчаниями', () => {
     expect(fired).toHaveBeenCalledTimes(1);
   });
 
+  it('системные часы: задержка дольше 2^31 − 1 мс — частями, без срабатывания раньше срока', () => {
+    // Таймеры vitest, как и среда, ставят 1 мс вместо задержки дольше предела.
+    vi.useFakeTimers({ now: 0 });
+    const { clock } = resolveEnv();
+    const month = 30 * 24 * 60 * 60 * 1000;
+    const fired = vi.fn();
+    clock.setTimeout(fired, month);
+    vi.advanceTimersByTime(2 ** 31 - 1);
+    expect(fired).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(month - 2 ** 31);
+    expect(fired).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(fired).toHaveBeenCalledTimes(1);
+
+    // Отмена после первой части снимает и оставшуюся.
+    const late = vi.fn();
+    const cancel = clock.setTimeout(late, 3 * 2 ** 31);
+    vi.advanceTimersByTime(2 ** 31);
+    cancel();
+    vi.advanceTimersByTime(4 * 2 ** 31);
+    expect(late).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('fetch по умолчанию — глобальный на момент вызова', async () => {
     const env = resolveEnv();
     const fetchStub = vi.fn(async () => new Response('ok'));

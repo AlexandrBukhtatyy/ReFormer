@@ -682,6 +682,37 @@ describe('auth — обновление заранее по часам окру�
     level.dispose();
   });
 
+  it('сессия на месяц на системных часах: ни шквала обновлений, ни выхода сразу после входа', async () => {
+    // Таймеры vitest, как и среда, ставят 1 мс вместо задержки дольше 2^31 − 1 мс.
+    vi.useFakeTimers({ now: 0 });
+    try {
+      const month = 30 * 24 * 60 * 60 * 1000;
+      const manual = manualTransport();
+      const level = auth({ transport: manual.transport });
+      await signIn(level, manual, sessionOf('a1', month));
+      vi.advanceTimersByTime(200);
+      expect(manual.refresh).toHaveLength(0);
+      vi.advanceTimersByTime(month - 30_000 - 201);
+      expect(manual.refresh).toHaveLength(0);
+      vi.advanceTimersByTime(1);
+      expect(manual.refresh).toHaveLength(1);
+      level.dispose();
+
+      const plain = manualTransport({ refresh: false });
+      const cookie = auth({ transport: plain.transport });
+      await signIn(cookie, plain, sessionOf('b1', Date.now() + month));
+      vi.advanceTimersByTime(30);
+      expect(cookie.status.value).toBe('authenticated');
+      vi.advanceTimersByTime(month - 31);
+      expect(cookie.status.value).toBe('authenticated');
+      vi.advanceTimersByTime(1);
+      expect(cookie.status.value).toBe('anonymous');
+      cookie.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('сессия, истёкшая по часам клиента уже при получении, — без таймера: срок проверяет сервер', async () => {
     const clock = manualClock();
     clock.advance(600_000); // часы клиента впереди сервера

@@ -19,7 +19,9 @@ export interface Clock {
   /** Текущее время, мс с начала эпохи. */
   now(): number;
   /**
-   * Вызвать `callback` через `ms` миллисекунд.
+   * Вызвать `callback` через `ms` миллисекунд — и через долгую задержку тоже. Таймер среды держит
+   * не больше 2^31 − 1 мс (около 24.8 дня), а дольше срабатывает почти сразу: системные часы ставят
+   * его частями, свои часы над таймером среды должны делать так же.
    *
    * @returns Отмена вызова.
    */
@@ -44,11 +46,22 @@ export interface AppEnv {
   readonly document: Document | null;
 }
 
+/** Самая долгая задержка таймера среды: дольше браузеры и Node ставят 1 мс. */
+const LONGEST_DELAY = 2 ** 31 - 1;
+
 /** Системные часы: `Date.now` и таймеры среды. */
 const systemClock: Clock = {
   now: () => Date.now(),
   setTimeout(callback, ms) {
-    const timer = setTimeout(callback, ms);
+    let timer: ReturnType<typeof setTimeout>;
+    // Долгая задержка идёт частями не длиннее предела: иначе таймер сработал бы сразу.
+    const wait = (left: number): void => {
+      timer = setTimeout(
+        left > LONGEST_DELAY ? () => wait(left - LONGEST_DELAY) : callback,
+        Math.min(left, LONGEST_DELAY)
+      );
+    };
+    wait(ms);
     return () => clearTimeout(timer);
   },
 };
