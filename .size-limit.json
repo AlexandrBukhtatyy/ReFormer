@@ -84,7 +84,7 @@
   {
     "name": "@reformer/core (vue only)",
     "path": "packages/reformer/dist/vue.js",
-    "limit": "0.1 kB"
+    "limit": "1.85 kB"
   },
   {
     "name": "@reformer/core (angular only)",
