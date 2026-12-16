@@ -38,9 +38,21 @@ export interface FormBundleLike {
   dispose?(): void;
 }
 
-/** Живая проверка армируется в эффекте: на сервере эффекты не выполняются, и стратегия молчит. */
-const startLiveValidation = (bundle: FormBundleLike): (() => void) | undefined =>
-  bundle.validation?.controller.start();
+/**
+ * Ключ живой части формы-уровня (`formBundleLevel` из `@reformer/core/app/form`) на её лице.
+ * `Symbol.for` — тот же ключ без импорта модуля формы-уровня.
+ */
+const FORM_LIVE = Symbol.for('reformer.form.live');
+
+/**
+ * Живая часть запускается в эффекте: на сервере эффекты не выполняются, и стратегия молчит.
+ * Форма-уровень запускает её сама — поведение, синхронизацию строк и живую проверку, со счётчиком
+ * запусков; остальным формам хук армирует живую проверку.
+ */
+const startLive = (bundle: FormBundleLike): (() => void) | undefined => {
+  const live = (bundle as { [FORM_LIVE]?: () => () => void })[FORM_LIVE];
+  return live ? live() : bundle.validation?.controller.start();
+};
 
 /**
  * Собрать форму один раз и держать её стабильной; живую стратегию валидации армировать в эффекте
@@ -72,7 +84,21 @@ const startLiveValidation = (bundle: FormBundleLike): (() => void) | undefined =
  * сборщик мусора. В production инициализатор вызывается один раз и утечки нет. Побочные эффекты
  * на создание (запрос данных в фабрике или в `setup`) в разработке поэтому тоже срабатывают
  * дважды — запускайте их из поведения формы или из эффекта компонента.
+ *
+ * **Форма-уровень.** Если фабрика вернула форму, собранную уровнем (`formBundleLevel` из
+ * `@reformer/core/app/form`, например `() => app.create(formBundleLevel(config))`), хук в эффекте
+ * запускает её живую часть — поведение, синхронизацию строк массивов и живую проверку, — а не
+ * армирует проверку сам. Такая форма до запуска не подписана на модель, поэтому выброшенный
+ * `StrictMode` экземпляр подписок не оставляет — если приложение не запускает его само (уровень,
+ * созданный в запущенном приложении, стартует сразу).
+ *
+ * @example Форма-уровень над моделью приложения
+ * ```tsx
+ * const profile = useFormBundle(() =>
+ *   app.create(formBundleLevel({ model: app.model.profile, schema: profileSchema }))
+ * );
+ * ```
  */
 export function useFormBundle<B extends FormBundleLike>(factory: () => B): B {
-  return useOwned(factory, startLiveValidation);
+  return useOwned(factory, startLive);
 }
