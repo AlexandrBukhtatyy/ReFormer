@@ -30,7 +30,7 @@ const Local = defineComponent({
   props: { local: { type: Object as PropType<LocalOptions>, required: true } },
   setup(props) {
     const { count } = useLevel(useAppLevel(props.local.spec, { key: props.local.key }));
-    return () => h('span', { 'data-local': String(count.value) });
+    return () => h('span', { 'data-local': '' }, String(count.value));
   },
 });
 
@@ -39,10 +39,13 @@ const Probe = defineComponent({
   props: { options: { type: Object as PropType<ProbeOptions>, required: true } },
   setup(props) {
     const { count } = useLevel(useApp<ContractApp>().counter);
-    return () =>
-      h('div', { 'data-probe': '', 'data-count': String(count.value) }, [
+    return () => {
+      props.options.onRender?.(count.value);
+      return h('div', { 'data-probe': '' }, [
+        h('span', { 'data-count': '' }, String(count.value)),
         props.options.local ? h(Local, { local: props.options.local }) : null,
       ]);
+    };
   },
 });
 
@@ -82,8 +85,8 @@ export const vueAdapter: BindingAdapter = {
   },
   ssr: {
     render: (app) => renderToString(createSSRApp(root(app))),
-    async hydrate(container, app) {
-      const vueApp = createSSRApp(root(app));
+    async hydrate(container, app, options) {
+      const vueApp = createSSRApp(root(app, options));
       vueApp.mount(container);
       return mounted(container, vueApp);
     },

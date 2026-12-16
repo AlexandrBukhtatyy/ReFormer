@@ -20,15 +20,17 @@ import type { ContractApp } from '../contract/fixture';
 /** Локальный уровень зонда. */
 function Local({ local }: { local: NonNullable<ProbeOptions['local']> }): ReactNode {
   const face = useAppLevel(local.spec, { key: local.key });
-  return createElement('span', { 'data-local': String(useLevel(face).count) });
+  return createElement('span', { 'data-local': '' }, String(useLevel(face).count));
 }
 
 /** Зонд: `count` лица `app.counter` и, если задан, локальный уровень. */
 function Probe({ options }: { options: ProbeOptions }): ReactNode {
   const counter = useLevel(useApp<ContractApp>().counter);
+  options.onRender?.(counter.count);
   return createElement(
     'div',
-    { 'data-probe': '', 'data-count': String(counter.count) },
+    { 'data-probe': '' },
+    createElement('span', { 'data-count': '' }, String(counter.count)),
     options.local ? createElement(Local, { local: options.local }) : null
   );
 }
@@ -65,10 +67,10 @@ export const reactAdapter: BindingAdapter = {
   },
   ssr: {
     render: async (app) => renderToString(tree(app)),
-    async hydrate(container, app) {
+    async hydrate(container, app, options) {
       let root!: Root;
       await act(async () => {
-        root = hydrateRoot(container, tree(app), {
+        root = hydrateRoot(container, tree(app, options), {
           onRecoverableError: (error) => console.error('hydration mismatch', error),
         });
       });

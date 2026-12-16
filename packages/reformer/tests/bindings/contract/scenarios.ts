@@ -24,13 +24,12 @@ import type { AppState } from '../../../src/app/types';
 import type { BindingAdapter, MountedProbe } from './adapter';
 import { counterLevel, createContractApp } from './fixture';
 
-/** Значение атрибута зонда. */
-const attribute = (probe: MountedProbe, selector: string, name: string): string | null =>
-  (selector === '' ? probe.root : probe.root.querySelector(selector))?.getAttribute(name) ?? null;
+/** Текст элемента зонда; `null` — элемента нет. */
+const textOf = (probe: MountedProbe, selector: string): string | null =>
+  probe.root.querySelector(selector)?.textContent ?? null;
 
-const countOf = (probe: MountedProbe): string | null => attribute(probe, '', 'data-count');
-const localOf = (probe: MountedProbe): string | null =>
-  attribute(probe, '[data-local]', 'data-local');
+const countOf = (probe: MountedProbe): string | null => textOf(probe, '[data-count]');
+const localOf = (probe: MountedProbe): string | null => textOf(probe, '[data-local]');
 
 /** Остановки и снятия локальных уровней точек монтирования (`remote-<номер>`) в журнале. */
 const endsOfLocals = (log: readonly string[]): string[] =>
@@ -110,6 +109,7 @@ export function describeBindingContract(adapter: BindingAdapter): void {
         const server = createContractApp({ ssr: true });
         server.counter.count.value = 5;
         const html = await ssr!.render(server as unknown as AppState);
+        expect(html).toMatch(/data-count[^>]*>5</);
         const state = server.snapshot();
         server.dispose();
 
@@ -126,8 +126,13 @@ export function describeBindingContract(adapter: BindingAdapter): void {
         const log: string[] = [];
         // Клиент восстанавливает своё значение в onStart: первый кадр обязан быть серверным.
         const client = createContractApp({ log, restored: 7, initialState: state });
-        const probe = await ssr!.hydrate(container, client as unknown as AppState);
+        // Первый кадр — по наблюдению зонда, а не по DOM: фреймворк мог не исправить разметку.
+        const frames: Array<{ count: number; status: string }> = [];
+        const probe = await ssr!.hydrate(container, client as unknown as AppState, {
+          onRender: (count) => frames.push({ count, status: client.inspect().status }),
+        });
         expect(warnings).toEqual([]);
+        expect(frames[0]).toEqual({ count: 5, status: 'idle' });
         expect(log).toEqual(['start counter']);
         await probe.settle();
         expect(countOf(probe)).toBe('7');

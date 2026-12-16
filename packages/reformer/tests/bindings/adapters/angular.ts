@@ -39,13 +39,19 @@ class ProbeComponent {
   protected readonly local = this.options.local
     ? injectLevel(injectAppLevel(this.options.local.spec, { key: this.options.local.key }))
     : null;
+
+  /** Значение для шаблона: сначала — наблюдателю отрисовки сценария. */
+  protected rendered(count: number): number {
+    this.options.onRender?.(count);
+    return count;
+  }
 }
 
 Component({
   selector: 'reformer-contract-probe',
   template:
-    '<div data-probe [attr.data-count]="counter.count()">' +
-    '@if (local) {<span [attr.data-local]="local.count()"></span>}' +
+    '<div data-probe><span data-count>{{ rendered(counter.count()) }}</span>' +
+    '@if (local) {<span data-local>{{ local.count() }}</span>}' +
     '</div>',
 })(ProbeComponent);
 

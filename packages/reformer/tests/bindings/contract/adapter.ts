@@ -10,15 +10,21 @@
  * `provideReformerApp`) с разметкой:
  *
  * ```html
- * <div data-probe data-count="{app.counter.count}">
- *   <span data-local="{локальный.count}"></span>  <!-- только с options.local -->
+ * <div data-probe>
+ *   <span data-count>{app.counter.count}</span>
+ *   <span data-local>{локальный.count}</span>  <!-- только с options.local -->
  * </div>
  * ```
  *
- * - `data-count` — значение `count` лица `app.counter`, прочитанное привязкой лица уровня
+ * - `[data-count]` — значение `count` лица `app.counter`, прочитанное привязкой лица уровня
  *   (`useLevel`, `injectLevel` и т. п.): смена сигнала обязана перерисовать зонд.
- * - `data-local` — значение `count` локального уровня, который зонд создал привязкой локального
- *   уровня (`useAppLevel` и т. п.) из `options.local.spec` с ключом `options.local.key`.
+ * - `[data-local]` — значение `count` локального уровня, который создал дочерний компонент зонда
+ *   привязкой локального уровня (`useAppLevel` и т. п.) из `options.local.spec` с ключом
+ *   `options.local.key`.
+ *
+ * Значения — текстом, а не атрибутами: о расхождении текста при гидратации сообщают все
+ * фреймворки, а Vue `data-*`-атрибуты при гидратации не сверяет и не исправляет — расхождение
+ * первого кадра в атрибуте прошло бы молча.
  *
  * **Как подключить привязку.** Адаптер — модуль `tests/bindings/adapters/<фреймворк>`, который
  * экспортирует {@link BindingAdapter} (образец — `adapters/react.tsx`). Тест
@@ -35,8 +41,16 @@ import type { CounterFace } from './fixture';
 
 /** Что смонтировать в зонде сверх чтения `app.counter`. */
 export interface ProbeOptions {
-  /** Локальный уровень зонда: создаётся привязкой локального уровня и снимается с зондом. */
+  /** Локальный уровень зонда: создаётся привязкой локального уровня и снимается с компонентом. */
   readonly local?: { readonly spec: LevelSpec<CounterFace>; readonly key?: string };
+  /**
+   * Наблюдатель отрисовки: зонд зовёт его в своей функции отрисовки с `count`, который
+   * отрисовывает. По первому вызову сценарий видит первый кадр — значение и состояние приложения
+   * в момент отрисовки — независимо от того, исправил ли фреймворк DOM позже. Вызовов может быть
+   * больше, чем отрисовок (Angular в разработке повторяет проверку шаблона): сценарии смотрят
+   * первый.
+   */
+  readonly onRender?: (count: number) => void;
 }
 
 /** Смонтированный зонд. */
@@ -63,13 +77,17 @@ export interface BindingAdapter {
   mount(app: AppState, options?: ProbeOptions): Promise<MountedProbe>;
   /** SSR и гидратация — для привязок, которые их умеют. */
   readonly ssr?: {
-    /** HTML зонда, отрисованного на сервере над приложением с `env: { ssr: true }`. */
+    /** HTML зонда без локального уровня, отрисованного на сервере над приложением `ssr: true`. */
     render(app: AppState): Promise<string>;
     /**
      * Гидратировать зонд поверх HTML в `container` приложением со снимком сервера. Предупреждения
      * фреймворка о расхождении гидратации пишутся в `console.error` или `console.warn` —
-     * сценарий их считает.
+     * сценарий их считает. Разметка — как у `render`: без локального уровня.
      */
-    hydrate(container: HTMLElement, app: AppState): Promise<MountedProbe>;
+    hydrate(
+      container: HTMLElement,
+      app: AppState,
+      options?: Omit<ProbeOptions, 'local'>
+    ): Promise<MountedProbe>;
   };
 }
