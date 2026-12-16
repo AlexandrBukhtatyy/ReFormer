@@ -7,8 +7,9 @@
  * - Реализация с уточнёнными типами (пользователь, данные входа, имена маршрутов, тип объекта
  *   правила) подходит под лицо токена: `provides` её принимает.
  * - Типы лиц держат контракт: текст уведомления — строка или ключ, `info` не принимает вид,
- *   `promise` отдаёт результат операции, кодек `bindQuery` сверяется с полем, итоги навигации и
- *   статусы входа — закрытые множества.
+ *   `promise` отдаёт результат операции, кодек и значение без параметра `bindQuery`
+ *   (обязательное: из поля его не взять) сверяются с полем, итоги навигации и статусы входа —
+ *   закрытые множества.
  */
 
 import { expectTypeOf } from 'vitest';
@@ -210,10 +211,16 @@ export function levelTokensTypeChecks(): void {
     parse: (raw) => (/^\d+$/.test(raw) ? Number(raw) : undefined),
     format: (value) => String(value),
   };
-  expectTypeOf(router.bindQuery('page', page, int)).toEqualTypeOf<() => void>();
+  expectTypeOf(router.bindQuery('page', page, int, { default: 0 })).toEqualTypeOf<() => void>();
+  // @ts-expect-error — значение без параметра обязательно: из поля его не взять
+  router.bindQuery('page', page, int);
+  // @ts-expect-error — значение без параметра обязательно и в настройках
+  router.bindQuery('page', page, int, { replace: true });
+  // @ts-expect-error — значение без параметра — значение поля
+  router.bindQuery('page', page, int, { default: '0' });
   const text: Codec<string> = { parse: (raw) => raw, format: (value) => value };
   // @ts-expect-error — кодек строки к числовому полю
-  router.bindQuery('page', page, text);
+  router.bindQuery('page', page, text, { default: '0' });
   const billingRoutes: readonly RouteDef<'invoices'>[] = [{ name: 'invoices', path: '/invoices' }];
   const billing = router.scope('/billing', { routes: billingRoutes });
   expectTypeOf(billing).toEqualTypeOf<RouterState<'invoices'>>();
@@ -223,7 +230,7 @@ export function levelTokensTypeChecks(): void {
   >();
   expectTypeOf<Parameters<RouterState['block']>[0]>().toEqualTypeOf<NavigationBlocker>();
   expectTypeOf<Parameters<RouterState['bindQuery']>[3]>().toEqualTypeOf<
-    BindQueryOptions<unknown> | undefined
+    BindQueryOptions<unknown>
   >();
   expectTypeOf<Parameters<RouterState['scope']>[1]>().toEqualTypeOf<
     RouterScopeOptions | undefined
