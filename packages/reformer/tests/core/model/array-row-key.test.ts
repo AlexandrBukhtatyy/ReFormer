@@ -414,6 +414,32 @@ describe('запись массива с тем же составом и зна�
     expect(array.count).toBe(0);
   });
 
+  it('без ключа: строка-лист с записанным объектом собирается группой, как при любой записи', () => {
+    type Handle = { value: unknown; __kind?: string };
+    const model = createModel({ items: arrayOf<{ a: number } | null>(null, [null]) });
+    const handles = model.$.items as unknown as Handle[];
+    handles[0].value = { a: 1 };
+    expect(handles[0].__kind).toBeUndefined();
+
+    model.$.items.value = [{ a: 1 }];
+
+    expect(handles[0].__kind).toBe('group');
+    expect(model.get().items).toEqual([{ a: 1 }]);
+  });
+
+  it('без ключа: вид строк вложенного массива сверяется тоже', () => {
+    type Handle = { value: unknown; __kind?: string };
+    const model = createModel({
+      rows: arrayOf<{ tags: ({ a: number } | null)[] }>(null, [{ tags: [null] }]),
+    });
+    const tags = (): Handle[] => (model.$.rows as unknown as Array<{ tags: Handle[] }>)[0].tags;
+    tags()[0].value = { a: 1 };
+
+    model.$.rows.value = [{ tags: [{ a: 1 }] }];
+
+    expect(tags()[0].__kind).toBe('group');
+  });
+
   it('clear пустого массива подписчиков не будит', () => {
     const model = plain();
     const array = notifications(model.$.users);

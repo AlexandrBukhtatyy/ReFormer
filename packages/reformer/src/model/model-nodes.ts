@@ -1022,7 +1022,10 @@ export class ModelArrayNode {
    * сверка оставила, принимает своё значение. Тот же состав и значения не пишутся вовсе.
    *
    * Массив с ключом сверяет строки по ключу ({@link reconcile}). Без ключа строки собираются
-   * заново, а прежние снимаются ({@link drop}). @internal
+   * заново, а прежние снимаются ({@link drop}). Запись без ключа пропускается, только если у строк
+   * прежние и значения, и вид узлов ({@link sameShape}): строка-лист, в которую записали объект
+   * (строка начата с `null`), собирается группой, как при любой записи массива, — дерево не
+   * зависит от истории записей. @internal
    */
   assign(value: unknown): void {
     const blank = this.template();
@@ -1034,7 +1037,7 @@ export class ModelArrayNode {
       this.reconcile(rows, key);
       return;
     }
-    if (deepEqual(this.peek(), rows)) return;
+    if (sameShape(this, rows, true) && deepEqual(this.peek(), rows)) return;
     const previous = this.items.peek();
     this.items.replace(rows.map((v, i) => this.build(v, i)));
     this.drop(previous, true);
@@ -1115,9 +1118,20 @@ export class ModelArrayNode {
  * Тот же ли вид у узла, что собрала бы из значения новая строка: массив — из массива, группа — из
  * объекта с тем же набором полей той же формы, лист — из остального. Строку другой формы сверка
  * собирает заново — так запись с ключом даёт то же дерево, что и без ключа.
+ *
+ * @param deep - Сверять и строки вложенных массивов: их число и вид каждой. Без этого вложенный
+ *   массив сверяет свои строки сам, когда в него пишут значение.
  */
-function sameShape(node: ModelNode, value: unknown): boolean {
-  if (node.kind === 'array') return Array.isArray(value);
+function sameShape(node: ModelNode, value: unknown, deep = false): boolean {
+  if (node.kind === 'array') {
+    if (!Array.isArray(value)) return false;
+    const rows = node.items.peek();
+    return (
+      !deep ||
+      (rows.length === value.length &&
+        rows.every((row, index) => sameShape(row, value[index], true)))
+    );
+  }
   if (node.kind === 'leaf') return !Array.isArray(value) && !isPlainObject(value);
   if (!isPlainObject(value)) return false;
   const keys = Object.keys(value);
@@ -1125,7 +1139,7 @@ function sameShape(node: ModelNode, value: unknown): boolean {
     keys.length === node.children.size &&
     keys.every((key) => {
       const child = node.children.get(key);
-      return child !== undefined && sameShape(child, value[key]);
+      return child !== undefined && sameShape(child, value[key], deep);
     })
   );
 }
