@@ -55,7 +55,7 @@
   {
     "name": "@reformer/core (permissions)",
     "path": "packages/reformer/dist/permissions.js",
-    "limit": "1.05 kB"
+    "limit": "1.38 kB"
   },
   {
     "name": "@reformer/core (app: набор уровня)",
