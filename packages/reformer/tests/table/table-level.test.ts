@@ -99,6 +99,70 @@ describe('tableLevel — чистый setup', () => {
     level.dispose();
   });
 
+  it('серверный режим из снимка: число строк известно на сборке, а страница меняется только на старте', async () => {
+    const server = controlledProvider();
+    const onServer = build(
+      { dataProvider: server.dataProvider, columns: COLUMNS, getRowKey: (u) => u.id, pageSize: 2 },
+      { env: { ssr: true } }
+    );
+    onServer.load();
+    await flushMicrotasks();
+    await server.respond(0, USERS.slice(0, 2), 5);
+    const snapshot = snapshotLevel(onServer);
+    onServer.dispose();
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const client = controlledProvider();
+    const pageIndex = signal(7);
+    const writes: number[] = [];
+    const stopWatch = pageIndex.subscribe((value) => writes.push(value));
+    const level = build(
+      {
+        dataProvider: client.dataProvider,
+        columns: COLUMNS,
+        getRowKey: (u) => u.id,
+        pageSize: 2,
+        state: { pageIndex },
+      },
+      { snapshot: JSON.parse(JSON.stringify(snapshot)) as Record<string, unknown> }
+    );
+    // Сборка: граница из снимка уже известна, но setup в привязанное поле не пишет.
+    expect(pageIndex.value).toBe(7);
+    expect(writes).toEqual([7]);
+    expect(warn).not.toHaveBeenCalled();
+    level.start();
+    expect(writes).toEqual([7, 2]);
+    await flushMicrotasks();
+    expect(client.calls.map((call) => call.query.pagination.pageIndex)).toEqual([2]);
+    stopWatch();
+    level.dispose();
+    warn.mockRestore();
+  });
+
+  it('серверный режим на сервере: страница за пределами данных — на последнюю по ответу', async () => {
+    // На сервере старта нет: номер страницы догоняет ответ сразу, и HTML показывает страницу,
+    // строки которой отрисованы.
+    const server = controlledProvider();
+    const pageIndex = signal(7);
+    const level = build(
+      {
+        dataProvider: server.dataProvider,
+        columns: COLUMNS,
+        getRowKey: (u) => u.id,
+        pageSize: 2,
+        state: { pageIndex },
+      },
+      { env: { ssr: true } }
+    );
+    level.load();
+    await flushMicrotasks();
+    await server.respond(0, [], 5);
+    expect(pageIndex.value).toBe(2);
+    await flushMicrotasks();
+    expect(server.calls.map((call) => call.query.pagination.pageIndex)).toEqual([7, 2]);
+    level.dispose();
+  });
+
   it('на сервере onStart нет: привязанная страница не тронута, хранилище и DOM не нужны', () => {
     const model = createModel({ page: 99 });
     const t = createLevel(
