@@ -16,20 +16,27 @@
  * - серверная таблица отдаёт загруженную страницу в снимке, клиент её не перезапрашивает;
  * - `settled({ timeout })` отпускает при висящей загрузке, недогруженное уходит в снимок как
  *   `loading` и догружается на клиенте, а `dispose()` отменяет запрос;
- * - два приложения разных запросов идут параллельно и не ждут друг друга.
+ * - два приложения разных запросов идут параллельно и не ждут друг друга;
+ * - маршрутизатор: защищённый маршрут без входа — 302 на вход с `next`, адрес без маршрута — 404;
+ *   клиент гидратируется с тем же адресом и страницей из него, ничего не записав в историю.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { signal } from '@preact/signals-core';
+import { effect, signal } from '@preact/signals-core';
 import { createApp } from '../../src/app/create-app';
 import { readSnapshot, serializeSnapshot } from '../../src/app/snapshot-codec';
 import type { AppSnapshot } from '../../src/app/types';
+import { authLevel } from '../../src/auth/create-auth';
+import type { AuthTransport } from '../../src/auth/token';
 import { defineLevel } from '../../src/levels/define-level';
 import type { AppEnv, Clock } from '../../src/levels/env';
 import { createForm } from '../../src/form/form-bundle';
 import { watchField } from '../../src/model/behaviors-value';
 import type { Model } from '../../src/model/types';
 import { resourceLevel } from '../../src/resource/resource';
+import { codecs } from '../../src/router/codecs';
+import { routerLevel } from '../../src/router/create-router';
+import { memoryHistory } from '../../src/router/history';
 import { tableLevel } from '../../src/table/create-table';
 import type { TablePage, TableQuery } from '../../src/table/types';
 import { flushMicrotasks } from '../test-utils/async';
@@ -374,5 +381,85 @@ describe('SSR — два запроса параллельно', () => {
     const second = make();
     first.model.user.since.setFullYear(2000);
     expect(second.model.user.since.getFullYear()).toBe(1970);
+  });
+});
+
+describe('SSR — маршрутизатор: 302 и 404', () => {
+  const routes = [
+    { name: 'home', path: '/' },
+    { name: 'login', path: '/login' },
+    { name: 'orders', path: '/orders', meta: { auth: true } },
+  ] as const;
+
+  /** Сеть запроса: сессия по cookie — пользователь или 401. */
+  const fetchWith =
+    (cookie: string | null): typeof fetch =>
+    async () =>
+      cookie
+        ? new Response(JSON.stringify({ id: 1, name: cookie }), { status: 200 })
+        : new Response(null, { status: 401 });
+
+  const transport: AuthTransport<User> = {
+    login: async () => ({ session: {} }),
+    restore: async (call) => {
+      const response = await call.fetch('/api/auth/session', { signal: call.signal });
+      return response.ok ? { session: {}, user: (await response.json()) as User } : null;
+    },
+  };
+
+  /** Приложение запроса и клиента: вход, маршрутизатор и страница списка в адресе. */
+  const routedApp = (url: string, cookie: string | null, initialState?: AppSnapshot) =>
+    createApp({
+      model: { filters: { page: 0 } },
+      levels: () => ({
+        auth: authLevel({ transport, channel: null }),
+        router: routerLevel({ routes, history: memoryHistory(url) }),
+      }),
+      rules: (app) => {
+        app.router.bindQuery('page', app.model.$.filters.page, codecs.int, { default: 0 });
+      },
+      env: { ssr: !initialState, fetch: fetchWith(cookie) },
+      initialState,
+    });
+
+  /** Ответ сервера: 302 на адрес защиты, 404 без маршрута, иначе 200 с HTML. */
+  async function respond(url: string, cookie: string | null) {
+    const app = routedApp(url, cookie);
+    await app.ready;
+    await app.settled({ timeout: 2000 });
+    const location = app.router.redirect.value;
+    const status = location ? 302 : app.router.notFound.value ? 404 : 200;
+    const html = status === 200 ? serializeSnapshot(app.snapshot()) : '';
+    app.dispose();
+    return { status, location, html };
+  }
+
+  it('защищённый маршрут без входа — 302 на вход с next; адрес без маршрута — 404', async () => {
+    expect(await respond('https://shop.test/orders?page=2', null)).toMatchObject({
+      status: 302,
+      location: '/login?next=%2Forders%3Fpage%3D2',
+    });
+    expect(await respond('/nope', 'ann')).toMatchObject({ status: 404, location: null });
+    expect(await respond('/', null)).toMatchObject({ status: 200, location: null });
+  });
+
+  it('вошедший — 200 со страницей из адреса; клиент гидратируется без записи в адрес', async () => {
+    const { status, html } = await respond('/orders?page=3', 'ann');
+    expect(status).toBe(200);
+
+    vi.stubGlobal('document', documentOf(html));
+    const client = routedApp('/orders?page=3', 'ann', readSnapshot());
+    vi.unstubAllGlobals();
+    expect(client.model.filters.page).toBe(3);
+    expect(client.auth.user.value).toEqual({ id: 1, name: 'ann' });
+    const seen: string[] = [];
+    const stop = effect(() => void seen.push(client.router.location.value.search));
+    client.start();
+    await client.settled();
+    expect(seen).toEqual(['?page=3']);
+    expect(client.router.pathname.value).toBe('/orders');
+    expect(client.router.redirect.value).toBeNull();
+    stop();
+    client.dispose();
   });
 });
