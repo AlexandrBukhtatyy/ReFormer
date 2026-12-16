@@ -15,6 +15,7 @@
 import { expectTypeOf } from 'vitest';
 import type { ReadonlySignal, Signal } from '@preact/signals-core';
 import { createApp } from '../../src/app/create-app';
+import { createModel } from '../../src/model/create-model';
 import { defineLevel } from '../../src/levels/define-level';
 import { optional, type FaceOf, type Token } from '../../src/levels/token';
 import type { Language } from '../../src/language/create-language';
@@ -218,6 +219,11 @@ export function levelTokensTypeChecks(): void {
     format: (value) => String(value),
   };
   expectTypeOf(router.bindQuery('page', page, int, { default: 0 })).toEqualTypeOf<() => void>();
+  // Поле — ручка модели, как в rules приложения.
+  const model = createModel({ filters: { page: 0, q: '' } });
+  router.bindQuery('page', model.$.filters.page, int, { default: 0 });
+  // @ts-expect-error — кодек числа к строковому полю модели
+  router.bindQuery('q', model.$.filters.q, int, { default: 0 });
   // @ts-expect-error — значение без параметра обязательно: из поля его не взять
   router.bindQuery('page', page, int);
   // @ts-expect-error — значение без параметра обязательно и в настройках
