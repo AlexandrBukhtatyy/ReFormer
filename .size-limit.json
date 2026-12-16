@@ -26,13 +26,21 @@
   },
   {
     "name": "@reformer/core (theme)",
-    "path": ["packages/reformer/dist/theme.js", "packages/reformer/dist/storage-*.js"],
+    "path": [
+      "packages/reformer/dist/theme.js",
+      "packages/reformer/dist/storage-*.js",
+      "packages/reformer/dist/persist-signal-*.js"
+    ],
     "limit": "3 kB"
   },
   {
     "name": "@reformer/core (language)",
-    "path": ["packages/reformer/dist/language.js", "packages/reformer/dist/storage-*.js"],
-    "limit": "3.1 kB"
+    "path": [
+      "packages/reformer/dist/language.js",
+      "packages/reformer/dist/storage-*.js",
+      "packages/reformer/dist/persist-signal-*.js"
+    ],
+    "limit": "3.65 kB"
   },
   {
     "name": "@reformer/core (table)",
@@ -41,13 +49,22 @@
   },
   {
     "name": "@reformer/core (app: набор уровня)",
-    "path": ["packages/reformer/dist/levels-*.js", "packages/reformer/dist/storage-*.js"],
-    "limit": "4 kB"
+    "path": [
+      "packages/reformer/dist/levels-*.js",
+      "packages/reformer/dist/storage-*.js",
+      "packages/reformer/dist/persist-signal-*.js"
+    ],
+    "limit": "4.9 kB"
   },
   {
     "name": "@reformer/core (app: вход — фасад, контейнер и кодек снимка SSR)",
     "path": "packages/reformer/dist/app.js",
     "limit": "7.25 kB"
+  },
+  {
+    "name": "@reformer/core (persist: вход и чанк хранилища)",
+    "path": ["packages/reformer/dist/persist.js", "packages/reformer/dist/storage-*.js"],
+    "limit": "2.4 kB"
   },
   {
     "name": "@reformer/core (i18n only)",
