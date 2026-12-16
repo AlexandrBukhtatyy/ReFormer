@@ -172,6 +172,8 @@ export function signalsProxy(node: ModelNode): any {
 
   signalsCache.set(node, proxy);
   nodeByContainer.set(proxy, node);
+  // Пометку производного массива несёт его ручка: по ней узел узнаёт, что он производный.
+  if (!isGroup) (node as ModelArrayNode).handle = proxy;
   return proxy;
 }
 

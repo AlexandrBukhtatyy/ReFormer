@@ -15,6 +15,7 @@
 import { effect, untracked, type Signal, type ReadonlySignal } from '@preact/signals-core';
 import { deferredWrites } from './safe-effect';
 import { ownedByScope } from './scope';
+import { markDerived, unmarkDerived } from './derived-registry';
 
 /** Функция отписки от behavior-эффекта. */
 export type BehaviorCleanup = () => void;
@@ -24,11 +25,11 @@ export type BehaviorCleanup = () => void;
 /**
  * Вычисляемое поле: `target = fn(...sourceValues)` при изменении источников.
  *
- * Примитив модели: цель вычисляемой НЕ помечает. Поэтому массовая запись (`model.set`,
- * `model.patch`, `model.reset`) её перезаписывает, а `isDirty()` её учитывает — до следующей смены
- * источников. Оператор поведения `computeFrom` из `@reformer/core/behaviors` цель помечает
- * (`markDerived`) и защищён от циклов: массовая запись такую цель не трогает. В поведении формы
- * нужен оператор; примитив — для модели без формы.
+ * Цель помечается производной (`markDerived`), как у оператора поведения `computeFrom` из
+ * `@reformer/core/behaviors`: запись данных (`model.set`, `model.patch`) и сброс (`model.reset`)
+ * её не трогают, а `isDirty()` её не учитывает — значением владеет расчёт. Цель может быть и
+ * массивом целиком (`model.$.items`). Отписка снимает пометку. В поведении формы нужен оператор —
+ * он ещё и защищён от циклов; примитив — для модели без формы.
  *
  * Пересчёт запускают только `sources`: сигналы, прочитанные внутри `fn` и `when`, — снимок на момент
  * пересчёта, а не зависимость.
@@ -51,14 +52,20 @@ export function computeFrom<R>(
   fn: (...values: any[]) => NoInfer<R>,
   options?: { when?: (...values: any[]) => boolean }
 ): BehaviorCleanup {
-  return ownedByScope(
-    effect(() => {
-      const values = sources.map((s) => s.value); // подписка — только на источники
-      if (options?.when && !untracked(() => options.when!(...values))) return;
-      const next = untracked(() => fn(...values));
-      if (target.peek() !== next) target.value = next;
-    })
-  );
+  markDerived(target); // запись данных и сброс не затирают вычисляемое поле
+  let marked = true;
+  const stop = effect(() => {
+    const values = sources.map((s) => s.value); // подписка — только на источники
+    if (options?.when && !untracked(() => options.when!(...values))) return;
+    const next = untracked(() => fn(...values));
+    if (target.peek() !== next) target.value = next;
+  });
+  return ownedByScope(() => {
+    stop();
+    // Отписку зовут и область, и вызывающий: пометка снимается один раз (счётчик владельцев).
+    if (marked) unmarkDerived(target);
+    marked = false;
+  });
 }
 
 /**

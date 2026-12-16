@@ -662,7 +662,8 @@ export class ModelGroupNode {
     batch(() => {
       for (const [key, node] of this.children) {
         // Производные поля (цели compute) не затираем значением из payload — ими владеет compute.
-        if (node.kind === 'leaf' && isDerived(node.signal)) continue;
+        if (node.kind === 'leaf' ? isDerived(node.signal) : node.kind === 'array' && node.derived())
+          continue;
         if (!(key in v)) {
           missing?.push(joinPath(this.path, key));
           continue;
@@ -698,6 +699,11 @@ export class ModelArrayNode {
   readonly items: Signal<ModelNode[]>;
   /** Слот ноды формы последней сборки над узлом — его ведёт реестр форм. @internal */
   formSlot: unknown = undefined;
+  /**
+   * Ручка массива в дереве `$` — её заводит `model-signals-proxy`. Пометку производного
+   * (`markDerived(model.$.items)`, цель `computeFrom`) несёт ручка, а не узел. @internal
+   */
+  handle: object | undefined = undefined;
   private initial: unknown[];
   // Шаблон нового элемента (`arrayOf`). Принадлежит узлу, а не значению: `set`/`reset` заменяют
   // элементы, узел остаётся — и шаблон с ним.
@@ -885,8 +891,15 @@ export class ModelArrayNode {
       this.build(blank && isPlainObject(v) ? fillFromBlank(blank(), v) : v, i)
     );
   }
+  /**
+   * Производный ли массив — цель `computeFrom` или поле с `markDerived`. Его, как и производный
+   * лист, не пишут запись данных группы (`set`, `patch`) и сброс, и в `isDirty` он не входит.
+   */
+  derived(): boolean {
+    return this.handle !== undefined && isDerived(this.handle as Signal<unknown>);
+  }
   resetToInitial(): void {
-    this.assign(clone(this.initial));
+    if (!this.derived()) this.assign(clone(this.initial));
   }
   captureInitial(): void {
     // Путь — для сообщения о цикле: лист строки пишут целиком, и объект в нём бывает циклическим.
@@ -902,8 +915,10 @@ export class ModelArrayNode {
   /**
    * Отличается ли массив от снимка: другая длина либо отличается элемент. Сверка идёт по узлам, а
    * не по значению целиком — производные поля строк (цели `compute` поведения строки) не в счёт.
+   * Производный массив целиком отличием не считается, как производный лист.
    */
   differsFrom(snapshot: unknown): boolean {
+    if (this.derived()) return false;
     const items = this.items.peek();
     if (!Array.isArray(snapshot) || snapshot.length !== items.length) return true;
     return items.some((node, index) => node.differsFrom(snapshot[index]));
