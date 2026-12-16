@@ -396,6 +396,28 @@ describe('tableLevel — снимок', () => {
     level.dispose();
   });
 
+  it('живая гидратация (replaying), серверный режим: страница за последней не ограничивается', async () => {
+    let replaying = false;
+    const server = controlledProvider();
+    const level = build(
+      { dataProvider: server.dataProvider, columns: COLUMNS, getRowKey: (u) => u.id, pageSize: 2 },
+      { replaying: () => replaying }
+    );
+    level.start();
+    await flushMicrotasks();
+    await server.respond(0, USERS.slice(0, 2), 5);
+    const t = level.face;
+    // Перемотка пишет страницу за последней: снимок согласован сам с собой, правило молчит.
+    replaying = true;
+    hydrateLevel(level, { pageIndex: 7 });
+    replaying = false;
+    expect(t.pageIndex.value).toBe(7);
+    // Вне перемотки та же запись ограничивается по известному числу строк.
+    hydrateLevel(level, { pageIndex: 8 });
+    expect(t.pageIndex.value).toBe(2);
+    level.dispose();
+  });
+
   it('R1: фильтр и страница в одном batch (восстановление из адреса) — страница остаётся', () => {
     const filters = signal<Record<string, unknown>>({});
     const pageIndex = signal(0);
