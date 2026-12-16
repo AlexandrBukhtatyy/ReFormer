@@ -21,7 +21,11 @@
   },
   {
     "name": "@reformer/core (resource)",
-    "path": ["packages/reformer/dist/resource.js", "packages/reformer/dist/resource-*.js"],
+    "path": [
+      "packages/reformer/dist/resource.js",
+      "packages/reformer/dist/resource-*.js",
+      "packages/reformer/dist/async-*.js"
+    ],
     "limit": "3 kB"
   },
   {
@@ -44,8 +48,17 @@
   },
   {
     "name": "@reformer/core (table)",
-    "path": ["packages/reformer/dist/table.js", "packages/reformer/dist/resource-*.js"],
-    "limit": "6.7 kB"
+    "path": [
+      "packages/reformer/dist/table.js",
+      "packages/reformer/dist/resource-*.js",
+      "packages/reformer/dist/async-*.js"
+    ],
+    "limit": "6.95 kB"
+  },
+  {
+    "name": "@reformer/core (auth)",
+    "path": ["packages/reformer/dist/auth.js", "packages/reformer/dist/async-*.js"],
+    "limit": "2.85 kB"
   },
   {
     "name": "@reformer/core (notifications)",
