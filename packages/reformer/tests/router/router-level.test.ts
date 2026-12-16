@@ -166,6 +166,13 @@ describe('navigate', () => {
     expect(router.pathname.value).toBe('/users');
     await router.navigate('https://evil.test/x');
     expect(router.pathname.value).toBe('/https:/evil.test/x');
+    // next из адреса: ни переход, ни ссылка не уводят на другой сайт.
+    const next = new URLSearchParams('next=%2F%09%2Fevil.test%3Fa%3D1').get('next')!;
+    expect(router.href(next)).toBe('/evil.test?a=1');
+    expect(router.href('/\\evil.test')).toBe('/evil.test');
+    expect(router.href('//evil.test')).toBe('/evil.test');
+    await router.navigate(next);
+    expect(path(router.location.value)).toBe('/evil.test?a=1');
     router.dispose();
   });
 

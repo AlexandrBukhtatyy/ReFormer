@@ -46,6 +46,14 @@ describe('адрес', () => {
     expect(join('/billing/', '//7/')).toBe('/billing/7');
   });
 
+  it('join читает путь как браузер: обратная черта — разделитель, табуляция и перевод строки — прочь', () => {
+    expect(join('', '/\t/evil.test')).toBe('/evil.test');
+    expect(join('', '/\\evil.test')).toBe('/evil.test');
+    expect(join('', '\\\\evil.test\\x')).toBe('/evil.test/x');
+    expect(join('', '/a\nb\r/c')).toBe('/ab/c');
+    expect(join('', '/%2F%2Fevil.test')).toBe('/%2F%2Fevil.test');
+  });
+
   it('parseQuery: повторённый параметр — последнее значение', () => {
     expect(parseQuery('?a=1&b=x%20y&a=2')).toEqual({ a: '2', b: 'x y' });
     expect(parseQuery('')).toEqual({});
