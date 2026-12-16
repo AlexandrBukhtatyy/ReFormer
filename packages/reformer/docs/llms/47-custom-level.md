@@ -364,4 +364,5 @@ profile.dispose(); // отменяет загрузку, если она ещё 
 - `48-app.md` — приложение: `createApp` собирает уровни по зависимостям, ведёт старт, снимок и
   гидратацию.
 - `40-app-state-store.md` — модель и `createStore`; `43-ui-theme.md`, `44-ui-language.md`,
-  `45-data-table.md` — готовые уровни; `46-cross-level-rules.md` — правила между уровнями.
+  `45-data-table.md`, `49-notifications.md` — готовые уровни; `46-cross-level-rules.md` — правила
+  между уровнями.

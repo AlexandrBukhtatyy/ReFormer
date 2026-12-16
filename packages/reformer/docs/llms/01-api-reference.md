@@ -34,6 +34,7 @@
 | `createTheme`, `themeLevel`, `Theme`, `ThemePreference`, `documentTheme`, `mediaQuerySystemTheme`      | `@reformer/core/theme`                           |
 | `createLanguage`, `languageLevel`, `Language`, `browserLanguage`, `documentLang`, `textDirection`, `webStorage` | `@reformer/core/language`                        |
 | `createTable`, `tableLevel`, `Table`, `ColumnDef`, `TableOptions`, `TableQuery`, `TableRow`, `TableSelection` | `@reformer/core/table`                           |
+| `createNotifications`, `notificationsLevel`, `NotificationsToken`, `Notifications`, `Notice`, `NoticeOptions` | `@reformer/core/notifications`                   |
 | `createApp`, `AppState`, `AppSnapshot`, `AppPlugin`, `AppEvent`, `Register` (приложение над моделью) | `@reformer/core/app`                             |
 | `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage`, `LevelContext`, `AppEnv` | `@reformer/core/app`                             |
 | `serializeSnapshot`, `readSnapshot`, `encodeSnapshot`, `decodeSnapshot`, `AppSnapshot` (снимок SSR)   | `@reformer/core/app`                             |

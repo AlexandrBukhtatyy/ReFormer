@@ -131,6 +131,7 @@ import { resource, resourceLevel } from '@reformer/core/resource';
 import { createTheme, themeLevel } from '@reformer/core/theme';
 import { createLanguage, languageLevel } from '@reformer/core/language';
 import { createTable, tableLevel } from '@reformer/core/table';
+import { createNotifications, notificationsLevel } from '@reformer/core/notifications';
 // xxxLevel — определение того же уровня для createLevel и приложения
 
 // Приложение и свой уровень: контейнер, определение, уровень вне приложения, токены — из /app

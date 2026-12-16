@@ -52,6 +52,7 @@
 - 46-cross-level-rules.md — Правила между уровнями — defineBehavior, signalFrom
 - 47-custom-level.md — Свой уровень — defineLevel, createLevel
 - 48-app.md — Приложение — createApp
+- 49-notifications.md — Уровень уведомлений — createNotifications, notificationsLevel
 - 53-persist.md — Сохранение в хранилище — persist
 - 54-undo.md — Отмена правок — createUndo
 - 57-vue-angular-bindings.md — Привязки Vue и Angular — @reformer/core/vue, @reformer/core/angular
@@ -95,6 +96,7 @@
 | `createTheme`, `themeLevel`, `Theme`, `ThemePreference`, `documentTheme`, `mediaQuerySystemTheme`      | `@reformer/core/theme`                           |
 | `createLanguage`, `languageLevel`, `Language`, `browserLanguage`, `documentLang`, `textDirection`, `webStorage` | `@reformer/core/language`                        |
 | `createTable`, `tableLevel`, `Table`, `ColumnDef`, `TableOptions`, `TableQuery`, `TableRow`, `TableSelection` | `@reformer/core/table`                           |
+| `createNotifications`, `notificationsLevel`, `NotificationsToken`, `Notifications`, `Notice`, `NoticeOptions` | `@reformer/core/notifications`                   |
 | `createApp`, `AppState`, `AppSnapshot`, `AppPlugin`, `AppEvent`, `Register` (приложение над моделью) | `@reformer/core/app`                             |
 | `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage`, `LevelContext`, `AppEnv` | `@reformer/core/app`                             |
 | `serializeSnapshot`, `readSnapshot`, `encodeSnapshot`, `decodeSnapshot`, `AppSnapshot` (снимок SSR)   | `@reformer/core/app`                             |
@@ -1423,6 +1425,7 @@ import { resource, resourceLevel } from '@reformer/core/resource';
 import { createTheme, themeLevel } from '@reformer/core/theme';
 import { createLanguage, languageLevel } from '@reformer/core/language';
 import { createTable, tableLevel } from '@reformer/core/table';
+import { createNotifications, notificationsLevel } from '@reformer/core/notifications';
 // xxxLevel — определение того же уровня для createLevel и приложения
 
 // Приложение и свой уровень: контейнер, определение, уровень вне приложения, токены — из /app
@@ -8174,13 +8177,13 @@ await credit.submission.submit(sendApplication);
 
 Модель живёт и без формы. В ней держат состояние приложения: стор с реакциями и их снятием —
 `createStore` (`40-app-state-store.md`). Над той же моделью стоят готовые уровни UI: загрузка
-`resource` (`41-resource.md`), тема, язык и таблица (`43-ui-theme.md`, `44-ui-language.md`,
-`45-data-table.md`), правила между ними — `defineBehavior` (`46-cross-level-rules.md`). Свой
-уровень — `defineLevel` из `@reformer/core/app` (`47-custom-level.md`), приложение из модели и
-уровней с зависимостями, стартом и снимком SSR — `createApp` (`48-app.md`), отмена правок
-поддерева модели — `createUndo` (`54-undo.md`). Настройки и черновики помнит `persist` из
-`@reformer/core/persist` (`53-persist.md`). Форма собирается над частью этой модели:
-`createForm({ model: app.user })`.
+`resource` (`41-resource.md`), тема, язык, таблица и уведомления (`43-ui-theme.md`,
+`44-ui-language.md`, `45-data-table.md`, `49-notifications.md`), правила между ними —
+`defineBehavior` (`46-cross-level-rules.md`). Свой уровень — `defineLevel` из `@reformer/core/app`
+(`47-custom-level.md`), приложение из модели и уровней с зависимостями, стартом и снимком SSR —
+`createApp` (`48-app.md`), отмена правок поддерева модели — `createUndo` (`54-undo.md`). Настройки
+и черновики помнит `persist` из `@reformer/core/persist` (`53-persist.md`). Форма собирается над
+частью этой модели: `createForm({ model: app.user })`.
 
 ## 119. Installation
 
@@ -8206,6 +8209,7 @@ npm install @reformer/core
 | `@reformer/core/theme`                             | `createTheme`, `themeLevel` — тема `light`, `dark`, `system` над полем модели, `inlineScript()` против мигания     |
 | `@reformer/core/language`                          | `createLanguage` и `languageLevel` — уровень языка: загрузка словаря, `<html lang>`, направление текста              |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим; `tableLevel` — то же определение для приложения и `createLevel` |
+| `@reformer/core/notifications`                     | `createNotifications`, `notificationsLevel` — очередь уведомлений без отрисовки: `max` на экране, остальные ждут; текст или ключ перевода, перевод заново при смене языка; таймеры по часам окружения |
 | `@reformer/core/app`                               | `createApp` — приложение: модель, уровни по зависимостям, старт со счётчиком, снимок и гидратация; `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart`; `serializeSnapshot` и `readSnapshot` — снимок SSR с сервера на клиент |
 | `@reformer/core/undo`                              | `createUndo` — отмена и возврат правок поддерева модели: шаги-снимки, шаг на тик, команду уровня или окно времени |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
@@ -10092,7 +10096,8 @@ profile.dispose(); // отменяет загрузку, если она ещё 
 - `48-app.md` — приложение: `createApp` собирает уровни по зависимостям, ведёт старт, снимок и
   гидратацию.
 - `40-app-state-store.md` — модель и `createStore`; `43-ui-theme.md`, `44-ui-language.md`,
-  `45-data-table.md` — готовые уровни; `46-cross-level-rules.md` — правила между уровнями.
+  `45-data-table.md`, `49-notifications.md` — готовые уровни; `46-cross-level-rules.md` — правила
+  между уровнями.
 
 ## 164. Purpose
 
@@ -10579,11 +10584,276 @@ createApp({ levels, plugins: [commandLog] });
 
 - `57-vue-angular-bindings.md` — привязки Vue и Angular: провайдеры, лица уровней, SSR.
 - `47-custom-level.md` — свой уровень: `defineLevel`, контекст `setup`, токены, хранилище.
-- `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`, `41-resource.md` — готовые уровни.
+- `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`, `41-resource.md`,
+  `49-notifications.md` — готовые уровни.
 - `46-cross-level-rules.md` — правила между уровнями; `40-app-state-store.md` — модель и стор.
 - `54-undo.md` — отмена правок поддерева модели: шаг на команду уровня, гидратация не пишет в стек.
 
 ## 173. Purpose
+
+**Уровень уведомлений — createNotifications, notificationsLevel**
+
+`createNotifications` из `@reformer/core/notifications` — очередь сообщений пользователю
+сигналами, без отрисовки: что показать, сколько держать на экране и когда закрыть. Рисует
+уведомления приложение — тостами кита, своей панелью, журналом.
+
+- Показ — `show`, `info`, `success`, `warning`, `error`: строка или ключ перевода
+  `{ key, values }`, ответ — ручка `{ id, dismiss }`. `promise` — уведомление об операции.
+- На экране (`items`) не больше `max` уведомлений, остальные ждут в очереди (`queued`).
+- Ключ переводится языком приложения и переводится заново при смене языка: показанное до
+  переключения не остаётся на прежнем языке.
+- Таймеры автоскрытия идут по часам окружения и только на клиенте; `pause` и `resume` — для
+  курсора над уведомлениями и скрытой вкладки.
+- `notificationsLevel(options)` — тот же уровень определением (`@reformer/core/app`, рецепт
+  `47-custom-level.md`): для приложения и зависимостей других уровней.
+  `createNotifications(options)` — это `createLevel(notificationsLevel(options))`.
+- `NotificationsToken` — токен уровня с тем же ключом (`reformer/notifications@1`): другие уровни
+  и микрофронтенды берут уведомления зависимостью `optional(NotificationsToken)`, не вшивая код
+  уровня.
+
+## 174. Key Concepts
+
+- **Сообщение — ключ, а не готовая фраза.** `{ key: 'orders.saved', values: { count: 2 } }`
+  переводится уровнем языка приложения (`optional(LanguageToken)`) внутри `computed`. Без уровня
+  языка текст — `fallback`, а без него — сам ключ. Заголовок (`title`) и подпись действия
+  (`action.label`) — тоже строка или ключ.
+- **Уведомление неизменяемо.** Правка (`update`), дубль по ключу и смена языка дают новый объект с
+  тем же `id`; нетронутые уведомления сохраняют свой объект. `id` — ключ элемента списка в
+  отрисовке, `message` — исходный текст для журнала и тестов.
+- **Дубль по `key`.** Пока уведомление с этим ключом на экране или в очереди, новое с тем же
+  ключом не добавляется: прежнее получает новый текст и настройки, его отсчёт начинается заново, а
+  возвращается прежняя ручка. Повторяющаяся ошибка («нет сети») не заполняет экран.
+- **Очередь.** Сверх `max` уведомления ждут в `queued` без таймера и выходят на экран по мере
+  закрытия показанных. Отсчёт `duration` начинается с показа. Очередь не ограничена: частые
+  повторы склеивайте ключом.
+- **Время показа.** `duration` уведомления, иначе `duration` уровня (5000 мс); `null` — до
+  закрытия. У вида `loading` таймера нет. Новое время в `update` начинает отсчёт заново.
+- **Команды.** `show`, `info`, `success`, `warning`, `error`, `update`, `dismiss`, `clear`,
+  `pause`, `resume` — команды уровня: их видит трассировка приложения (devtools, журнал). Закрытие
+  таймером — команда `dismiss`. `promise` — не команда: её показ и итог идут командами `show`,
+  `update` и `dismiss`.
+- **Действие не закрывает уведомление.** Отрисовка решает сама: обычно `action.run()`, затем
+  `dismiss(id)`. `onDismiss` получает последнее состояние уведомления при любом закрытии —
+  пользователем, таймером, `dismiss` или `clear`.
+
+## 175. API Reference
+
+```typescript
+createNotifications({
+  max?: number, // на экране одновременно; по умолчанию 3, не меньше 1
+  duration?: number | null, // время показа по умолчанию, мс; 5000; null — до закрытия
+}): Notifications & { dispose(): void };
+
+notificationsLevel(options?): LevelSpec<Notifications>; // id 'reformer/notifications@1'
+NotificationsToken; // токен уровня: ключ 'reformer/notifications@1', лицо — Notifications
+
+interface Notifications {
+  items: ReadonlySignal<readonly Notice[]>; // на экране, старые первыми
+  queued: ReadonlySignal<readonly Notice[]>; // ждут места
+  paused: ReadonlySignal<boolean>;
+  show(message: NoticeMessage, options?: NoticeOptions): NoticeHandle; // вид по умолчанию info
+  info | success | warning | error(message, options?: Omit<NoticeOptions, 'kind'>): NoticeHandle;
+  promise<T>(task: PromiseLike<T> | (() => PromiseLike<T>), messages: {
+    loading: NoticeMessage;
+    success?: NoticeMessage | ((value: T) => NoticeMessage); // нет — уведомление закрывается
+    error?: NoticeMessage | ((error: unknown) => NoticeMessage);
+  }, options?): Promise<T>; // исход операции: её значение или её ошибка
+  update(id: string, patch: NoticeUpdate): void; // заданные поля; undefined — не меняется
+  dismiss(id: string): void; // закрытое или неизвестное — ничего
+  clear(): void; // и экран, и очередь
+  pause(): void; // остаток времени копится
+  resume(): void;
+}
+
+type NoticeMessage = string | { key: string; values?: MessageValues; fallback?: string };
+type NoticeKind = 'info' | 'success' | 'warning' | 'error' | 'loading';
+interface NoticeOptions {
+  kind?: NoticeKind;
+  title?: NoticeMessage;
+  duration?: number | null;
+  key?: string; // ключ дубля
+  action?: { label: NoticeMessage; run(): void };
+  onDismiss?(notice: Notice): void;
+}
+interface Notice {
+  id: string; // по порядку показа, не повторяется
+  kind: NoticeKind;
+  text: string; // на языке приложения
+  title?: string;
+  message: NoticeMessage; // исходный текст
+  key?: string;
+  duration: number | null;
+  action?: { label: string; run(): void };
+}
+```
+
+## 176. Жизненный цикл: сервер и клиент
+
+| Где                  | Что происходит                                                                                     |
+| -------------------- | -------------------------------------------------------------------------------------------------- |
+| сервер (`ssr`)       | показ работает, таймеров нет: уведомление висит до закрытия; в снимок SSR уведомления не попадают |
+| клиент до старта     | показ работает, отсчёт не идёт: таймеры заводит `onStart` после монтирования                       |
+| клиент, старт        | таймеры показанных уведомлений по `env.clock`; остановка уровня сохраняет остаток времени          |
+| клиент, смена языка  | уведомления с ключом получают новый `text`, `title` и подпись действия                             |
+
+Уведомления живут одну сессию страницы, а действие и `onDismiss` — функции, поэтому в снимок они
+не идут. Показанное на сервере клиент не получает, поэтому на сервере уведомления не показывают:
+ошибку загрузки держат в `error` уровня, а сообщают о ней на клиенте (`ctx.onStart` правила или
+уровня). Тогда область уведомлений и на сервере, и в первом рендере клиента пустая — гидратация
+совпадает.
+
+## 177. Examples
+
+### Уведомления в приложении
+
+```typescript
+import { createApp } from '@reformer/core/app';
+import { languageLevel } from '@reformer/core/language';
+import { notificationsLevel } from '@reformer/core/notifications';
+
+export const createDemoApp = () =>
+  createApp({
+    levels: () => ({
+      language: languageLevel({ load, supported: ['ru', 'en'] }),
+      notifications: notificationsLevel({ max: 3, duration: 4000 }),
+    }),
+  });
+
+const app = createDemoApp();
+app.notifications.success({ key: 'orders.saved', values: { count: 2 } });
+app.notifications.error({ key: 'errors.offline' }, { key: 'offline', duration: null });
+await app.language.set('en'); // оба уведомления переведены заново
+```
+
+### Отрисовка в React
+
+```tsx
+import { useSignalSnapshot } from '@reformer/core/react';
+import type { Notifications } from '@reformer/core/notifications';
+
+function Toasts({ notifications }: { notifications: Notifications }) {
+  const items = useSignalSnapshot(notifications.items);
+  return (
+    <ol
+      aria-live="polite"
+      onMouseEnter={() => notifications.pause()}
+      onMouseLeave={() => notifications.resume()}
+    >
+      {items.map((notice) => (
+        <li key={notice.id} data-kind={notice.kind}>
+          {notice.title && <strong>{notice.title}</strong>} {notice.text}
+          {notice.action && (
+            <button
+              onClick={() => {
+                notice.action!.run();
+                notifications.dismiss(notice.id);
+              }}
+            >
+              {notice.action.label}
+            </button>
+          )}
+          <button onClick={() => notifications.dismiss(notice.id)}>×</button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+```
+
+### Операция
+
+```typescript
+const order = await app.notifications.promise(() => api.saveOrder(draft), {
+  loading: { key: 'orders.saving' },
+  success: (saved) => ({ key: 'orders.saved', values: { id: saved.id } }),
+  error: (error) => ({ key: 'orders.failed', values: { reason: String(error) } }),
+});
+// пока идёт — вид loading без таймера; итог — в том же уведомлении со временем по умолчанию
+```
+
+### Другой уровень или микрофронтенд показывает уведомление
+
+```typescript
+import { defineLevel, optional } from '@reformer/core/app';
+import { NotificationsToken } from '@reformer/core/notifications';
+
+// Зависимость — токен: код уровня уведомлений в бандл не попадает, а в ремоуте с родителем
+// (createApp({ parent: hostApp })) уведомление показывает и переводит хост.
+const ordersLevel = defineLevel({
+  id: 'acme/orders@1',
+  deps: { notifications: optional(NotificationsToken) },
+  setup: (ctx) => ({
+    saved: ctx.command('saved', () => {
+      ctx.deps.notifications?.success({ key: 'orders.saved', fallback: 'Saved' });
+    }),
+  }),
+});
+```
+
+### Тест с часами окружения
+
+```typescript
+import { createLevel, type Clock } from '@reformer/core/app';
+import { notificationsLevel } from '@reformer/core/notifications';
+
+let now = 0;
+const timers = new Set<{ at: number; run: () => void }>();
+const clock: Clock = {
+  now: () => now,
+  setTimeout: (run, ms) => {
+    const timer = { at: now + ms, run };
+    timers.add(timer);
+    return () => void timers.delete(timer);
+  },
+};
+const notifications = createLevel(notificationsLevel({ duration: 1000 }), { env: { clock } });
+notifications.info('Сохранено');
+now = 1000;
+for (const timer of [...timers]) if (timer.at <= now) timer.run();
+expect(notifications.items.value).toEqual([]);
+```
+
+Уровень языка вне приложения передаётся зависимостью:
+`createLevel(notificationsLevel(), { deps: { language } })`.
+
+## 178. Anti-patterns
+
+### Готовая строка вместо ключа
+
+```typescript
+// ❌ notifications.success(t('orders.saved')) — текст на языке момента показа, смена его не тронет
+// ✅ notifications.success({ key: 'orders.saved' }) — переводится заново при смене языка
+```
+
+### Свой таймер закрытия
+
+```typescript
+// ❌ const { id } = notifications.info('…'); setTimeout(() => notifications.dismiss(id), 3000);
+//    таймер мимо часов окружения: работает на сервере, не стоит на паузе, не подменяется в тестах
+// ✅ notifications.info('…', { duration: 3000 })
+```
+
+### Новое уведомление на каждый повтор
+
+```typescript
+// ❌ socket.onclose = () => notifications.error('Нет сети') — каждый обрыв добавляет уведомление
+// ✅ socket.onclose = () => notifications.error('Нет сети', { key: 'offline', duration: null })
+//    socket.onopen = () => notifications.success('Сеть есть', { key: 'offline' })
+```
+
+### Уровень уведомлений импортом в чужом уровне
+
+```typescript
+// ❌ createNotifications() внутри своего уровня — вторая очередь, мимо области уведомлений
+// ✅ deps: { notifications: optional(NotificationsToken) } — уведомления приложения или хоста
+```
+
+## 179. See also
+
+- `47-custom-level.md` — свой уровень: команды, `onStart`, токены; `48-app.md` — приложение.
+- `44-ui-language.md` — уровень языка и `LanguageToken`; `34-i18n.md` — сообщения ICU.
+
+## 180. Purpose
 
 **Сохранение в хранилище — persist**
 
@@ -10597,7 +10867,7 @@ createApp({ levels, plugins: [commandLog] });
 окружения с префиксом `storageKey`, восстановление — при старте на клиенте (после гидратации SSR),
 на сервере хранилище не трогается.
 
-## 174. Key Concepts
+## 181. Key Concepts
 
 - **Цель** — сигнал или ручка модели: лист (`model.$.settings.theme`), группа (`model.$.settings`),
   массив (`model.$.users`). Сигнал, лист и массив восстанавливаются целиком (ключевой `arrayOf`
@@ -10640,7 +10910,7 @@ createApp({ levels, plugins: [commandLog] });
   ключ без `storageKey`). Сохранение объявляйте в `setup` или `onStart`, а в остальных местах
   передавайте `storage` явно.
 
-## 175. API Reference
+## 182. API Reference
 
 ```typescript
 import { persist, webStorage, type Persistence, type StorageAdapter } from '@reformer/core/persist';
@@ -10679,7 +10949,7 @@ interface StorageAdapter {
 | `onStart` уровня                                 | `env.storage` (`storageKey:`) | сразу (уровень запущен)                         | `onStart` не идёт     | остановка                            |
 | `onLoad`, команда уровня                         | `env.storage` (`storageKey:`) | при старте; уровень уже запущен — сразу         | ничего, `ready` сразу | область вызова, без неё — уровень    |
 
-## 176. Examples
+## 183. Examples
 
 ### Настройки приложения
 
@@ -10808,7 +11078,7 @@ data.get('color'); // { v: 0, data: 'blue' }
 saved.dispose();
 ```
 
-## 177. Anti-patterns
+## 184. Anti-patterns
 
 ### Чтение хранилища в setup
 
@@ -10852,14 +11122,14 @@ saved.dispose();
 `debounce` экономит записи, но последнее изменение ждёт таймера. Скрытие страницы и `dispose()`
 пишут отложенное сами; перед отправкой формы или переходом без снятия — `await saved.flush()`.
 
-## 178. See also
+## 185. See also
 
 - `48-app.md` — приложение: `env.storage`, `storageKey`, `rules`, гидратация и старт.
 - `47-custom-level.md` — `persistSignal(ctx, …)`: хранилище выбора уровня (тема, язык) без
   конверта — тот же механизм и тот же хаб.
 - `40-app-state-store.md` — модель, ручки `model.$`, `modelOf`, ключевой `arrayOf`.
 
-## 179. Purpose
+## 186. Purpose
 
 **Отмена правок — createUndo**
 
@@ -10873,7 +11143,7 @@ saved.dispose();
 нетронутые ветки и строки остаются теми же объектами. Поэтому шаг — ссылка на прежнее значение, а
 не копия, и сто шагов над таблицей в тысячу строк делят почти всё.
 
-## 180. Key Concepts
+## 187. Key Concepts
 
 - **Поддерево** — ручка модели: `model.$.<группа>`, `model.$.<массив>`, поле `nullable`, вся модель
   (`model.$`) или лист. Правки вне поддерева отмену не касаются. Вешайте отмену на то, что правит
@@ -10932,7 +11202,7 @@ saved.dispose();
   строк при сверке по ключу). Это далеко от порога 2 мс, но обход растёт с размером поддерева:
   отмена на всю модель большого приложения платит за все её листья.
 
-## 181. API Reference
+## 188. API Reference
 
 ```typescript
 createUndo(
@@ -10964,7 +11234,7 @@ interface Undo {
 сообщения короткие: `createUndo: target`, `createUndo: app`, `createUndo: limit`. `undo()` и
 `redo()` внутри `effect` или `computed` в режиме разработки предупреждают.
 
-## 182. Examples
+## 189. Examples
 
 ### Отмена над строками таблицы
 
@@ -11097,7 +11367,7 @@ const model = createModel({ doc: { title: '', body: '' } });
 const app = createApp({ model, plugins: [undoPlugin(model.$.doc)] });
 ```
 
-## 183. Anti-patterns
+## 190. Anti-patterns
 
 ### Отмена на всю модель приложения
 
@@ -11150,13 +11420,13 @@ const load = ctx.command('load', async () => {
 // ✅ onKeyDown={(event) => isUndo(event) && history.undo()} или команда уровня
 ```
 
-## 184. See also
+## 191. See also
 
 - `40-app-state-store.md` — модель как стор приложения, агрегат `model.$` и структурный шаринг.
 - `47-custom-level.md` — свой уровень: `setup`, команды, `onStart`.
 - `48-app.md` — приложение: команды, события плагинов, гидратация.
 
-## 185. Purpose
+## 192. Purpose
 
 **Привязки Vue и Angular — @reformer/core/vue, @reformer/core/angular**
 
@@ -11170,7 +11440,7 @@ const load = ctx.command('load', async () => {
 только тому, кто импортирует `@reformer/core/vue`, `@angular/core` — только тому, кто импортирует
 `@reformer/core/angular`.
 
-## 186. Key Concepts
+## 193. Key Concepts
 
 - **Старт после монтирования.** Провайдер вызывает `app.start()`, когда дерево смонтировано, и
   останавливает свой запуск при размонтировании. Приложение со снимком сервера (`initialState`)
@@ -11193,7 +11463,7 @@ const load = ctx.command('load', async () => {
   (`@reformer/core/app`, `/signals`, `/i18n`), поэтому ремоут микрофронтенда вшивает мост к своему
   фреймворку, а рантайм получает общим модулем хоста.
 
-## 187. Vue
+## 194. Vue
 
 ### API
 
@@ -11321,7 +11591,7 @@ const BillingPage = defineComponent({
 `/signals`, `/i18n` — и `@preact/signals-core`; корень `@reformer/core` (форма целиком) — только
 если ремоут сам строит формы.
 
-## 188. Angular
+## 195. Angular
 
 Вход `@reformer/core/angular` — только функции рантайма, без компонентов и директив: его собирает
 Vite ядра, ng-packagr и метаданные Ivy не нужны, AOT-сборка Angular CLI (`@angular/build`) берёт его
@@ -11377,7 +11647,7 @@ Vite ядра, ng-packagr и метаданные Ivy не нужны, AOT-сб�
   инициализаторы — вручную (`injector.get(APP_INITIALIZER)`). У такого инжектора нет приложения
   Angular, и «после первой отрисовки» исполняется сразу.
 
-## 189. Examples
+## 196. Examples
 
 ### Vue: приложение, переключатель темы и язык
 
@@ -11515,7 +11785,7 @@ export async function mount(element: HTMLElement, { app }: { app: HostApp & AppS
 }
 ```
 
-## 190. Anti-patterns
+## 197. Anti-patterns
 
 ### Vue: мост вне setup
 
@@ -11601,14 +11871,14 @@ protected readonly theme = injectLevel(injectApp().theme); // `{{ theme.resolved
 }
 ```
 
-## 191. See also
+## 198. See also
 
 - `48-app.md` — приложение `createApp`, привязка React, SSR и микрофронтенды.
 - `47-custom-level.md` — свой уровень: `defineLevel`, `onLoad`, `onStart`, `ctx.command`, снимок.
 - `44-ui-language.md` — уровень языка.
 - `40-app-state-store.md` — модель и стор.
 
-## 192. API Reference
+## 199. API Reference
 
 _Auto-generated from JSDoc on public exports._
 
@@ -14190,6 +14460,46 @@ model.get();                  // { email: 'a@b.c', profile: { name: 'Ada' }, tag
 ```
 
 _Source: src/model/create-model.ts_
+
+### createNotifications
+
+**Kind:** `function`
+
+Создать уровень уведомлений.
+
+Это {@link notificationsLevel} вне приложения: уровень собирается и сразу стартует (таймеры
+идут по системным часам). Он принадлежит текущей области (`createStore`) и снимается вместе с
+ней. Уровень языка вне приложения передаётся зависимостью:
+`createLevel(notificationsLevel(options), { deps: { language } })`.
+
+**Signature:**
+```typescript
+export function createNotifications(options: NotificationsOptions = {}): Store<Notifications>
+```
+
+**Parameters:**
+- `options` — - См. {@link NotificationsOptions}.
+
+**Returns:** Уровень уведомлений с `dispose()`.
+
+**Examples:**
+
+```typescript
+import { createNotifications } from '@reformer/core/notifications';
+
+const notifications = createNotifications({ max: 3 });
+const saved = notifications.success('Сохранено');
+notifications.items.value; // [{ id: '1', kind: 'success', text: 'Сохранено', … }]
+saved.dismiss();
+
+await notifications.promise(save(), {
+  loading: 'Сохраняем…',
+  success: 'Сохранено',
+  error: (error) => `Не сохранилось: ${String(error)}`,
+});
+```
+
+_Source: src/notifications/create-notifications.ts_
 
 ### createSchemaController
 
@@ -19891,6 +20201,376 @@ validate(model.$.divisor, [nonZero({ code: 'divisor.nonZero' })]);
 ```
 
 _Source: src/form/validators/non-zero.ts_
+
+### Notice
+
+**Kind:** `interface`
+
+Уведомление в очереди: текст уже на языке приложения.
+
+Объект неизменяем: правка (`update`), смена языка и дубль по ключу дают новый объект с тем же
+`id`, поэтому `id` — ключ элемента списка в отрисовке.
+
+**Signature:**
+```typescript
+export interface Notice {
+  /** Идентификатор: выдаётся по порядку показа, не повторяется в пределах уровня. */
+  readonly id: string;
+  /** Вид. */
+  readonly kind: NoticeKind;
+  /** Текст на языке приложения: ключ переведён, при смене языка — переведён заново. */
+  readonly text: string;
+  /** Заголовок на языке приложения. */
+  readonly title?: string;
+  /** Исходный текст — строка или ключ: для журнала, тестов и своей отрисовки. */
+  readonly message: NoticeMessage;
+  /** Ключ дубля, если задан. */
+  readonly key?: string;
+  /** Сколько держать на экране, мс; `null` — до закрытия. */
+  readonly duration: number | null;
+  /** Кнопка действия с подписью на языке приложения. */
+  readonly action?: { readonly label: string; run(): void };
+}
+```
+
+_Source: src/notifications/token.ts_
+
+### NoticeAction
+
+**Kind:** `interface`
+
+Действие уведомления: одна кнопка.
+
+Действие уведомление не закрывает: отрисовка решает сама (обычно `run()`, затем `dismiss`).
+
+**Signature:**
+```typescript
+export interface NoticeAction {
+  /** Подпись кнопки: строка или ключ перевода. */
+  readonly label: NoticeMessage;
+  /** Что сделать по нажатию. */
+  run(): void;
+}
+```
+
+_Source: src/notifications/token.ts_
+
+### NoticeHandle
+
+**Kind:** `interface`
+
+Ручка показанного уведомления.
+
+**Signature:**
+```typescript
+export interface NoticeHandle {
+  /** Идентификатор уведомления ({@link Notice.id}). */
+  readonly id: string;
+  /** Закрыть уведомление; закрытое или неизвестное — ничего не делает. */
+  dismiss(): void;
+}
+```
+
+_Source: src/notifications/token.ts_
+
+### NoticeKey
+
+**Kind:** `interface`
+
+Ключ перевода с параметрами: текст на языке приложения.
+
+**Signature:**
+```typescript
+export interface NoticeKey {
+  /** Ключ словаря: `'orders.saved'`. */
+  readonly key: string;
+  /** Параметры сообщения ICU: `{ count: 3 }`. */
+  readonly values?: MessageValues;
+  /** Текст, если ключа нет в словаре или уровня языка в приложении нет. Без него — сам ключ. */
+  readonly fallback?: string;
+}
+```
+
+_Source: src/notifications/token.ts_
+
+### NoticeKind
+
+**Kind:** `type`
+
+Вид уведомления: оформление и озвучка для скринридера, а не поведение очереди.
+
+`loading` — идёт операция (`promise`): у такого уведомления нет таймера, пока оно не сменит
+вид.
+
+**Signature:**
+```typescript
+export type NoticeKind = 'info' | 'success' | 'warning' | 'error' | 'loading';
+```
+
+_Source: src/notifications/token.ts_
+
+### NoticeMessage
+
+**Kind:** `type`
+
+Текст уведомления: готовая строка или {@link NoticeKey} — ключ перевода с параметрами.
+
+**Signature:**
+```typescript
+export type NoticeMessage = string | NoticeKey;
+```
+
+_Source: src/notifications/token.ts_
+
+### NoticeOptions
+
+**Kind:** `interface`
+
+Настройки уведомления.
+
+**Signature:**
+```typescript
+export interface NoticeOptions {
+  /** Вид. У `show` по умолчанию `info`; `info`, `success`, `warning` и `error` задают свой. */
+  readonly kind?: NoticeKind;
+  /** Заголовок: строка или ключ перевода. */
+  readonly title?: NoticeMessage;
+  /**
+   * Сколько держать на экране, мс; `null` — до закрытия. По умолчанию — `duration` уровня; у
+   * `loading` таймера нет. Отсчёт идёт с момента показа (уведомление из очереди ждёт без
+   * таймера) и стоит, пока очередь на паузе (`pause`).
+   */
+  readonly duration?: number | null;
+  /**
+   * Ключ дубля: пока уведомление с этим ключом на экране или в очереди, новое с тем же ключом не
+   * добавляется — прежнее получает новый текст и настройки, его таймер начинается заново, а
+   * возвращается ручка прежнего. Так повторяющаяся ошибка («нет сети») не заполняет экран.
+   */
+  readonly key?: string;
+  /** Кнопка действия. */
+  readonly action?: NoticeAction;
+  /** Уведомление закрыто: пользователем, таймером, `dismiss` или `clear`. */
+  readonly onDismiss?: (notice: Notice) => void;
+}
+```
+
+_Source: src/notifications/token.ts_
+
+### NoticePromiseMessages
+
+**Kind:** `interface`
+
+Тексты уведомления об операции ({@link Notifications.promise}).
+
+**Signature:**
+```typescript
+export interface NoticePromiseMessages<T> {
+  /** Пока операция идёт (вид `loading`, без таймера). */
+  readonly loading: NoticeMessage;
+  /** Успех: текст или текст по результату. Без него уведомление закрывается. */
+  readonly success?: NoticeMessage | ((value: T) => NoticeMessage);
+  /** Отказ: текст или текст по ошибке. Без него уведомление закрывается. */
+  readonly error?: NoticeMessage | ((error: unknown) => NoticeMessage);
+}
+```
+
+_Source: src/notifications/token.ts_
+
+### NoticeUpdate
+
+**Kind:** `interface`
+
+Правка показанного уведомления ({@link Notifications.update}): новый текст и настройки, кроме
+ключа дубля.
+
+**Signature:**
+```typescript
+export interface NoticeUpdate extends Omit<NoticeOptions, 'key'> {
+  /** Новый текст. */
+  readonly message?: NoticeMessage;
+}
+```
+
+_Source: src/notifications/token.ts_
+
+### Notifications
+
+**Kind:** `interface`
+
+Лицо уровня уведомлений.
+
+На экране одновременно не больше `max` уведомлений уровня (`items`), остальные ждут в очереди
+(`queued`) и выходят на экран по мере закрытия показанных. Таймеры автоскрытия идут по часам
+окружения (`env.clock`) и только на клиенте: на сервере уведомление ждёт до закрытия. Методы,
+кроме `promise`, — команды уровня (их видит трассировка приложения).
+
+**Signature:**
+```typescript
+export interface Notifications {
+  /** Уведомления на экране, в порядке показа: старые первыми. */
+  readonly items: ReadonlySignal<readonly Notice[]>;
+  /** Уведомления в очереди, сверх `max`, в порядке поступления. */
+  readonly queued: ReadonlySignal<readonly Notice[]>;
+  /** Таймеры остановлены ({@link Notifications.pause}). */
+  readonly paused: ReadonlySignal<boolean>;
+  /**
+   * Показать уведомление.
+   *
+   * @param message - Текст: строка или ключ перевода `{ key, values }`.
+   * @param options - Вид (по умолчанию `info`), заголовок, время, ключ дубля, действие.
+   * @returns Ручка уведомления: `id` и `dismiss`.
+   */
+  show(message: NoticeMessage, options?: NoticeOptions): NoticeHandle;
+  /** Показать уведомление вида `info`. Параметры — как у {@link Notifications.show}. */
+  info(message: NoticeMessage, options?: Omit<NoticeOptions, 'kind'>): NoticeHandle;
+  /** Показать уведомление вида `success`. Параметры — как у {@link Notifications.show}. */
+  success(message: NoticeMessage, options?: Omit<NoticeOptions, 'kind'>): NoticeHandle;
+  /** Показать уведомление вида `warning`. Параметры — как у {@link Notifications.show}. */
+  warning(message: NoticeMessage, options?: Omit<NoticeOptions, 'kind'>): NoticeHandle;
+  /** Показать уведомление вида `error`. Параметры — как у {@link Notifications.show}. */
+  error(message: NoticeMessage, options?: Omit<NoticeOptions, 'kind'>): NoticeHandle;
+  /**
+   * Уведомление об операции: `loading`, пока она идёт, затем — успех или отказ в том же
+   * уведомлении (тот же `id`) со временем показа по умолчанию.
+   *
+   * @typeParam T - Результат операции.
+   * @param task - Операция: промис или функция, которая его вернёт.
+   * @param messages - Тексты: `loading`, `success`, `error`.
+   * @param options - Настройки уведомления, кроме вида.
+   * @returns Промис с исходом операции: выполняется её значением, отклоняется её ошибкой.
+   */
+  promise<T>(
+    task: PromiseLike<T> | (() => PromiseLike<T>),
+    messages: NoticePromiseMessages<T>,
+    options?: Omit<NoticeOptions, 'kind'>
+  ): Promise<T>;
+  /**
+   * Изменить уведомление на экране или в очереди: текст, вид, время. Новое время начинает
+   * отсчёт заново. Закрытое или неизвестное — ничего не делает.
+   *
+   * @param id - Идентификатор уведомления.
+   * @param patch - Что изменить.
+   */
+  update(id: string, patch: NoticeUpdate): void;
+  /**
+   * Закрыть уведомление на экране или убрать из очереди; на освободившееся место выходит
+   * следующее из очереди. Закрытое или неизвестное — ничего не делает.
+   *
+   * @param id - Идентификатор уведомления.
+   */
+  dismiss(id: string): void;
+  /** Закрыть все уведомления: и на экране, и в очереди. */
+  clear(): void;
+  /** Остановить таймеры (курсор над уведомлениями, вкладка скрыта): оставшееся время копится. */
+  pause(): void;
+  /** Продолжить таймеры с оставшегося времени. */
+  resume(): void;
+}
+```
+
+_Source: src/notifications/token.ts_
+
+### notificationsLevel
+
+**Kind:** `const`
+
+Определение уровня уведомлений для приложения и зависимостей других уровней. Вне приложения —
+{@link createNotifications}, это то же самое.
+
+- На экране (`items`) не больше `max` уведомлений, остальные ждут в очереди (`queued`) и
+  выходят на экран по мере закрытия показанных.
+- Уведомление неизменяемо: правка, дубль по ключу и смена языка дают новый объект с тем же
+  `id`, нетронутые уведомления сохраняют свой объект.
+- Ключ перевода переводится языком приложения (`language.t(key, values, fallback)`); без
+  уровня языка — `fallback` или сам ключ.
+- Дубль по `key` (на экране или в очереди) обновляет прежнее уведомление, начинает его отсчёт
+  заново и возвращает прежнюю ручку.
+- Таймеры — часы окружения и только на клиенте (`onStart`): отсчёт начинается с показа, стоит,
+  пока очередь на паузе, а остановка уровня (размонтирование) сохраняет оставшееся время. На
+  сервере таймеров нет.
+- В снимок уведомления не попадают: они живут одну сессию страницы, а действие и `onDismiss`
+  — функции. Показанное на сервере клиент не получает — область уведомлений рисуют только на
+  клиенте.
+- Команды: `show`, `info`, `success`, `warning`, `error`, `update`, `dismiss` (её зовёт и таймер),
+  `clear`, `pause`, `resume`. `promise` — не команда: её показ и итог идут командами `show`,
+  `update` и `dismiss`.
+- Ключ — ключ {@link NotificationsToken}: зависимость по токену находит этот уровень.
+
+**Signature:**
+```typescript
+export const notificationsLevel
+```
+
+**Examples:**
+
+```typescript
+import { createApp } from '@reformer/core/app';
+import { languageLevel } from '@reformer/core/language';
+import { notificationsLevel } from '@reformer/core/notifications';
+
+const app = createApp({
+  levels: () => ({
+    language: languageLevel({ load, supported: ['ru', 'en'] }),
+    notifications: notificationsLevel({ max: 3, duration: 4000 }),
+  }),
+});
+
+app.notifications.success({ key: 'orders.saved', values: { count: 2 } });
+app.notifications.error('Нет сети', { key: 'offline', duration: null });
+```
+
+_Source: src/notifications/create-notifications.ts_
+
+### NotificationsOptions
+
+**Kind:** `interface`
+
+Настройки уровня уведомлений.
+
+**Signature:**
+```typescript
+export interface NotificationsOptions {
+  /** Сколько уведомлений на экране одновременно; остальные ждут в очереди. По умолчанию 3, не меньше 1. */
+  readonly max?: number;
+  /** Время показа по умолчанию, мс; `null` — до закрытия. По умолчанию 5000. */
+  readonly duration?: number | null;
+}
+```
+
+_Source: src/notifications/create-notifications.ts_
+
+### NotificationsToken
+
+**Kind:** `const`
+
+Токен уровня уведомлений: ключ `reformer/notifications@1`, лицо — {@link Notifications}.
+
+Зависимость по токену находит уровень уведомлений приложения (или родительского приложения
+микрофронтенда), не вшивая его код: уведомление из ремоута показывается в хосте.
+
+**Signature:**
+```typescript
+export const NotificationsToken: Token<Notifications>
+```
+
+**Examples:**
+
+```typescript
+import { defineLevel, optional } from '@reformer/core/app';
+import { NotificationsToken } from '@reformer/core/notifications';
+
+const ordersLevel = defineLevel({
+  id: 'acme/orders@1',
+  deps: { notifications: optional(NotificationsToken) },
+  setup: (ctx) => ({
+    saved: ctx.command('saved', () => {
+      ctx.deps.notifications?.success({ key: 'orders.saved' });
+    }),
+  }),
+});
+```
+
+_Source: src/notifications/token.ts_
 
 ### nullable
 
