@@ -89,7 +89,7 @@ function stagedNodeScope(): { readonly nodes: NodeScope; claim(): void } {
   };
 }
 
-/** Ничего не делать: остановка запуска, которого не было. */
+/** Ничего не делать: остановка запуска, которого не было, и снятие до первого запуска. */
 const NOOP = (): void => {};
 
 /**
@@ -145,10 +145,10 @@ export function stageForm<T extends object>(
   const group = rawNode(form) as unknown as FormGroupNode<T>;
   const behavior = config.behavior;
 
-  /** Сколько запусков держат живую часть. */
+  /** Сколько запусков держат живую часть: она включена, пока их больше нуля. */
   let users = 0;
-  /** Снять живую часть; `undefined` — она не запущена. */
-  let halt: (() => void) | undefined;
+  /** Снять живую часть последнего включения. */
+  let halt = NOOP;
   let configured = false;
   let disposed = false;
 
@@ -194,10 +194,7 @@ export function stageForm<T extends object>(
     return () => {
       if (done || disposed) return;
       done = true;
-      if (--users > 0) return;
-      const off = halt;
-      halt = undefined;
-      off?.();
+      if (--users === 0) halt();
     };
   };
 
@@ -205,11 +202,8 @@ export function stageForm<T extends object>(
   bundle.dispose = () => {
     if (disposed) return;
     disposed = true;
-    users = 0;
-    const off = halt;
-    halt = undefined;
     try {
-      off?.();
+      if (users > 0) halt();
     } finally {
       disposeBundle();
     }
