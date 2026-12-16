@@ -3,7 +3,8 @@
  *
  * - {@link describeBindingContract} — сценарии одной привязки:
  *   1. смена сигнала лица уровня перерисовывает зонд;
- *   2. локальный уровень компонента подключается после монтирования и снимается с компонентом;
+ *   2. локальный уровень компонента подключается после монтирования и снимается с компонентом —
+ *      и когда провайдер с приложением остаются, и с размонтированием всего дерева;
  *   3. приложение стартует после монтирования (в первом кадре оно ещё не запущено), готовое
  *      приложение привязка не снимает;
  *   4. гидратация без расхождений: первый кадр — по снимку сервера, клиентская часть — после.
@@ -21,7 +22,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AppState } from '../../../src/app/types';
+import type { AppInspection, AppState } from '../../../src/app/types';
 import type { BindingAdapter, MountedProbe } from './adapter';
 import { counterLevel, createContractApp } from './fixture';
 
@@ -31,6 +32,10 @@ const textOf = (probe: MountedProbe, selector: string): string | null =>
 
 const countOf = (probe: MountedProbe): string | null => textOf(probe, '[data-count]');
 const localOf = (probe: MountedProbe): string | null => textOf(probe, '[data-local]');
+
+/** Локальные уровни приложения в обзоре. */
+const localsOf = (app: { inspect(): AppInspection }) =>
+  app.inspect().levels.filter((level) => level.local);
 
 /** Остановки и снятия локальных уровней точек монтирования (`remote-<номер>`) в журнале. */
 const endsOfLocals = (log: readonly string[]): string[] =>
@@ -72,16 +77,39 @@ export function describeBindingContract(adapter: BindingAdapter): void {
       const probe = await adapter.mount(app as unknown as AppState, {
         local: { spec: counterLevel({ log }), key: 'probe' },
       });
-      expect(app.inspect().levels.filter((level) => level.local)).toEqual([
-        expect.objectContaining({ key: 'probe', local: true }),
-      ]);
+      expect(localsOf(app)).toEqual([expect.objectContaining({ key: 'probe', local: true })]);
       expect(log).toEqual(['start probe']);
       expect(localOf(probe)).toBe('0');
       expect(app.snapshot().local).toEqual({ probe: { count: 0 } });
 
+      // Уходит только компонент локального уровня: зонд, провайдер и приложение остаются.
+      await probe.unmountLocal();
+      expect(log).toEqual(['start probe', 'stop probe', 'dispose probe']);
+      expect(localsOf(app)).toEqual([]);
+      expect(localOf(probe)).toBeNull();
+      expect(app.snapshot().local ?? {}).toEqual({});
+      expect(app.inspect()).toMatchObject({ status: 'running', starts: 1 });
+      app.counter.add();
+      await probe.settle();
+      expect(countOf(probe)).toBe('1');
+
       await probe.unmount();
       expect(log).toEqual(['start probe', 'stop probe', 'dispose probe']);
-      expect(app.inspect().levels.filter((level) => level.local)).toEqual([]);
+      expect(app.inspect()).toMatchObject({ status: 'idle', starts: 0 });
+      app.dispose();
+    });
+
+    it('2. локальный уровень снимается и с размонтированием всего дерева', async () => {
+      const log: string[] = [];
+      const app = createContractApp();
+      const probe = await adapter.mount(app as unknown as AppState, {
+        local: { spec: counterLevel({ log }), key: 'probe' },
+      });
+      expect(log).toEqual(['start probe']);
+
+      await probe.unmount();
+      expect(log).toEqual(['start probe', 'stop probe', 'dispose probe']);
+      expect(localsOf(app)).toEqual([]);
       app.dispose();
     });
 

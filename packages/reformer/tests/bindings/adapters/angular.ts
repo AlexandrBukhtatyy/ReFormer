@@ -3,7 +3,7 @@
  * `provideReformerApp`, монтирование — настоящее приложение Angular без зоны и без TestBed
  * (`createApplication`, `createComponent`), как точка монтирования ремоута микрофронтенда.
  *
- * Компонент зонда компилирует JIT-компилятор Angular: декоратор `Component` вызывается функцией
+ * Компоненты зонда компилирует JIT-компилятор Angular: декоратор `Component` вызывается функцией
  * над классом. Он же доводит до рабочих частично скомпилированные объявления пакетов Angular в
  * `node_modules`, поэтому загружается первым.
  *
@@ -21,6 +21,7 @@ import {
   createComponent,
   inject,
   provideZonelessChangeDetection,
+  signal,
 } from '@angular/core';
 import { createApplication } from '@angular/platform-browser';
 import { injectApp, provideReformerApp } from '../../../src/platforms/angular/app';
@@ -32,13 +33,25 @@ import type { ContractApp } from '../contract/fixture';
 /** Что смонтировать в зонде: передаётся провайдером точки монтирования. */
 const PROBE_OPTIONS = new InjectionToken<ProbeOptions>('contract.probe-options');
 
+/** Локальный уровень зонда: снимается вместе с этим компонентом. */
+class LocalComponent {
+  private readonly options = inject(PROBE_OPTIONS).local!;
+  protected readonly local = injectLevel(
+    injectAppLevel(this.options.spec, { key: this.options.key })
+  );
+}
+
+Component({
+  selector: 'reformer-contract-local',
+  template: '<span data-local>{{ local.count() }}</span>',
+})(LocalComponent);
+
 /** Зонд: `count` лица `app.counter` и, если задан, локальный уровень. */
 class ProbeComponent {
   private readonly options = inject(PROBE_OPTIONS);
   protected readonly counter = injectLevel(injectApp<ContractApp>().counter);
-  protected readonly local = this.options.local
-    ? injectLevel(injectAppLevel(this.options.local.spec, { key: this.options.local.key }))
-    : null;
+  /** Смонтирован ли компонент локального уровня: сброс снимает его, зонд остаётся. */
+  readonly showLocal = signal(this.options.local !== undefined);
 
   /** Значение для шаблона: сначала — наблюдателю отрисовки сценария. */
   protected rendered(count: number): number {
@@ -49,9 +62,10 @@ class ProbeComponent {
 
 Component({
   selector: 'reformer-contract-probe',
+  imports: [LocalComponent],
   template:
     '<div data-probe><span data-count>{{ rendered(counter.count()) }}</span>' +
-    '@if (local) {<span data-local>{{ local.count() }}</span>}' +
+    '@if (showLocal()) {<reformer-contract-local />}' +
     '</div>',
 })(ProbeComponent);
 
@@ -88,6 +102,10 @@ export const angularAdapter: BindingAdapter = {
     return {
       root: host.querySelector<HTMLElement>('[data-probe]')!,
       settle,
+      async unmountLocal() {
+        probe.instance.showLocal.set(false);
+        await settle();
+      },
       async unmount() {
         probe.destroy();
         appRef.destroy();

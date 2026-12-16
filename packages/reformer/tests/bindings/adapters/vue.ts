@@ -11,9 +11,11 @@ import {
   defineComponent,
   h,
   nextTick,
+  shallowRef,
   type App,
   type Component,
   type PropType,
+  type ShallowRef,
 } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import type { AppState } from '../../../src/app/types';
@@ -49,22 +51,35 @@ const Probe = defineComponent({
   },
 });
 
-/** Корень: провайдер приложения над зондом. */
-const root = (app: AppState, options: ProbeOptions = {}): Component =>
+/**
+ * Корень: провайдер приложения над зондом. Параметры зонда — в ссылке: без локального уровня
+ * зонд перерисовывается без его компонента, а провайдер и зонд остаются.
+ */
+const root = (app: AppState, options: ShallowRef<ProbeOptions>): Component =>
   defineComponent({
     setup() {
       provideApp(app);
-      return () => h(Probe, { options });
+      return () => h(Probe, { options: options.value });
     },
   });
 
 /** Смонтированный зонд над приложением Vue. */
-function mounted(container: HTMLElement, vueApp: App): MountedProbe {
+function mounted(
+  container: HTMLElement,
+  vueApp: App,
+  options: ShallowRef<ProbeOptions>
+): MountedProbe {
+  const settleAll = async (): Promise<void> => {
+    await settle();
+    await nextTick();
+  };
   return {
     root: container.querySelector<HTMLElement>('[data-probe]')!,
-    settle: async () => {
-      await settle();
+    settle: settleAll,
+    unmountLocal: async () => {
+      options.value = { ...options.value, local: undefined };
       await nextTick();
+      await settleAll();
     },
     unmount: async () => {
       vueApp.unmount();
@@ -76,19 +91,21 @@ function mounted(container: HTMLElement, vueApp: App): MountedProbe {
 
 export const vueAdapter: BindingAdapter = {
   name: 'vue',
-  async mount(app, options) {
+  async mount(app, options = {}) {
     const container = document.createElement('div');
     document.body.append(container);
-    const vueApp = createApp(root(app, options));
+    const probeOptions = shallowRef(options);
+    const vueApp = createApp(root(app, probeOptions));
     vueApp.mount(container);
-    return mounted(container, vueApp);
+    return mounted(container, vueApp, probeOptions);
   },
   ssr: {
-    render: (app) => renderToString(createSSRApp(root(app))),
-    async hydrate(container, app, options) {
-      const vueApp = createSSRApp(root(app, options));
+    render: (app) => renderToString(createSSRApp(root(app, shallowRef({})))),
+    async hydrate(container, app, options = {}) {
+      const probeOptions = shallowRef<ProbeOptions>(options);
+      const vueApp = createSSRApp(root(app, probeOptions));
       vueApp.mount(container);
-      return mounted(container, vueApp);
+      return mounted(container, vueApp, probeOptions);
     },
   },
 };

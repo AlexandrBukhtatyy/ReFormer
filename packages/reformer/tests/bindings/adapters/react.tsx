@@ -38,14 +38,27 @@ function Probe({ options }: { options: ProbeOptions }): ReactNode {
 const tree = (app: AppState, options: ProbeOptions = {}) =>
   createElement(AppProvider, { app }, createElement(Probe, { options }));
 
-/** Смонтированный зонд над корнем React. */
-function mounted(container: HTMLElement, root: Root): MountedProbe {
+/**
+ * Смонтированный зонд над корнем React. Компонент локального уровня снимается новой отрисовкой
+ * корня без него: провайдер и зонд того же типа остаются смонтированными.
+ */
+function mounted(
+  container: HTMLElement,
+  root: Root,
+  app: AppState,
+  options: ProbeOptions
+): MountedProbe {
   return {
     root: container.querySelector<HTMLElement>('[data-probe]')!,
     settle: async () => {
       await act(async () => {
         await settle();
       });
+    },
+    unmountLocal: async () => {
+      await act(async () => root.render(tree(app, { ...options, local: undefined })));
+      // Локальный уровень снимается микрозадачей после размонтирования.
+      await settle();
     },
     unmount: async () => {
       act(() => root.unmount());
@@ -58,23 +71,23 @@ function mounted(container: HTMLElement, root: Root): MountedProbe {
 
 export const reactAdapter: BindingAdapter = {
   name: 'react',
-  async mount(app, options) {
+  async mount(app, options = {}) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
     await act(async () => root.render(tree(app, options)));
-    return mounted(container, root);
+    return mounted(container, root, app, options);
   },
   ssr: {
     render: async (app) => renderToString(tree(app)),
-    async hydrate(container, app, options) {
+    async hydrate(container, app, options = {}) {
       let root!: Root;
       await act(async () => {
         root = hydrateRoot(container, tree(app, options), {
           onRecoverableError: (error) => console.error('hydration mismatch', error),
         });
       });
-      return mounted(container, root);
+      return mounted(container, root, app, options);
     },
   },
 };
