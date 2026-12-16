@@ -159,6 +159,9 @@ import {
   reduxDevtools, // плагин Redux DevTools: команды и записи модели в журнале, перемотка app.hydrate
   inspectApp, // обзор: жизненный цикл, уровни с зависимостями и значениями, дети
 } from '@reformer/core/devtools';
+
+// Форма как уровень приложения: та же сборка, что createForm, — чистый setup и живая часть в onStart
+import { formBundleLevel } from '@reformer/core/app/form';
 ```
 
 ### Форма данных — `interface` или `type`

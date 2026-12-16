@@ -33,7 +33,9 @@
 (`47-custom-level.md`), приложение из модели и уровней с зависимостями, стартом и снимком SSR —
 `createApp` (`48-app.md`), отмена правок поддерева модели — `createUndo` (`54-undo.md`). Настройки
 и черновики помнит `persist` из `@reformer/core/persist` (`53-persist.md`). Форма собирается над
-частью этой модели: `createForm({ model: app.user })`.
+частью этой модели: `createForm({ model: app.user })`; форма как локальный уровень приложения —
+`formBundleLevel` из `@reformer/core/app/form` (`56-form-level.md`): чистая сборка нод и живая часть
+(поведение, живая проверка) после монтирования.
 
 ## Installation
 
@@ -66,6 +68,7 @@ npm install @reformer/core
 | `@reformer/core/app`                               | `createApp` — приложение: модель, уровни по зависимостям, старт со счётчиком, снимок и гидратация; `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart`; `serializeSnapshot` и `readSnapshot` — снимок SSR с сервера на клиент |
 | `@reformer/core/undo`                              | `createUndo` — отмена и возврат правок поддерева модели: шаги-снимки, шаг на тик, команду уровня или окно времени |
 | `@reformer/core/devtools`                          | `reduxDevtools` — плагин приложения для Redux DevTools: команды уровней и записи модели в журнале, перемотка живой гидратацией, секреты и поля по маске не отправляются; `inspectApp` — обзор приложения со значениями |
+| `@reformer/core/app/form`                          | `formBundleLevel` — форма как уровень приложения: ноды в чистом `setup`, поведение, синхронизация строк и живая проверка — в `onStart` |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
 | `@reformer/core/locale`                            | `loadCoreLocale` — загрузчик встроенных локалей (`en`, `ru`) по чанку на язык                                       |
 | `@reformer/core/locale/en`, `/locale/ru`           | синхронные модули локали — для SSR и тестов                                                                         |
@@ -152,4 +155,5 @@ export function ContactForm() {
 | Тема, язык, таблица над моделью приложения     | `ui-theme`, `ui-language`, `data-table`, `cross-level-rules` |
 | Свой уровень: чистый setup, хранилище, SSR     | `custom-level`                          |
 | Приложение: уровни, зависимости, старт, снимок | `app`                                   |
+| Форма как уровень приложения, StrictMode       | `form-level`                            |
 | Частые ошибки                                  | `common-mistakes`, `troubleshooting`    |
