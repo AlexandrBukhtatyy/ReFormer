@@ -71,8 +71,11 @@ const special = new WeakMap<object, NullableMark | true>();
  */
 let marksInUse = false;
 
-/** Значение помечено {@link opaque}. Примитив — нет: `WeakMap.get` на нём отдаёт `undefined`. */
-const isOpaqueValue = (value: unknown): boolean =>
+/**
+ * Значение помечено {@link opaque}. Примитив — нет: `WeakMap.get` на нём отдаёт `undefined`.
+ * Экспорт — для копии снимка гидратации (`model/clone-for-hydration`). @internal
+ */
+export const isOpaqueValue = (value: unknown): boolean =>
   marksInUse && special.get(value as object) === true;
 
 /**
@@ -398,6 +401,9 @@ const markOf = <T>(value: unknown, mark: symbol): T | undefined =>
 
 /** Шаблон элемента массива начальных значений (`arrayOf`); `undefined` — шаблона нет. @internal */
 export const blankOf = (value: unknown): Blank | undefined => markOf<Blank>(value, BLANK);
+
+/** Ключ строки массива начальных значений (`arrayOf`); `undefined` — ключа нет. @internal */
+export const rowKeyOf = (value: unknown): RowKey | undefined => markOf<RowKey>(value, ROW_KEY);
 
 /**
  * Ключ значения строки. У `null` и `undefined` ключ — само значение: такие строки — листья, и

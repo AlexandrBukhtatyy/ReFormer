@@ -7,10 +7,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { arrayOf, createModel } from '../../../src/model/index';
+import { arrayOf, createModel, opaque } from '../../../src/model/index';
 import { cloneForHydration } from '../../../src/model/clone-for-hydration';
 import { runReplaying } from '../../../src/model/replay';
-import { blankOf } from '../../../src/model/model-nodes';
+import { blankOf, rowKeyOf } from '../../../src/model/model-nodes';
 
 describe('cloneForHydration — значение снимка без общих ссылок', () => {
   class Money {
@@ -71,6 +71,42 @@ describe('cloneForHydration — значение снимка без общих 
       blank: blankRow,
       rows: [{ name: 'a' }],
     });
+  });
+
+  it('ключ строки arrayOf переживает копию — и без шаблона', () => {
+    const blankRow = () => ({ id: 0 });
+    const source = {
+      keyed: arrayOf(blankRow, [{ id: 1 }], { key: 'id' }),
+      keyOnly: arrayOf(null, [{ id: 2 }], { key: 'id' }),
+    };
+
+    const copy = cloneForHydration(source);
+    const marks = (rows: unknown) => ({
+      blank: blankOf(rows),
+      key: rowKeyOf(rows),
+      rows,
+    });
+
+    expect({ keyed: marks(copy.keyed), keyOnly: marks(copy.keyOnly) }).toEqual({
+      keyed: { blank: blankRow, key: 'id', rows: [{ id: 1 }] },
+      keyOnly: { blank: undefined, key: 'id', rows: [{ id: 2 }] },
+    });
+  });
+
+  it('значение opaque — по ссылке: строка из данных остаётся листом, как в источнике', () => {
+    const settings = opaque({ theme: 'dark' });
+    const source = createModel<{ links: Array<{ theme: string }> }>({ links: [] });
+    source.$.links.value = [settings];
+    const target = createModel<{ links: Array<{ theme: string }> }>({ links: [] });
+
+    const copy = cloneForHydration(source.get());
+    runReplaying(() => target.patch(copy));
+
+    expect({
+      copied: copy.links[0] === settings,
+      leaf: target.get().links[0] === settings,
+      noFieldHandle: (target.$.links[0] as unknown as { theme?: unknown }).theme,
+    }).toEqual({ copied: true, leaf: true, noFieldHandle: undefined });
   });
 
   it('общая ссылка внутри значения остаётся общей, цикл — циклом', () => {
