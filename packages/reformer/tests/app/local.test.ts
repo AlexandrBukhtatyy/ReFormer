@@ -137,6 +137,13 @@ describe('app.create — сборка и запуск', () => {
     const app = createApp();
     app.dispose();
     expect(() => app.create(localeLevel())).toThrow('app.create: приложение снято');
+    // В production — коротко: где ошибка.
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      expect(() => app.create(localeLevel())).toThrow(/^\[@reformer\/core\] app\.create$/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

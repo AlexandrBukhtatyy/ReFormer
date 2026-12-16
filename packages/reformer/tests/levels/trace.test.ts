@@ -11,6 +11,7 @@ import { buildLevel, type LevelContext } from '../../src/levels/context';
 import { defineLevel } from '../../src/levels/define-level';
 import { resolveEnv } from '../../src/levels/env';
 import { commandTracer, type CommandEvent } from '../../src/levels/trace';
+import { createApp } from '../../src/app/create-app';
 import { deferred, flushMicrotasks, tick } from '../test-utils/async';
 
 /** Уровень с трассировкой; события — в массив. */
@@ -131,30 +132,37 @@ describe('commandTracer — асинхронные команды', () => {
 });
 
 describe('commandTracer — упавший плагин', () => {
-  /** Уровень, сток которого бросает на заданной фазе; ошибки стока — в reportError. */
+  /**
+   * Уровень приложения с плагином, который бросает на заданной фазе. Трассировка исключения
+   * стока не ловит: его изолирует рассылка приложения, и ошибка плагина уходит в reportError.
+   */
   function faulty(phase: CommandEvent['phase']) {
     const report = vi.fn();
     vi.stubGlobal('reportError', report);
     const plugin = new Error(`плагин: ${phase}`);
-    const level = buildLevel(
-      defineLevel({
-        id: 'test/faulty@1',
-        setup: (ctx) => ({
-          double: ctx.command('double', (n: number) => n * 2),
-          fail: ctx.command('fail', () => {
-            throw new Error('команда');
-          }),
-          load: ctx.command('load', (value: string) => Promise.resolve(value)),
+    const faultyLevel = defineLevel({
+      id: 'test/faulty@1',
+      setup: (ctx) => ({
+        double: ctx.command('double', (n: number) => n * 2),
+        fail: ctx.command('fail', () => {
+          throw new Error('команда');
         }),
-      })(),
-      {
-        env: resolveEnv(),
-        trace: commandTracer((event) => {
-          if (event.phase === phase) throw plugin;
-        }),
-      }
-    );
-    return { face: level.face, report, plugin };
+        load: ctx.command('load', (value: string) => Promise.resolve(value)),
+      }),
+    });
+    const app = createApp({
+      levels: () => ({ faulty: faultyLevel() }),
+      plugins: [
+        {
+          name: 'faulty',
+          setup: (_app, on) =>
+            on((event) => {
+              if (event.type === 'command' && event.phase === phase) throw plugin;
+            }),
+        },
+      ],
+    });
+    return { face: app.faulty, report, plugin };
   }
 
   afterEach(() => {

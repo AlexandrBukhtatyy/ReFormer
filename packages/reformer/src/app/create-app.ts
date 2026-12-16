@@ -22,14 +22,8 @@ import { deferredWritesSettled } from '../model/safe-effect';
 import { createScope, type Scope, type Store } from '../model/scope';
 import type { Model } from '../model/types';
 import { canReadNodeEnvironment } from '../runtime-environment';
-import {
-  buildLevel,
-  levelError,
-  type LevelError,
-  type LevelHost,
-  type LevelInstance,
-} from '../levels/context';
-import { attachDispose, type LevelSpec } from '../levels/define-level';
+import { buildLevel, levelError, type LevelError, type LevelInstance } from '../levels/context';
+import { attachDispose, defineLevel, type LevelSpec } from '../levels/define-level';
 import { resolveEnv, type AppEnv } from '../levels/env';
 import { hydrateLevel, levelReady, settleLevel, snapshotLevel } from '../levels/host';
 import { reportListenerError } from '../levels/report-error';
@@ -51,20 +45,8 @@ import type {
 /** Ключ правил приложения: в трассе команд, в снимке и в `ctx.key` правил. */
 const RULES_KEY = 'app';
 
-/** Ключи, которые уровень занять не может: поля приложения и ключ правил. */
-const RESERVED = new Set([
-  'model',
-  'ready',
-  'settled',
-  'snapshot',
-  'hydrate',
-  'start',
-  'create',
-  'get',
-  'inspect',
-  'dispose',
-  RULES_KEY,
-]);
+/** Место правил приложения в снимке. */
+const RULES_SLOT = ['levels', RULES_KEY] as const;
 
 /** Предел раундов `settled()`: работа раунда может начать новую, но не бесконечно. */
 const SETTLE_ROUNDS = 10;
@@ -72,14 +54,15 @@ const SETTLE_ROUNDS = 10;
 /** Пустой раздел снимка. */
 const NONE: Readonly<Record<string, unknown>> = Object.freeze({});
 
+/** Место уровня в снимке: раздел и ключ в нём. */
+type Slot = readonly [section: 'levels' | 'local', key: string];
+
 /** Приложение изнутри — то, что видят его дочерние приложения. */
 interface AppRecord {
   readonly app: AppState;
   readonly parent: AppRecord | undefined;
   /** Ключ токена → ключи уровней приложения, которые его дают. */
   readonly providers: ReadonlyMap<string, readonly string[]>;
-  /** Спецификации уровней приложения по ключам. */
-  readonly specs: AppLevels;
   readonly env: AppEnv;
   readonly scope: Scope;
   /** Разослать событие плагинам приложения (и дальше — его родителю). */
@@ -104,8 +87,8 @@ interface Link {
 interface Entry {
   /** Ключ уровня: имя в `levels`; у локального — ключ из `app.create` или `id` определения. */
   readonly key: string;
-  /** Ключ локального уровня в снимке; без него локальный уровень в снимок не попадает. */
-  readonly snapshotKey?: string;
+  /** Место в снимке; без него (локальный уровень без ключа) уровень в снимок не попадает. */
+  readonly slot?: Slot;
   readonly spec: LevelSpec;
   readonly level: LevelInstance<object>;
   /** Зависимости: имя → уровень, который её дал. */
@@ -203,18 +186,15 @@ function checkSnapshot(snapshot: AppSnapshot): void {
 /** Родитель дочернего приложения: живое приложение этой копии ядра. */
 function parentOf(parent: AppApi): AppRecord {
   const record = records.get(parent);
-  if (!record) {
-    assertOwnRuntime(parent, 'createApp: parent');
+  if (!record) assertOwnRuntime(parent, 'createApp: parent');
+  if (!record || record.scope.disposed) {
     let message = 'createApp: parent';
-    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production')
-      message += ' — не приложение createApp';
-    throw new TypeError(`[@reformer/core] ${message}`);
-  }
-  if (record.scope.disposed) {
-    let message = 'createApp: parent';
-    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production')
-      message += ' снят: дочернее приложение собирается у живого родителя';
-    throw new Error(`[@reformer/core] ${message}`);
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      message += record
+        ? ' снят: дочернее приложение собирается у живого родителя'
+        : ' — не приложение createApp';
+    }
+    throw new (record ? Error : TypeError)(`[@reformer/core] ${message}`);
   }
   return record;
 }
@@ -324,7 +304,10 @@ export function createApp<
   const listeners = new Set<(event: AppEvent) => void>();
   /** Событие для родителя: пока приложение — живой ребёнок. */
   let forward: ((event: AppEvent) => void) | undefined;
-  /** Разослать событие плагинам: исключение одного не мешает остальным и вызывающему. */
+  /**
+   * Разослать событие плагинам: исключение одного не мешает остальным и вызывающему — рассылка не
+   * бросает, и трассировка команд на это опирается.
+   */
   const emit = (event: AppEvent): void => {
     for (const listener of [...listeners]) {
       try {
@@ -363,28 +346,25 @@ export function createApp<
     root.captureInitial();
   }
 
-  const host = (
-    key: string,
-    deps: Readonly<Record<string, unknown>>,
-    snapshot: Readonly<Record<string, unknown>> | undefined
-  ): LevelHost => ({ key, deps, env, snapshot, trace });
-
   /**
    * Собрать уровень в области приложения: опции уровня проверяются на объекты другой копии ядра;
-   * бросивший `setup` — `LEVEL_SETUP_FAILED`.
+   * бросивший `setup` — `LEVEL_SETUP_FAILED`. Пока приложение не запускалось, уровень с местом
+   * в снимке берёт оттуда своё состояние.
    */
   const build = (
     key: string,
     where: string,
     spec: LevelSpec,
-    levelHost: LevelHost
+    deps: Readonly<Record<string, unknown>>,
+    slot?: Slot
   ): LevelInstance<object> => {
     const checked: LevelSpec = {
       ...spec,
-      options: (deps) => checkOptionsRuntime(spec.options(deps), where),
+      options: (resolved) => checkOptionsRuntime(spec.options(resolved), where),
     };
+    const snapshot = hydrating && slot ? (initial![slot[0]]?.[slot[1]] ?? NONE) : undefined;
     try {
-      return scope.run(() => buildLevel(checked, levelHost));
+      return scope.run(() => buildLevel(checked, { key, deps, env, snapshot, trace }));
     } catch (error) {
       const code = (error as Partial<LevelError> | null)?.code;
       if (code === 'ASYNC_SETUP' || code === 'FOREIGN_RUNTIME') throw error;
@@ -411,15 +391,6 @@ export function createApp<
   };
   const owners = new Map<string, { readonly key: string; readonly def: object }>();
   for (const key of keys) {
-    if (RESERVED.has(key)) {
-      let message = key;
-      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
-        message =
-          `ключ уровня «${key}» занят приложением (${[...RESERVED].join(', ')}): лицо уровня ` +
-          'стало бы полем приложения с тем же именем. Переименуйте уровень в levels.';
-      }
-      throw levelError('RESERVED_KEY', message);
-    }
     const { def } = specs[key]!;
     const owner = owners.get(def.id);
     if (owner && owner.def !== def) {
@@ -442,9 +413,9 @@ export function createApp<
     ) {
       // Одиночка страницы у предка с тем же id: два экземпляра делят документ и хранилище.
       for (let at = parent; at; at = at.parent) {
-        const shadowed = at.providers
-          .get(def.id)
-          ?.find((name) => at.specs[name]!.def.id === def.id);
+        const shadowed = at.app
+          .inspect()
+          .levels.find((level) => !level.local && level.id === def.id)?.key;
         if (shadowed !== undefined) {
           console.warn(
             `[@reformer/core] уровень «${key}» (${def.id}) затеняет уровень родительского ` +
@@ -568,11 +539,13 @@ export function createApp<
   const scope = createScope();
   // Ключи хранилища освобождаются со снятием приложения: их может занять следующее.
   if (storageKeys) scope.add(storageKeys.release);
-  const all = (): LevelInstance<object>[] => [
-    ...entries.map((entry) => entry.level),
-    ...(rules ? [rules] : []),
-    ...[...locals].map((entry) => entry.level),
+  /** Уровни в порядке сборки: уровни приложения, правила, локальные. */
+  const ordered = (): Array<Pick<Entry, 'slot' | 'level'>> => [
+    ...entries,
+    ...(rules ? [{ slot: RULES_SLOT, level: rules }] : []),
+    ...locals,
   ];
+  const all = (): LevelInstance<object>[] => ordered().map((entry) => entry.level);
   const whenReady = (): Promise<void> => Promise.all(all().map(levelReady)).then(() => undefined);
   /** Остановить запущенные уровни в обратном порядке; ошибки очисток — после всех остановок. */
   const stopAll = (): void => {
@@ -615,36 +588,23 @@ export function createApp<
       });
     },
     snapshot(snapshotOptions: { readonly for?: 'ssr' | 'devtools' } = {}): AppSnapshot {
-      const purpose = snapshotOptions.for ?? 'ssr';
-      const levels: Record<string, Record<string, unknown>> = {};
-      const local: Record<string, Record<string, unknown>> = {};
-      const put = (
-        into: Record<string, Record<string, unknown>>,
-        key: string,
-        level: LevelInstance<object>
-      ): void => {
-        const values = snapshotLevel(level, purpose);
-        if (Object.keys(values).length > 0) into[key] = values;
+      const sections: Record<Slot[0], Record<string, Record<string, unknown>>> = {
+        levels: {},
+        local: {},
       };
-      for (const entry of entries) put(levels, entry.key, entry.level);
-      if (rules) put(levels, RULES_KEY, rules);
-      for (const entry of locals) {
-        if (entry.snapshotKey !== undefined) put(local, entry.snapshotKey, entry.level);
+      for (const { slot, level } of ordered()) {
+        if (!slot) continue;
+        const values = snapshotLevel(level, snapshotOptions.for);
+        if (Object.keys(values).length > 0) sections[slot[0]][slot[1]] = values;
       }
-      return { v: 1, model: cloneForHydration(root.peek()), levels, local };
+      return { v: 1, model: cloneForHydration(root.peek()), ...sections };
     },
     hydrate(snapshot: AppSnapshot): void {
       checkSnapshot(snapshot);
       runReplaying(() => {
         if (snapshot.model !== undefined) root.patch(cloneForHydration(snapshot.model));
-        for (const entry of entries) {
-          hydrateLevel(entry.level, snapshot.levels?.[entry.key] ?? NONE);
-        }
-        if (rules) hydrateLevel(rules, snapshot.levels?.[RULES_KEY] ?? NONE);
-        for (const entry of locals) {
-          if (entry.snapshotKey !== undefined) {
-            hydrateLevel(entry.level, snapshot.local?.[entry.snapshotKey] ?? NONE);
-          }
+        for (const { slot, level } of ordered()) {
+          if (slot) hydrateLevel(level, snapshot[slot[0]]?.[slot[1]] ?? NONE);
         }
       });
       emit({ type: 'hydrate' });
@@ -672,23 +632,19 @@ export function createApp<
       spec: LevelSpec<F>,
       createOptions: { readonly key?: string } = {}
     ): Store<F> {
-      if (scope.disposed) throw new Error('[@reformer/core] app.create: приложение снято');
+      if (scope.disposed) {
+        let message = 'app.create';
+        if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+          message += ': приложение снято';
+        }
+        throw new Error(`[@reformer/core] ${message}`);
+      }
       const snapshotKey = createOptions.key;
       const key = snapshotKey ?? spec.def.id;
+      const slot: Slot | undefined = snapshotKey === undefined ? undefined : ['local', snapshotKey];
       const links = linksOf(key, spec, true);
-      const level = build(
-        key,
-        `app.create(${key})`,
-        spec,
-        host(
-          key,
-          facesOf(links),
-          snapshotKey !== undefined && hydrating
-            ? (initial!.local?.[snapshotKey] ?? NONE)
-            : undefined
-        )
-      );
-      const entry: Entry = { key, snapshotKey, spec, level, deps: links, local: true };
+      const level = build(key, `app.create(${key})`, spec, facesOf(links), slot);
+      const entry: Entry = { key, slot, spec, level, deps: links, local: true };
       locals.add(entry);
       const teardown = (): void => {
         if (!locals.delete(entry)) return;
@@ -748,35 +704,38 @@ export function createApp<
 
   try {
     for (const key of order) {
+      // Ключ, занятый приложением: его поле (`model`, `start`, … и унаследованные от Object —
+      // `constructor`, `toString`) или ключ правил. Лицо уровня стало бы полем приложения с тем же
+      // именем. Проверка — до сборки уровня: его `setup` не выполняется.
+      if (key in app || key === RULES_KEY) {
+        let message = key;
+        if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+          const fields = Object.keys(app).filter(
+            (name) => !entries.some((entry) => entry.key === name)
+          );
+          message =
+            `ключ уровня «${key}» занят приложением (${fields.join(', ')}, ${RULES_KEY} и поля ` +
+            'Object): лицо уровня стало бы полем приложения с тем же именем. Переименуйте ' +
+            'уровень в levels.';
+        }
+        throw levelError('RESERVED_KEY', message);
+      }
       const spec = specs[key]!;
-      const level = build(
-        key,
-        `levels.${key}`,
-        spec,
-        host(key, facesOf(edges[key]!), initial ? (initial.levels?.[key] ?? NONE) : undefined)
-      );
+      const slot: Slot = ['levels', key];
+      const level = build(key, `levels.${key}`, spec, facesOf(edges[key]!), slot);
       markOwn(level.face, 'level');
       (app as Record<string, unknown>)[key] = level.face;
-      entries.push({ key, spec, level, deps: edges[key]!, local: false });
+      entries.push({ key, slot, spec, level, deps: edges[key]!, local: false });
     }
     markOwn(app, 'app');
     Object.freeze(app);
     const setupRules = options.rules;
     if (setupRules) {
-      const spec = {
-        def: {
-          id: RULES_KEY,
-          setup: (ctx: never) => (setupRules(app as never, ctx), {}),
-        },
-        deps: {},
-        options: () => undefined,
-      } as unknown as LevelSpec;
-      rules = build(
-        RULES_KEY,
-        RULES_KEY,
-        spec,
-        host(RULES_KEY, {}, initial ? (initial.levels?.[RULES_KEY] ?? NONE) : undefined)
-      );
+      const rulesLevel = defineLevel({
+        id: RULES_KEY,
+        setup: (ctx) => (setupRules(app as never, ctx as never), {}),
+      });
+      rules = build(RULES_KEY, RULES_KEY, rulesLevel() as LevelSpec, {}, RULES_SLOT);
     }
     // Подписки плагинов снимаются после очисток самих плагинов (область снимает в обратном порядке).
     scope.add(() => listeners.clear());
@@ -792,7 +751,6 @@ export function createApp<
       app: app as unknown as AppState,
       parent,
       providers,
-      specs,
       env,
       scope,
       emit,

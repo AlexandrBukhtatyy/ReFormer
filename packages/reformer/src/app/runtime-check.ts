@@ -20,11 +20,11 @@ import { isContainerHandle, isForeignModelObject } from '../model/foreign-model'
 import { MODEL_MARK } from '../model/model-value-proxy';
 import { canReadNodeEnvironment } from '../runtime-environment';
 
-/** Метка приложения: общая для копий ядра. */
-const APP_MARK = Symbol.for('reformer.app');
-
-/** Метка лица уровня приложения: общая для копий ядра. */
-const FACE_MARK = Symbol.for('reformer.app-level');
+/**
+ * Метка приложения и лица уровня: общая для копий ядра. Значение — что это: `'app'` или
+ * `'level'`.
+ */
+const MARK = Symbol.for('reformer.app');
 
 /** Приложения и лица уровней, созданные этой копией ядра. */
 const own = new WeakSet<object>();
@@ -40,16 +40,15 @@ const own = new WeakSet<object>();
  */
 export function markOwn(value: object, kind: 'app' | 'level'): void {
   if (!Object.isExtensible(value)) return;
-  Object.defineProperty(value, kind === 'app' ? APP_MARK : FACE_MARK, { value: true });
+  Object.defineProperty(value, MARK, { value: kind });
   own.add(value);
 }
 
 /** Что из другой копии ядра: приложение, лицо уровня, модель; `undefined` — своё или не ядро. */
 function foreignKind(value: unknown): 'app' | 'level' | 'model' | undefined {
   if (value === null || typeof value !== 'object') return undefined;
-  const marked = value as Record<symbol, unknown>;
-  if (marked[APP_MARK] === true) return own.has(value) ? undefined : 'app';
-  if (marked[FACE_MARK] === true) return own.has(value) ? undefined : 'level';
+  const kind = (value as { [MARK]?: 'app' | 'level' })[MARK];
+  if (kind !== undefined) return own.has(value) ? undefined : kind;
   return isForeignModelObject(value) ? 'model' : undefined;
 }
 
@@ -94,22 +93,18 @@ const isPlainContainer = (value: unknown): value is Record<string, unknown> => {
  *
  * @param options - Опции уровня (результат спецификации).
  * @param where - Где получены опции: в сообщении об ошибке.
+ * @param depth - Сколько уровней plain-объектов ещё обходить: опции — два (значения и значения
+ *   вложенных объектов), глубже — данные.
  * @returns Те же опции.
  * @throws LevelError `FOREIGN_RUNTIME` — в опциях объект другой копии ядра.
  *
  * @internal
  */
-export function checkOptionsRuntime<O>(options: O, where: string): O {
+export function checkOptionsRuntime<O>(options: O, where: string, depth = 2): O {
   assertOwnRuntime(options, where);
-  if (isPlainContainer(options)) {
+  if (depth > 0 && isPlainContainer(options)) {
     for (const name of Object.keys(options)) {
-      const value = options[name];
-      assertOwnRuntime(value, `${where}.${name}`);
-      if (isPlainContainer(value)) {
-        for (const inner of Object.keys(value)) {
-          assertOwnRuntime(value[inner], `${where}.${name}.${inner}`);
-        }
-      }
+      checkOptionsRuntime(options[name], `${where}.${name}`, depth - 1);
     }
   }
   return options;

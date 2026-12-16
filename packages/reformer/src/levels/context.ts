@@ -306,7 +306,8 @@ export interface LevelInstance<F> {
  * - `DUPLICATE_ID` — два разных определения с одним `id` в одном приложении.
  * - `FOREIGN_RUNTIME` — приложение, модель или лицо уровня созданы другой копией ядра на странице.
  * - `CYCLE` — уровни зависят друг от друга по кругу; сообщение показывает путь.
- * - `RESERVED_KEY` — ключ уровня занят полем приложения (`model`, `start`, `dispose`…).
+ * - `RESERVED_KEY` — ключ уровня занят полем приложения (`model`, `start`, `dispose`…) или
+ *   унаследованным от Object (`constructor`, `toString`).
  * - `ASYNC_SETUP` — `setup` вернул промис.
  * - `LEVEL_SETUP_FAILED` — `setup` уровня (или `rules`) бросил; исходная ошибка — в `cause`.
  *

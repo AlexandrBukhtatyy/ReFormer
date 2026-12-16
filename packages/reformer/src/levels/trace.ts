@@ -10,7 +10,6 @@
  */
 
 import type { CommandCall, CommandTrace } from './context';
-import { reportListenerError } from './report-error';
 import { isThenable } from './thenable';
 
 /**
@@ -59,25 +58,16 @@ let activeCommand: number | undefined;
  * вызывающего — новый, а не тот, что вернуло тело команды: обработчик трассировки на исходном
  * промисе пометил бы отказ перехваченным.
  *
- * Исключение стока (упавший плагин) итог команды не меняет: команда выполняется, вызывающий
- * получает её результат или ошибку, а исключение стока уходит в обработчик ошибок страницы
- * (`reportError`). Друг от друга плагины изолирует сам сток: здесь один вызов `emit` на событие,
- * и плагин, бросивший внутри него, лишит событие плагинов после себя.
+ * Сток не бросает: плагины друг от друга и от команды изолирует он сам — рассылка приложения
+ * отдаёт исключение плагина в обработчик ошибок страницы (`reportError`), и итог команды от
+ * упавшего плагина не меняется. Второй изоляции здесь нет.
  *
- * @param emit - Сток событий: плагины приложения.
+ * @param send - Сток событий: рассылка плагинам приложения, которая не бросает.
  * @returns Обёртка вызова команды.
  *
  * @internal
  */
-export function commandTracer(emit: (event: CommandEvent) => void): CommandTrace {
-  /** Сообщить плагинам: их исключение не доходит до вызывающего команду. */
-  const send = (event: CommandEvent): void => {
-    try {
-      emit(event);
-    } catch (error) {
-      reportListenerError(error);
-    }
-  };
+export function commandTracer(send: (event: CommandEvent) => void): CommandTrace {
   return <R>(call: CommandCall, run: () => R): R => {
     const id = ++commandCount;
     const parent = activeCommand;

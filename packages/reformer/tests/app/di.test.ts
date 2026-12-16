@@ -252,12 +252,31 @@ describe('createApp — ошибки конфигурации', () => {
     );
   });
 
-  it.each(['model', 'start', 'dispose', 'ready', 'app'])('RESERVED_KEY — ключ «%s»', (key) => {
-    expect(() => createApp({ levels: () => ({ [key]: localeLevel() }) })).toThrow(
-      expect.objectContaining({
-        code: 'RESERVED_KEY',
-        message: expect.stringContaining(`ключ уровня «${key}» занят приложением`),
-      })
+  it.each(['model', 'start', 'dispose', 'ready', 'app', 'constructor', 'toString'])(
+    'RESERVED_KEY — ключ «%s»',
+    (key) => {
+      expect(() => createApp({ levels: () => ({ [key]: localeLevel() }) })).toThrow(
+        expect.objectContaining({
+          code: 'RESERVED_KEY',
+          message: expect.stringContaining(`ключ уровня «${key}» занят приложением`),
+        })
+      );
+    }
+  );
+
+  it('RESERVED_KEY — до setup уровня; в сообщении поля приложения, а не собранные уровни', () => {
+    const setup = vi.fn(() => ({}));
+    const probe = defineLevel({ id: 'test/probe@1', setup });
+    let message = '';
+    try {
+      createApp({ levels: () => ({ locale: localeLevel(), get: probe() }) });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(setup).not.toHaveBeenCalled();
+    expect(message).toContain(
+      'занят приложением (model, ready, settled, snapshot, hydrate, start, create, get, inspect, ' +
+        'dispose, app и поля Object)'
     );
   });
 
