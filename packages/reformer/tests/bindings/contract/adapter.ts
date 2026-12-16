@@ -20,6 +20,12 @@
  * - `data-local` — значение `count` локального уровня, который зонд создал привязкой локального
  *   уровня (`useAppLevel` и т. п.) из `options.local.spec` с ключом `options.local.key`.
  *
+ * **Как подключить привязку.** Адаптер — модуль `tests/bindings/adapters/<фреймворк>`, который
+ * экспортирует {@link BindingAdapter} (образец — `adapters/react.tsx`). Тест
+ * `tests/bindings/<фреймворк>.contract.dom.test.ts` зовёт `describeBindingContract(adapter)`.
+ * Сценарий «одно приложение в нескольких привязках» (`describeSharedAppContract`) получает список
+ * адаптеров: хост и ремоуты на одном фреймворке или на разных.
+ *
  * @module tests/bindings/contract/adapter
  */
 
