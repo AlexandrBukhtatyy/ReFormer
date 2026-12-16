@@ -391,6 +391,20 @@ describe('защита маршрутов', () => {
     router.dispose();
   });
 
+  it('redirect на клиенте сбрасывает любой другой переход — и запись поля в адрес', async () => {
+    const auth = fakeAuth('anonymous');
+    const { router } = setup('/', {}, { auth: auth.face });
+    const mode = signal('password');
+    router.bindQuery('mode', mode, codecs.string, { default: 'password' });
+    expect(await router.navigate('/admin')).toBe('redirected');
+    expect(router.redirect.value).toBe('/login?next=%2Fadmin');
+    mode.value = 'code';
+    await flushMicrotasks();
+    expect(path(router.location.value)).toBe('/login?next=%2Fadmin&mode=code');
+    expect(router.redirect.value).toBeNull();
+    router.dispose();
+  });
+
   it('вход вернулся до перехода — защита никуда не уводит', async () => {
     const auth = fakeAuth('authenticated');
     const { router } = setup('/admin', {}, { auth: auth.face });

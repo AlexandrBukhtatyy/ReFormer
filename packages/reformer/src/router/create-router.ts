@@ -320,7 +320,7 @@ function setupRouter(
     commit(
       { pathname: now.pathname, search: after && `?${after}`, hash: now.hash },
       replace ? 'replace' : 'push',
-      redirect.view.peek()
+      null
     );
   };
 
