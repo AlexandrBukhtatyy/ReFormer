@@ -24,6 +24,7 @@
 | -------------------------------------- | ------------------------ | ----------------------------------------------------------------- |
 | `createModel(initial)`                 | `@reformer/core/model`   | модель: `model.x` — значение, `model.$.x` — сигнал                |
 | `Model<T>`                             | `@reformer/core/model`   | тип модели; синоним `FormModel<T>`                                |
+| `arrayOf(blank, items?, { key? })`     | `@reformer/core/model`   | массив: шаблон новой строки и ключ, сохраняющий строки            |
 | `createStore(setup)`                   | `@reformer/core/model`   | стор: API из `setup` + `dispose()`, снимающий всё созданное в нём |
 | `createScope()`                        | `@reformer/core/model`   | область жизни: `run(fn)`, `add(cleanup)`, `effect(fn)`, `dispose` |
 | `onScopeDispose(cleanup)`              | `@reformer/core/model`   | очистка в текущей области (таймер, подписка на внешний источник)  |
@@ -97,6 +98,38 @@ function CartTotal() {
   return <span>{useComputed(() => cartTotal.value)} ₽</span>;
 }
 ```
+
+### Список с сервера — ключ строки
+
+Массив, который перезаписывают целиком (опрос API, гидратация, шаг отмены), объявляйте с ключом
+строки. Тогда строка с тем же ключом остаётся прежним узлом: её сигналы, форма строки и ключ строки
+в списке не меняются, а в ней пишутся только отличающиеся значения. Ответ с тем же составом и
+значениями подписчиков не будит.
+
+```typescript
+import { arrayOf, createModel, createStore } from '@reformer/core/model';
+
+interface Order {
+  id: string;
+  status: 'new' | 'paid';
+  total: number;
+}
+const blankOrder = (): Order => ({ id: '', status: 'new', total: 0 });
+
+export const createOrdersStore = () =>
+  createStore((scope) => {
+    const model = createModel({ orders: arrayOf(blankOrder, [], { key: 'id' }) });
+    const poll = async () => {
+      model.$.orders.value = await api.loadOrders(); // строки сверяются по id
+    };
+    const timer = setInterval(() => void poll(), 10_000);
+    scope.add(() => clearInterval(timer));
+    return { model, poll };
+  });
+```
+
+Ключ — имя поля строки либо функция значения строки (`{ key: (order) => order.id }`); массив без
+шаблона — `arrayOf(null, items, { key })`. Подробно — `21-array-operations.md`.
 
 ### Стор с реакциями и снятием
 
@@ -301,7 +334,10 @@ const store = createStore(() => {
 - Набор ключей группы задаёт начальное значение: присваивание полю, которого не было в `initial`,
   бросает ошибку. Словари с динамическими ключами (`Record<id, T>`) держите листом
   (`Map` или объект внутри `signal`).
-- `model.list = [...]` пересоздаёт строки массива: сигналы строк новые.
+- Запись массива целиком (`model.$.list.value = [...]`, `set`, `patch`, `reset`) без ключа строки
+  пересоздаёт строки: сигналы строк новые, а запись в сохранённую прежнюю строку в разработке
+  предупреждает — модель её не видит. Массив, который перезаписывают целиком, объявляйте с ключом:
+  `arrayOf(blank, items, { key: 'id' })`.
 - `deferredWritesSettled()` ждёт отложенных записей всех моделей приложения, а не одной: счётчик
   общий на рантайм. Зациклившиеся правила одной модели ожидание не подвешивают: цепочку отложенных
   записей длиннее 1000 раундов, ширящуюся сверх 10 000 записей или продолжающую записи сверх

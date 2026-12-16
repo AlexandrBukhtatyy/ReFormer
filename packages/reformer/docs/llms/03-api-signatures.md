@@ -12,6 +12,11 @@ createModel<T extends object>(initial: T): FormModel<T>
 // model.arrayField         → ModelArray<Item>            (push/insertAt/removeAt/move/swap/clear/at/map/length)
 //   итерируем (for…of, spread); Object.keys — индексы; insertAt/move за концом — RangeError
 
+// Массив модели: шаблон новой строки (push() без значения) и ключ строки
+arrayOf<U>(blank: (() => U) | null, items?: readonly U[], options?: { key?: keyof U | ((row: U) => unknown) }): U[]
+// с ключом set/patch/reset/$.arr.value сверяют строки по ключу: строка с тем же ключом — тот же
+// узел (сигналы, форма строки, keyAt); без ключа строки собираются заново
+
 // Сборка одним вызовом: модель, форма, уровень формы и дерево для рендера
 createForm<T extends object>({
   initial | model,
