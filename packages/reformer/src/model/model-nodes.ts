@@ -347,7 +347,8 @@ type Blank = () => unknown;
 // (тип данных формы не меняется), а в `Object.keys`/JSON/`clone` метка не попадает.
 const BLANK = Symbol.for('@reformer/core:arrayBlank');
 
-const blankOf = (value: unknown): Blank | undefined =>
+/** Шаблон элемента массива начальных значений (`arrayOf`); `undefined` — шаблона нет. @internal */
+export const blankOf = (value: unknown): Blank | undefined =>
   Array.isArray(value) ? (value as { [BLANK]?: Blank })[BLANK] : undefined;
 
 /**

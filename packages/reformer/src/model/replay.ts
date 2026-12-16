@@ -50,7 +50,8 @@ export const isReplaying = (): boolean => depth > 0;
  * (`runAssemblyWrites`) записи гидратации ушли бы в очередь сборки и выполнились бы после снятия
  * флага; сборку, наоборот, можно вызывать внутри `fn`.
  *
- * @param fn - Запись снимка: `model.patch(snapshot)`, значения уровней.
+ * @param fn - Запись снимка: `model.patch(cloneForHydration(snapshot))` (копия — из
+ *   `model/clone-for-hydration`), значения уровней.
  * @returns То, что вернула `fn`.
  * @internal
  */
