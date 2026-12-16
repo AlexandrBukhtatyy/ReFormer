@@ -1,0 +1,240 @@
+/**
+ * Токен и лицо уровня входа: статус, пользователь, сессия и запросы от имени пользователя.
+ *
+ * Уровень не знает протокола сервера: вход, обновление, выход и восстановление сессии делает
+ * транспорт ({@link AuthTransport}), уровень отвечает за порядок — один общий `refresh` на все
+ * запросы, обновление сессии заранее, повтор запроса после 401, синхронизацию вкладок.
+ * Токены сессии по умолчанию живут только в памяти и в снимок SSR не попадают — туда уходит
+ * пользователь.
+ *
+ * Здесь только контракт — лицо, типы и токен; другие уровни (права, маршрутизатор) берут вход
+ * зависимостью по {@link AuthToken}, не вшивая код уровня.
+ *
+ * @module auth/token
+ */
+
+import type { ReadonlySignal } from '@preact/signals-core';
+import { defineToken, type Token } from '../levels/token';
+
+/**
+ * Состояние входа.
+ *
+ * - `restoring` — сессия восстанавливается (старт приложения): вошёл ли пользователь, ещё не
+ *   известно;
+ * - `anonymous` — никто не вошёл;
+ * - `authenticating` — идёт вход (`login`);
+ * - `authenticated` — пользователь вошёл;
+ * - `refreshing` — сессия обновляется, пользователь по-прежнему вошёл.
+ *
+ * @group Auth
+ */
+export type AuthStatus =
+  | 'restoring'
+  | 'anonymous'
+  | 'authenticating'
+  | 'authenticated'
+  | 'refreshing';
+
+/**
+ * Сессия: то, что транспорт выдал при входе. Свои поля сессии — расширением интерфейса.
+ *
+ * @group Auth
+ */
+export interface AuthSession {
+  /** Токен доступа: `auth.fetch` ставит его в заголовок `Authorization: Bearer …`. */
+  readonly accessToken?: string;
+  /** Токен обновления — если обновление идёт не через cookie с `HttpOnly`. */
+  readonly refreshToken?: string;
+  /** Когда сессия истекает, мс с начала эпохи: уровень обновляет её заранее. */
+  readonly expiresAt?: number;
+}
+
+/**
+ * Ответ транспорта на вход, обновление и восстановление.
+ *
+ * @typeParam User - Пользователь.
+ * @typeParam Session - Сессия.
+ * @group Auth
+ */
+export interface AuthResult<User = unknown, Session extends AuthSession = AuthSession> {
+  /** Сессия. */
+  readonly session: Session;
+  /** Пользователь, если сервер отдал его сразу; иначе уровень спросит `transport.user`. */
+  readonly user?: User;
+}
+
+/**
+ * Окружение вызова транспорта.
+ *
+ * @group Auth
+ */
+export interface AuthCall {
+  /** Отмена: снятие уровня, вытеснение вызова новым. */
+  readonly signal: AbortSignal;
+  /** Сеть окружения приложения (`env.fetch`): на сервере — с cookie запроса. */
+  readonly fetch: typeof fetch;
+}
+
+/**
+ * Транспорт входа: протокол сервера. Обязателен только `login`.
+ *
+ * Вызовы получают {@link AuthCall}: сигнал отмены и сеть окружения. Отказ — отклонённый промис;
+ * отменённый вызов уровень не учитывает.
+ *
+ * @typeParam User - Пользователь.
+ * @typeParam Credentials - Данные входа: логин и пароль, код OAuth.
+ * @typeParam Session - Сессия.
+ *
+ * @example
+ * ```typescript
+ * const transport: AuthTransport<User, { login: string; password: string }> = {
+ *   async login(credentials, { fetch, signal }) {
+ *     const response = await fetch('/api/login', {
+ *       method: 'POST',
+ *       body: JSON.stringify(credentials),
+ *       signal,
+ *     });
+ *     if (!response.ok) throw new Error('login');
+ *     return response.json();
+ *   },
+ * };
+ * ```
+ *
+ * @group Auth
+ */
+export interface AuthTransport<
+  User = unknown,
+  Credentials = unknown,
+  Session extends AuthSession = AuthSession,
+> {
+  /**
+   * Войти.
+   *
+   * @param credentials - Данные входа.
+   * @param call - Сигнал отмены и сеть.
+   * @returns Сессия и, если есть, пользователь.
+   */
+  login(credentials: Credentials, call: AuthCall): PromiseLike<AuthResult<User, Session>>;
+  /**
+   * Обновить сессию. Без него сессия не обновляется: истёкшая или отклонённая сервером (401)
+   * завершает вход.
+   *
+   * @param session - Текущая сессия.
+   * @param call - Сигнал отмены и сеть.
+   * @returns Новая сессия и, если есть, пользователь.
+   */
+  refresh?(session: Session, call: AuthCall): PromiseLike<AuthResult<User, Session>>;
+  /**
+   * Выйти на сервере. Отказ не мешает выйти в приложении.
+   *
+   * @param session - Сессия, из которой выходят.
+   * @param call - Сигнал отмены и сеть.
+   */
+  logout?(session: Session, call: AuthCall): PromiseLike<void>;
+  /**
+   * Восстановить сессию при старте — например, по cookie с `HttpOnly`. На сервере идёт в первой
+   * загрузке уровня (с cookie запроса), на клиенте — при старте.
+   *
+   * @param call - Сигнал отмены и сеть.
+   * @returns Сессия или `null` — никто не вошёл.
+   */
+  restore?(call: AuthCall): PromiseLike<AuthResult<User, Session> | null>;
+  /**
+   * Пользователь по сессии — если вход, обновление или восстановление его не вернули.
+   *
+   * @param session - Сессия.
+   * @param call - Сигнал отмены и сеть.
+   * @returns Пользователь.
+   */
+  user?(session: Session, call: AuthCall): PromiseLike<User>;
+}
+
+/**
+ * Лицо уровня входа.
+ *
+ * `user` и `session` — свои сигналы уровня. В снимок SSR попадает только пользователь: сессия
+ * (токены) остаётся там, где её получили. Привязать пользователя к полю модели можно только к
+ * полю, начатому с `null` (или помеченному `nullable()`), — иначе модель не примет `null` при
+ * выходе.
+ *
+ * @typeParam User - Пользователь.
+ * @typeParam Credentials - Данные входа.
+ * @typeParam Session - Сессия.
+ * @group Auth
+ */
+export interface AuthState<
+  User = unknown,
+  Credentials = unknown,
+  Session extends AuthSession = AuthSession,
+> {
+  /** Состояние входа. */
+  readonly status: ReadonlySignal<AuthStatus>;
+  /** Пользователь; `null` — никто не вошёл. */
+  readonly user: ReadonlySignal<User | null>;
+  /** Сессия; `null` — нет. Только в памяти: в снимок SSR не попадает. */
+  readonly session: ReadonlySignal<Session | null>;
+  /** Пользователь вошёл: статус `authenticated` или `refreshing`. */
+  readonly isAuthenticated: ReadonlySignal<boolean>;
+  /** Ошибка последнего входа, обновления или восстановления; `null` — ошибки нет. */
+  readonly error: ReadonlySignal<unknown>;
+  /** Идёт любая операция: восстановление, вход, обновление, выход. */
+  readonly pending: ReadonlySignal<boolean>;
+  /**
+   * Состояние входа известно: восстановление сессии закончилось — успехом или нет. Не
+   * отклоняется. Без `transport.restore` выполняется сразу. Его ждёт навигация к защищённым
+   * маршрутам.
+   */
+  readonly ready: Promise<void>;
+  /**
+   * Войти. Промис выполняется, когда пользователь вошёл, и отклоняется ошибкой транспорта (она
+   * же — в `error`, а состояние входа возвращается к прежнему).
+   *
+   * @param credentials - Данные входа.
+   */
+  login(credentials: Credentials): Promise<void>;
+  /**
+   * Выйти: сессия и пользователь сбрасываются сразу, сервер оповещается транспортом, другие
+   * вкладки — тоже выходят. Не отклоняется.
+   */
+  logout(): Promise<void>;
+  /**
+   * Обновить сессию. Одновременные вызовы (и 401 параллельных запросов `fetch`) делят одно
+   * обновление. Не удалось — вход завершается (`anonymous`, ошибка в `error`).
+   *
+   * @returns `true` — сессия обновлена; `false` — обновить нечем или не удалось.
+   */
+  refresh(): Promise<boolean>;
+  /**
+   * Запрос от имени пользователя: сеть окружения с заголовком `Authorization` из сессии. Ответ
+   * 401 — одно общее обновление сессии и один повтор; не обновилась — возвращается ответ 401.
+   * Без сессии — запрос как есть.
+   *
+   * @param input - Адрес или запрос, как у `fetch`.
+   * @param init - Настройки запроса, как у `fetch`.
+   * @returns Ответ сервера.
+   */
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+
+/**
+ * Токен уровня входа: ключ `reformer/auth@1`, лицо — {@link AuthState}.
+ *
+ * @example
+ * ```typescript
+ * import { computed } from '@reformer/core/signals';
+ * import { defineLevel, optional } from '@reformer/core/app';
+ * import { AuthToken } from '@reformer/core/auth';
+ *
+ * const greetingLevel = defineLevel({
+ *   id: 'acme/greeting@1',
+ *   deps: { auth: optional(AuthToken) },
+ *   setup: (ctx) => ({
+ *     signedIn: computed(() => ctx.deps.auth?.isAuthenticated.value ?? false),
+ *   }),
+ * });
+ * ```
+ *
+ * @group Auth
+ */
+export const AuthToken: Token<AuthState> =
+  /* @__PURE__ */ defineToken<AuthState>('reformer/auth@1');

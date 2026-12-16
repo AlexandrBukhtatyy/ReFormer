@@ -1,0 +1,391 @@
+/**
+ * Токен и лицо маршрутизатора: адрес страницы сигналами, навигация, защита маршрутов и связь
+ * параметров адреса с полями модели.
+ *
+ * Маршрутизатор — одиночка страницы: у истории браузера один владелец. Микрофронтенд получает не
+ * свой маршрутизатор, а вид маршрутизатора хоста с базовым путём ({@link RouterState.scope}).
+ * Историю браузера, хеш или память (сервер, тесты) подключает адаптер ({@link HistoryAdapter}).
+ * Вид маршрутов ядро не рисует: страницу выбирает приложение по `match`.
+ *
+ * Здесь только контракт — лицо, типы и токен; другие уровни берут маршрутизатор зависимостью по
+ * {@link RouterToken}, не вшивая код уровня.
+ *
+ * @module router/token
+ */
+
+import type { ReadonlySignal, Signal } from '@preact/signals-core';
+import { defineToken, type Token } from '../levels/token';
+
+/**
+ * Адрес страницы.
+ *
+ * @group Router
+ */
+export interface RouterLocation {
+  /** Путь: `/users/42`. */
+  readonly pathname: string;
+  /** Строка запроса с `?` или пустая: `?page=2`. */
+  readonly search: string;
+  /** Якорь с `#` или пустой. */
+  readonly hash: string;
+  /** Состояние записи истории (`navigate(to, { state })`). */
+  readonly state?: unknown;
+}
+
+/**
+ * Параметры пути маршрута: `/users/:id` → `{ id: '42' }`.
+ *
+ * @group Router
+ */
+export type RouteParams = Readonly<Record<string, string>>;
+
+/**
+ * Параметры строки запроса: `?page=2&q=x` → `{ page: '2', q: 'x' }`. Повторённый параметр — его
+ * последнее значение; список — значение с разделителем и кодек списка.
+ *
+ * @group Router
+ */
+export type RouteQuery = Readonly<Record<string, string>>;
+
+/**
+ * Метаданные маршрута: защита и свои поля приложения.
+ *
+ * @group Router
+ */
+export interface RouteMeta {
+  /**
+   * Маршрут только для вошедших: без входа навигация уходит на страницу входа с возвратом
+   * (`next`), на сервере — выставляет `redirect`. Навигация ждёт, пока состояние входа станет
+   * известно (`auth.ready`).
+   */
+  readonly auth?: boolean;
+  /** Право на маршрут: `[action, subject]` проверяется уровнем прав (`permissions.can`). */
+  readonly can?: readonly [action: string, subject: string];
+  /** Свои поля приложения: заголовок, раскладка. */
+  readonly [field: string]: unknown;
+}
+
+/**
+ * Маршрут: имя, шаблон пути и метаданные. Маршруты плоские, без вложенности.
+ *
+ * Шаблон: `/users/:id` — параметр сегмента, `/files/*` — остаток пути (параметр `*`). Из
+ * совпавших маршрутов побеждает старший по рангу: статический сегмент выше параметра, параметр
+ * выше остатка; при равном ранге — объявленный первым.
+ *
+ * @typeParam Name - Имена маршрутов.
+ * @group Router
+ */
+export interface RouteDef<Name extends string = string> {
+  /** Имя: цель навигации `{ name }` и `match.name`. */
+  readonly name: Name;
+  /** Шаблон пути. */
+  readonly path: string;
+  /** Метаданные: защита (`auth`, `can`) и свои поля. */
+  readonly meta?: RouteMeta;
+}
+
+/**
+ * Совпавший маршрут.
+ *
+ * @typeParam Name - Имена маршрутов.
+ * @group Router
+ */
+export interface RouteMatch<Name extends string = string> {
+  /** Имя маршрута. */
+  readonly name: Name;
+  /** Параметры пути. */
+  readonly params: RouteParams;
+  /** Маршрут целиком — с метаданными. */
+  readonly route: RouteDef<Name>;
+}
+
+/**
+ * Цель навигации: адрес (`'/users/42?tab=1'`) или маршрут по имени с параметрами.
+ *
+ * @typeParam Name - Имена маршрутов.
+ * @group Router
+ */
+export type RouteTarget<Name extends string = string> =
+  | string
+  | {
+      /** Имя маршрута. */
+      readonly name: Name;
+      /** Параметры пути. */
+      readonly params?: Readonly<Record<string, string | number>>;
+      /** Строка запроса: `null` и `undefined` — параметр не пишется. */
+      readonly query?: Readonly<Record<string, string | number | boolean | null | undefined>>;
+      /** Якорь без `#`. */
+      readonly hash?: string;
+    };
+
+/**
+ * Настройки навигации.
+ *
+ * @group Router
+ */
+export interface NavigateOptions {
+  /** Заменить текущую запись истории, а не добавить новую. */
+  readonly replace?: boolean;
+  /** Состояние записи истории. */
+  readonly state?: unknown;
+}
+
+/**
+ * Итог навигации:
+ *
+ * - `ok` — адрес сменился;
+ * - `blocked` — переход остановила блокировка ({@link RouterState.block});
+ * - `redirected` — защита маршрута отправила на другой адрес (вход, нет прав);
+ * - `superseded` — пока переход ждал, началась новая навигация: побеждает последняя.
+ *
+ * @group Router
+ */
+export type NavigateResult = 'ok' | 'blocked' | 'redirected' | 'superseded';
+
+/**
+ * Блокировка навигации: несохранённая форма, идущая загрузка.
+ *
+ * @param to - Куда переходят.
+ * @param from - Откуда.
+ * @returns `true` — остановить переход; промис — решение после подтверждения пользователя.
+ *
+ * @group Router
+ */
+export type NavigationBlocker = (
+  to: RouterLocation,
+  from: RouterLocation
+) => boolean | PromiseLike<boolean>;
+
+/**
+ * Кодек параметра адреса: строка параметра ↔ значение поля.
+ *
+ * @typeParam T - Значение поля.
+ *
+ * @example
+ * ```typescript
+ * const int: Codec<number> = {
+ *   parse: (raw) => (/^-?\d+$/.test(raw) ? Number(raw) : undefined),
+ *   format: (value) => String(value),
+ * };
+ * ```
+ *
+ * @group Router
+ */
+export interface Codec<T> {
+  /**
+   * Значение из параметра.
+   *
+   * @param raw - Строка параметра.
+   * @returns Значение; `undefined` — строка не годится (поле получает значение по умолчанию).
+   */
+  parse(raw: string): T | undefined;
+  /**
+   * Параметр из значения.
+   *
+   * @param value - Значение поля.
+   * @returns Строка параметра; `undefined` — параметр не пишется.
+   */
+  format(value: T): string | undefined;
+}
+
+/**
+ * Настройки {@link RouterState.bindQuery}.
+ *
+ * @typeParam T - Значение поля.
+ * @group Router
+ */
+export interface BindQueryOptions<T> {
+  /**
+   * Значение без параметра: адрес без параметра даёт полю это значение, а поле с этим значением
+   * убирает параметр из адреса. По умолчанию — значение поля в момент привязки.
+   */
+  readonly default?: T;
+  /** Запись поля в адрес заменяет запись истории, а не добавляет («назад» её минует). */
+  readonly replace?: boolean;
+}
+
+/**
+ * Настройки вида с базовым путём ({@link RouterState.scope}).
+ *
+ * @typeParam Name - Имена маршрутов вида.
+ * @group Router
+ */
+export interface RouterScopeOptions<Name extends string = string> {
+  /** Маршруты вида — пути относительно базы. Без них — маршруты маршрутизатора под базой. */
+  readonly routes?: readonly RouteDef<Name>[];
+  /**
+   * Префикс параметров `bindQuery` вида: два микрофронтенда с параметром `page` не делят его.
+   * По умолчанию — база без косых черт и точка: `/billing` → `billing.page`.
+   */
+  readonly queryPrefix?: string;
+}
+
+/**
+ * Адаптер истории: где живёт адрес. Браузер (`browserHistory`), хеш (`hashHistory`) или память
+ * (`memoryHistory(url)` — сервер и тесты).
+ *
+ * Адаптер не трогает платформу при создании: адрес читается вызовом `location()`, подписка на
+ * переходы — `listen`. Поэтому адаптер браузера можно создать при сборке приложения и на сервере.
+ *
+ * @group Router
+ */
+export interface HistoryAdapter {
+  /** Текущий адрес. */
+  location(): RouterLocation;
+  /**
+   * Добавить запись истории.
+   *
+   * @param path - Путь приложения со строкой запроса и якорем: `/users?page=2`.
+   * @param state - Состояние записи.
+   */
+  push(path: string, state?: unknown): void;
+  /**
+   * Заменить текущую запись истории.
+   *
+   * @param path - Путь приложения со строкой запроса и якорем.
+   * @param state - Состояние записи.
+   */
+  replace(path: string, state?: unknown): void;
+  /**
+   * Перейти по истории: `-1` — назад.
+   *
+   * @param delta - На сколько записей.
+   */
+  go(delta: number): void;
+  /**
+   * Подписка на переходы не через `push` и `replace`: «назад», «вперёд», `go`.
+   *
+   * @param listener - Получает новый адрес.
+   * @returns Отписка.
+   */
+  listen(listener: (location: RouterLocation) => void): () => void;
+  /**
+   * Адрес ссылки для пути приложения: у истории браузера — с базой сайта, у хеша — `#/path`.
+   *
+   * @param path - Путь приложения.
+   * @returns Значение `href` ссылки.
+   */
+  createHref(path: string): string;
+}
+
+/**
+ * Лицо маршрутизатора.
+ *
+ * Адрес — сигналы: страницы, таблицы и формы читают их в `computed` и эффектах. Навигация —
+ * команда уровня; побеждает последняя. Защита маршрутов (`meta.auth`, `meta.can`) берёт уровни
+ * входа и прав зависимостями по токенам; без них защита соответствующего вида не действует.
+ *
+ * @typeParam Name - Имена маршрутов.
+ * @group Router
+ */
+export interface RouterState<Name extends string = string> {
+  /** Адрес целиком. */
+  readonly location: ReadonlySignal<RouterLocation>;
+  /** Путь адреса. */
+  readonly pathname: ReadonlySignal<string>;
+  /** Параметры строки запроса. */
+  readonly query: ReadonlySignal<RouteQuery>;
+  /** Совпавший маршрут; `null` — адрес не совпал ни с одним. */
+  readonly match: ReadonlySignal<RouteMatch<Name> | null>;
+  /** Идёт навигация: ждёт состояния входа, блокировок или защиты. */
+  readonly pending: ReadonlySignal<boolean>;
+  /**
+   * Адрес, на который защита маршрута отправила текущий переход (вход с `next`); `null` — не
+   * отправляла. На сервере защита не переходит, а выставляет `redirect`: ответ — 302 на него.
+   */
+  readonly redirect: ReadonlySignal<string | null>;
+  /** Адрес не совпал ни с одним маршрутом: ответ сервера — 404. */
+  readonly notFound: ReadonlySignal<boolean>;
+  /**
+   * Перейти по адресу или к маршруту по имени.
+   *
+   * @param to - Адрес или маршрут с параметрами.
+   * @param options - Замена записи истории, состояние записи.
+   * @returns Итог: `ok`, `blocked`, `redirected` или `superseded`.
+   */
+  navigate(to: RouteTarget<Name>, options?: NavigateOptions): Promise<NavigateResult>;
+  /** Назад по истории. */
+  back(): void;
+  /**
+   * Адрес ссылки: значение `href` для `<a>` (с базой сайта, у хеша — `#/…`).
+   *
+   * @param to - Адрес или маршрут с параметрами.
+   * @returns Адрес ссылки.
+   */
+  href(to: RouteTarget<Name>): string;
+  /**
+   * Активна ли цель: текущий адрес — она или, без `exact`, вложен в неё (`/users/42` в
+   * `/users`). Внутри `computed` — реактивно.
+   *
+   * @param to - Адрес или маршрут с параметрами.
+   * @param options - `exact` — только точное совпадение пути.
+   * @returns `true` — активна.
+   */
+  isActive(to: RouteTarget<Name>, options?: { readonly exact?: boolean }): boolean;
+  /**
+   * Блокировать навигацию, пока функция возвращает `true` (несохранённая форма). Блокировка
+   * действует и на «назад» браузера.
+   *
+   * @param blocker - Решение о переходе.
+   * @returns Снять блокировку.
+   */
+  block(blocker: NavigationBlocker): () => void;
+  /**
+   * Связать поле модели с параметром адреса в обе стороны: адрес → поле при навигации и на
+   * старте, поле → адрес при записи поля. Восстановление из адреса не перезапускает правила,
+   * которые реагируют на поле (сброс страницы таблицы при смене фильтра). Привязка снимается
+   * с областью, в которой создана (правила приложения — с приложением), или возвращённой
+   * функцией.
+   *
+   * @typeParam T - Значение поля.
+   * @param name - Имя параметра: `page`.
+   * @param field - Поле модели: `app.model.$.filters.page`.
+   * @param codec - Кодек параметра: строка ↔ значение.
+   * @param options - Значение без параметра, замена записи истории.
+   * @returns Снять привязку.
+   */
+  bindQuery<T>(
+    name: string,
+    field: Signal<T>,
+    codec: Codec<T>,
+    options?: BindQueryOptions<T>
+  ): () => void;
+  /**
+   * Вид для микрофронтенда с базовым путём: `location`, `pathname`, `match`, `href`, `navigate`
+   * и `isActive` — относительно базы, параметры `bindQuery` — с префиксом. История остаётся
+   * одна: вид переходит через маршрутизатор хоста. Адрес вне базы — `match` вида `null`.
+   *
+   * @typeParam N - Имена маршрутов вида.
+   * @param base - Базовый путь: `/billing`.
+   * @param options - Маршруты вида и префикс параметров.
+   * @returns Вид маршрутизатора.
+   */
+  scope<N extends string = string>(base: string, options?: RouterScopeOptions<N>): RouterState<N>;
+}
+
+/**
+ * Токен маршрутизатора: ключ `reformer/router@1`, лицо — {@link RouterState}.
+ *
+ * Микрофронтенд берёт маршрутизатор хоста зависимостью по токену и работает с его видом
+ * (`router.scope('/billing')`).
+ *
+ * @example
+ * ```typescript
+ * import { computed } from '@reformer/core/signals';
+ * import { defineLevel } from '@reformer/core/app';
+ * import { RouterToken } from '@reformer/core/router';
+ *
+ * const billingLevel = defineLevel({
+ *   id: 'acme/billing@1',
+ *   deps: { router: RouterToken },
+ *   setup: (ctx) => {
+ *     const view = ctx.deps.router.scope('/billing');
+ *     return { page: computed(() => view.match.value?.name ?? null) };
+ *   },
+ * });
+ * ```
+ *
+ * @group Router
+ */
+export const RouterToken: Token<RouterState> =
+  /* @__PURE__ */ defineToken<RouterState>('reformer/router@1');
