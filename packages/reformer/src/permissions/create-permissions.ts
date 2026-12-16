@@ -165,6 +165,7 @@ export const permissionsLevel = defineLevel<
       (typeof code === 'function' ? code(user()) : code).concat(data.value)
     );
     let snapshotWarned = false;
+    let typeWarned = false;
     // Правила опций — код, его сервер и клиент строят одинаково; в снимок — правила `set`. Условие
     // `when` в них — функция, в снимок (JSON в HTML) её не перенести: вместо правил — `null`.
     ctx.state('rules', data, {
@@ -195,12 +196,15 @@ export const permissionsLevel = defineLevel<
       const object = typeof subject === 'string' ? undefined : subject;
       const type = object ? object.type : (subject as string);
       // Объект без типа (`can('delete', article)` из JS или через приведение типов) молча
-      // совпадает только с правилами `all` — в режиме разработки сказать, как задать тип.
+      // совпадает только с правилами `all` — в режиме разработки сказать, как задать тип. Один раз
+      // на уровень: проверка внутри `computed` повторяется на каждый пересчёт.
       if (
+        typeof type !== 'string' &&
+        !typeWarned &&
         /* @__PURE__ */ canReadNodeEnvironment() &&
-        process.env.NODE_ENV !== 'production' &&
-        typeof type !== 'string'
+        process.env.NODE_ENV !== 'production'
       ) {
+        typeWarned = true;
         console.warn(
           '[@reformer/core/permissions] у объекта проверки нет строки type: с ним совпадают ' +
             "только правила с subject 'all'. Передайте объект с типом: " +

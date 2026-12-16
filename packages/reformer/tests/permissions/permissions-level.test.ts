@@ -7,7 +7,8 @@
  * - `fields`: проверка поля смотрит только правила этого поля (и правила без полей); проверка без
  *   поля — «хоть какое-то поле»: разрешение части полей разрешает, запрет части — не запрещает.
  * - `when`: условие над объектом и пользователем; без объекта разрешающее правило с условием
- *   разрешает, запрещающее — не запрещает. Объект без `type` — предупреждение в режиме разработки.
+ *   разрешает, запрещающее — не запрещает. Объект без `type` — предупреждение в режиме разработки,
+ *   один раз на уровень; в production предупреждений нет.
  * - Реактивность: `can` внутри `computed` следит за правилами (`set`, функция правил) и за
  *   пользователем — из уровня входа по токену, из опции-сигнала или опции-функции.
  * - `set` — команда уровня (трассировка приложения): заменяет правила-данные, они идут после
@@ -216,7 +217,7 @@ describe('правила — условие when', () => {
     const untyped = { authorId: 1 } as unknown as PermissionObject<Article>;
     expect(permissions.can('delete', untyped)).toBe(false);
     expect(permissions.can('read', untyped)).toBe(true);
-    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toContain("{ type: 'Article', value: article }");
     warn.mockClear();
     permissions.can('delete', article(1));
@@ -224,6 +225,37 @@ describe('правила — условие when', () => {
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
     permissions.dispose();
+  });
+
+  it('предупреждение об объекте без type — один раз на уровень, а не на каждый пересчёт', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const permissions = createPermissions({ rules: [{ action: 'read', subject: 'all' }] });
+    const untyped = signal({ authorId: 1 } as unknown as PermissionObject<Article>);
+    const canRead = computed(() => permissions.can('read', untyped.value));
+    for (let index = 2; index < 5; index++) {
+      untyped.value = { authorId: index } as unknown as PermissionObject<Article>;
+      expect(canRead.value).toBe(true);
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+    // Свой флаг у каждого уровня: другой уровень предупредит снова.
+    const other = createPermissions();
+    other.can('read', untyped.value);
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+    other.dispose();
+    permissions.dispose();
+  });
+
+  it('в production предупреждений нет: ни об объекте без type, ни о when в правилах set', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = createApp({ levels: () => ({ permissions: permissionsLevel() }) });
+    app.permissions.can('read', { authorId: 1 } as unknown as PermissionObject<Article>);
+    app.permissions.set([{ action: 'update', subject: 'Article', when: own }]);
+    expect(app.snapshot().levels).toEqual({ permissions: { rules: null } });
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+    app.dispose();
   });
 
   it('без пользователя (нет уровня входа и опции) условие получает null', () => {
