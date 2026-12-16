@@ -24,7 +24,7 @@ import {
 import type { ValidationIssue } from '../types/contracts';
 import type { FormArray, FormGroup } from '../types/nodes';
 import type { FormModel } from '../../model/types';
-import { livePathOf, referenceOf } from '../../model/model-value-proxy';
+import { isDerivedArray, livePathOf, referenceOf } from '../../model/model-value-proxy';
 import { createAggregateSignals } from '../aggregate-signals';
 import { rowKeyOf } from '../schema/row-key';
 import { NODE_KIND, rawNode, type InternalFormNode } from './node-kind';
@@ -229,13 +229,31 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
    * которой возвращает `model.reset()`: элементам создания модели либо последнего
    * `captureInitial()`. Одной транзакцией: подписчики и синхронные эффекты модели (`copyFrom` и
    * т.п.) видят сброшенный массив целиком, без промежуточных состояний.
+   *
+   * У производного массива ({@link derived}) без аргумента сбрасывается только состояние —
+   * замечания и касание строк, `dirty` массива: значением владеет поведение, как у производного
+   * поля.
    */
   reset(values?: T[]): void {
     batch(() => {
       this.own.clear();
-      this.setValue(values ?? this.referenceItems());
+      if (values !== undefined || !this.derived()) this.setValue(values ?? this.referenceItems());
+      else {
+        this.rows.peek().forEach((row) => {
+          row.clearIssues();
+          row.markAsUntouched();
+        });
+      }
       this.reshaped.value = false;
     });
+  }
+
+  /**
+   * Производный ли массив — цель `computeFrom` или поле с `markDerived(model.$.<массив>)`. Запись
+   * значений группы его пропускает, сброс без аргумента значение не пишет. @internal
+   */
+  derived(): boolean {
+    return isDerivedArray(this.control);
   }
 
   /** Строки пересобираются из значений создания — их поведение считает заново. @internal */

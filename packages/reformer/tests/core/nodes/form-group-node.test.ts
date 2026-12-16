@@ -114,6 +114,40 @@ describe('form-group-node — setValue', () => {
     unmarkDerived(model.$.address.street);
   });
 
+  it('производный массив (computeFrom, markDerived) setValue группы не перезаписывает', () => {
+    interface Basket {
+      tags: string;
+      lines: Phone[];
+    }
+    const model = createModel<Basket>({
+      tags: 'a',
+      lines: arrayOf(() => ({ number: '' }), []),
+    });
+    const stop = computeFrom([model.$.tags], model.$.lines, (tags: string) =>
+      tags.split(',').map((number) => ({ number }))
+    );
+    const form = createFormFromModel<Basket>({
+      model,
+      schema: { children: [{ model: model.$.lines, item: phoneRow }] },
+    });
+    expect(rawNode(form.lines).derived?.()).toBe(true);
+    expect(rawNode(form).derived).toBeUndefined(); // у группы признака нет
+
+    form.setValue({ tags: 'b,c', lines: [{ number: 'x' }] });
+
+    // Массивом владеет расчёт: запись группы его пропускает, а расчёт пересчитал по новым тегам.
+    expect(model.get().lines).toEqual([{ number: 'b' }, { number: 'c' }]);
+
+    // Пометка руками на ручке массива — так же.
+    stop();
+    markDerived(model.$.lines);
+    form.setValue({ tags: 'd', lines: [] });
+    expect(model.get()).toEqual({ tags: 'd', lines: [{ number: 'b' }, { number: 'c' }] });
+    unmarkDerived(model.$.lines);
+    form.setValue({ tags: 'd', lines: [] });
+    expect(model.get().lines).toEqual([]);
+  });
+
   it('значение массива под-форм заменяет его строки', () => {
     const { model, form } = createPerson();
     const before = form.phones.at(0);
@@ -198,6 +232,43 @@ describe('form-group-node — reset(partial)', () => {
     expect(form.dirty.value).toBe(false);
     expect(form.issues.value).toEqual([]);
     expect(form.valid.value).toBe(true);
+  });
+
+  it('производный массив сброс не пишет — ни через группу, ни сам; состояние снимается', () => {
+    interface Basket {
+      tags: string;
+      lines: Phone[];
+    }
+    const model = createModel<Basket>({ tags: 'a', lines: arrayOf(() => ({ number: '' }), []) });
+    computeFrom([model.$.tags], model.$.lines, (tags: string) =>
+      tags.split(',').map((number) => ({ number }))
+    );
+    const form = createFormFromModel<Basket>({
+      model,
+      schema: { children: [{ model: model.$.lines, item: phoneRow }] },
+    });
+    form.tags.setValue('b,c');
+    const row = form.lines.at(0)!;
+    row.number.markAsTouched();
+    row.number.setIssues([{ code: 'server' }]);
+    form.lines.setIssues([{ code: 'list' }]);
+
+    form.reset({ tags: 'd', lines: [{ number: 'x' }] });
+    // Строки — из расчёта по тегам, а не из значения сброса и не из точки отсчёта модели.
+    expect(model.get()).toEqual({ tags: 'd', lines: [{ number: 'd' }] });
+
+    form.tags.setValue('e,f');
+    form.lines.at(1)!.number.markAsTouched();
+    form.lines.at(1)!.number.setIssues([{ code: 'server' }]);
+    form.lines.reset();
+    expect(model.get().lines).toEqual([{ number: 'e' }, { number: 'f' }]);
+    expect(form.lines.touched.value).toBe(false);
+    expect(form.lines.issues.value).toEqual([]);
+    expect(form.lines.dirty.value).toBe(false);
+
+    // Явное значение сброса — явный код: пишется, как у производного поля.
+    form.lines.reset([{ number: 'z' }]);
+    expect(model.get().lines).toEqual([{ number: 'z' }]);
   });
 });
 

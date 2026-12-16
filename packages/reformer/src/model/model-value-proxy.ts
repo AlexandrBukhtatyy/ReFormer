@@ -394,6 +394,17 @@ export function referenceOf(handle: unknown): { readonly value: unknown } | unde
 }
 
 /**
+ * Производный ли массив за фасадом — цель `computeFrom` или поле с `markDerived(model.$.<массив>)`.
+ * Его, как и производный лист, не пишут запись значений группы формы и сброс без значения. Не
+ * фасад массива модели — `false`.
+ *
+ * @internal
+ */
+export function isDerivedArray(facade: unknown): boolean {
+  return arrayByFacade.get(facade as object)?.derived() === true;
+}
+
+/**
  * Путь в модели как сигнал — по ручке `$` (лист, группа, массив) либо value-фасаду (под-модель,
  * массив). У строки массива и её полей путь меняется вместе с индексом строки: после
  * `removeAt(0)` поле прежней второй строки — `items.0.name`. Не ручка модели — `undefined`.

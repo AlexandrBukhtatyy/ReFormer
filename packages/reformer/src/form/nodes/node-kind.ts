@@ -37,6 +37,11 @@ export interface InternalFormNode<T = unknown> extends FormNode<T> {
    * самого поля.
    */
   enableFromParent(): void;
+  /**
+   * Производная ли нода: значением владеет поведение (`computeFrom`, `markDerived` на ручке
+   * массива). Запись значений группы и её сброс такую ноду не пишут. Есть только у массива.
+   */
+  derived?(): boolean;
 }
 
 /** Вид ноды либо `undefined`, если значение — не нода формы. */

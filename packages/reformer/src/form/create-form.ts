@@ -154,8 +154,9 @@ function buildGroupNode(
     for (const key of Object.keys(signals)) visit(key, signals[key]);
   }
 
-  // Лист связан со своим сигналом модели в самом листе: групповой setValue сверяет цели compute с
-  // записываемым сигналом, а не с computed-обёрткой value ноды (её markDerived не помечает).
+  // Лист связан со своим сигналом модели в самом листе, массив — со своим фасадом модели: групповой
+  // setValue сверяет пометку производного с ними, а не с computed-обёрткой value ноды (её
+  // markDerived не помечает).
   return new FormGroupNode<unknown>(fields, unbound);
 }
 
