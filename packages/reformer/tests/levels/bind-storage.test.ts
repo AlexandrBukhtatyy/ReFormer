@@ -307,6 +307,34 @@ describe('bindStorage — свой сбой чтения, своё сохран�
     expect(color.value).toBe('red');
     store.dispose();
   });
+
+  it('overwrite — только первое чтение: ответ на правку снаружи уступает новому значению', async () => {
+    const answers = [deferred<unknown>(), deferred<unknown>()];
+    let reads = 0;
+    let onChange!: () => void;
+    const writes: unknown[] = [];
+    const storage: StorageAdapter = {
+      get: () => answers[reads++]!.promise,
+      set: (_key, value) => void writes.push(value),
+      subscribe: (_key, listener) => ((onChange = listener), () => {}),
+    };
+    const color = signal('red');
+    const { result, store } = bound(() =>
+      bindStorage(color, storage, 'color', asColor, { overwrite: true })
+    );
+    answers[0]!.resolve('blue');
+    await result;
+    expect(color.value).toBe('blue');
+
+    onChange(); // другая вкладка записала ключ — чтение начато
+    color.value = 'red'; // а здесь значение сменили до ответа: правка уже в хранилище
+    expect(writes).toEqual(['red']);
+    answers[1]!.resolve('blue');
+    await settle();
+    expect(color.value).toBe('red'); // старый ответ не разводит сигнал и хранилище
+    expect(writes).toEqual(['red']);
+    store.dispose();
+  });
 });
 
 describe('общий хаб — учёт ключей по физической области хранения', () => {

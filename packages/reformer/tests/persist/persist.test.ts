@@ -377,6 +377,33 @@ describe('persist — другая вкладка', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: 'color', storageArea: localStorage }));
     expect(color.value).toBe('blue');
   });
+
+  it('асинхронное хранилище: изменение за время ответа на правку снаружи главнее ответа', async () => {
+    const answers = [deferred<unknown>(), deferred<unknown>()];
+    let reads = 0;
+    let onChange!: () => void;
+    const writes: unknown[] = [];
+    const storage: StorageAdapter = {
+      get: () => answers[reads++]!.promise,
+      set: async (_key, value) => void writes.push(value),
+      subscribe: (_key, listener) => ((onChange = listener), () => {}),
+    };
+    const color = signal('red');
+    const saved = track(persist(color, { key: 'color', storage, parse: asColor }));
+    answers[0]!.resolve(envelope('blue'));
+    await saved.ready;
+    expect(color.value).toBe('blue');
+
+    onChange(); // правка из другой вкладки (BroadcastChannel) — чтение начато
+    color.value = 'red'; // пользователь правит до ответа: правка пишется
+    await settle();
+    expect(writes).toEqual([envelope('red')]);
+    answers[1]!.resolve(envelope('blue'));
+    await settle();
+    // Старый ответ не применяется: цель и хранилище не расходятся.
+    expect(color.value).toBe('red');
+    expect(writes).toEqual([envelope('red')]);
+  });
 });
 
 describe('persist — отказ записи', () => {

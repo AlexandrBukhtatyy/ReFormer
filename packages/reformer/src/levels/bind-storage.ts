@@ -40,8 +40,10 @@ export interface BindStorageOptions<T> {
    */
   readonly fail?: (error: unknown) => void;
   /**
-   * Ответ асинхронного хранилища записывается, даже если значение сменили, пока оно отвечало. По
-   * умолчанию новое значение главнее ответа.
+   * Ответ асинхронного хранилища на первое чтение записывается, даже если значение сменили, пока
+   * оно отвечало. По умолчанию новое значение главнее ответа. Чтение по правке снаружи
+   * (`subscribe`) уступает новому значению всегда: изменение за время его ответа уже записано в
+   * хранилище, и старый ответ развёл бы цель и хранилище.
    */
   readonly overwrite?: boolean;
 }
@@ -51,10 +53,11 @@ export interface BindStorageOptions<T> {
  *
  * - Сразу читается сохранённое значение; валидное записывается в сигнал. Асинхронное хранилище
  *   (`get` вернул промис) записывает его, когда ответит, — если к тому времени сигнал не сменили
- *   (с `overwrite` — в любом случае).
+ *   (с `overwrite` — первое чтение в любом случае).
  * - Каждое изменение сигнала (или `source`) сохраняется, кроме записи гидратации; значение,
  *   которое только что пришло из хранилища, обратно не пишется.
- * - Правка ключа снаружи (`subscribe`) возвращается в сигнал.
+ * - Правка ключа снаружи (`subscribe`) возвращается в сигнал; ответ асинхронного хранилища на
+ *   неё — если за время ответа сигнал не сменили.
  * - В режиме разработки ключ занимается в общем хабе хранилищ: вторая живая связь с тем же
  *   физическим ключом — предупреждение.
  *
@@ -90,7 +93,8 @@ export function bindStorage<T>(
     synced = { value: stored };
     write(stored);
   };
-  const restore = (): Promise<void> | undefined => {
+  /** Прочитать ключ; `first` — первое чтение: только ему `overwrite` даёт перебить новое значение. */
+  const restore = (first?: boolean): Promise<void> | undefined => {
     let raw: unknown;
     try {
       raw = storage.get(key);
@@ -105,11 +109,11 @@ export function bindStorage<T>(
     const before = target.peek();
     return Promise.resolve(raw).then((value) => {
       // Пока хранилище отвечало, значение сменили (пользователь, другая вкладка) — новое главнее.
-      if (!stopped && (overwrite || Object.is(target.peek(), before))) apply(value);
+      if (!stopped && ((first && overwrite) || Object.is(target.peek(), before))) apply(value);
     }, fail);
   };
 
-  const restoring = restore();
+  const restoring = restore(true);
   // Первый прогон watchField пропускает: начальное значение в хранилище не пишется. Запись
   // гидратации (`app.hydrate`, флаг воспроизведения модели) watchField тоже пропускает.
   watchField<T | null>(source ?? target, (value) => {
