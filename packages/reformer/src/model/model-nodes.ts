@@ -75,9 +75,12 @@ let marksInUse = false;
 const isOpaqueValue = (value: unknown): boolean =>
   marksInUse && special.get(value as object) === true;
 
-/** Пометка {@link nullable} или `undefined`. */
+/**
+ * Пометка {@link nullable} или `undefined`. Зовут её только там, где пометки уже заводились: при
+ * сборке узла за проверкой {@link marksInUse} и в узле поля `nullable`.
+ */
 const nullableMarkOf = (value: unknown): NullableMark | undefined => {
-  const mark = marksInUse ? special.get(value as object) : undefined;
+  const mark = special.get(value as object);
   return mark === true ? undefined : mark;
 };
 
