@@ -121,6 +121,7 @@ describe('tableLevel — чистый setup', () => {
     await flushMicrotasks();
     expect(calls).toHaveLength(0);
     expect(level.face.status.value).toBe('idle');
+    expect(level.face.total.value).toBe(0); // ответа ещё нет
     expect(settleLevel(level)).toEqual([]); // нечего ждать
     level.load();
     expect(level.face.status.value).toBe('loading');
