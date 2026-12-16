@@ -18,16 +18,14 @@
 
 import { defineLevel, type LevelDef, type LevelSpec } from '../../levels/define-level';
 import type { DepsMap, ResolvedDeps } from '../../levels/token';
-import { stageForm, type CreateFormConfig, type FormBundle } from '../form-bundle';
+import type { CreateFormConfig, FormBundle } from '../form-bundle';
+import { stageForm } from './stage-form';
 
 /**
  * Ключ запуска живой части на лице формы-уровня. `Symbol.for`: его находят хуки формы привязок —
  * и в пакетах рендереров, и у второй копии ядра — без импорта этого модуля.
  */
 const LIVE = Symbol.for('reformer.form.live');
-
-/** Ничего не делать: остановка запуска, которого не было. */
-const NOOP = (): void => {};
 
 /**
  * Определение формы-уровня: вызов с конфигом `createForm` даёт спецификацию для
@@ -108,66 +106,14 @@ export interface FormBundleLevel extends Omit<
 export const formBundleLevel = defineLevel<FormBundle<object>, CreateFormConfig<object>>({
   id: 'reformer/form@1',
   setup(ctx, config) {
-    const staged = stageForm(config);
-    const { bundle } = staged;
-    /** Сколько запусков держат живую часть. */
-    let users = 0;
-    /** Остановка живой части; `undefined` — она не запущена. */
-    let stop: (() => void) | undefined;
-    let configured = false;
-    let released = false;
-
-    const live = (): (() => void) => {
-      if (released) return NOOP;
-      if (users === 0) {
-        const stopForm = staged.start();
-        let stopValidation: (() => void) | undefined;
-        try {
-          stopValidation = bundle.validation?.controller.start();
-          if (!configured) {
-            // Донастройка — один раз, в области уровня: созданное ею снимается с уровнем.
-            ctx.scope.run(() => void config.setup?.(bundle));
-            configured = true;
-          }
-        } catch (error) {
-          stopValidation?.();
-          stopForm();
-          throw error;
-        }
-        stop = () => {
-          stopValidation?.();
-          stopForm();
-        };
-      }
-      users++;
-      let done = false;
-      return () => {
-        if (done || released) return;
-        done = true;
-        if (--users > 0) return;
-        const halt = stop;
-        stop = undefined;
-        halt?.();
-      };
-    };
-
-    const disposeBundle = bundle.dispose;
-    const release = (): void => {
-      if (released) return;
-      released = true;
-      const halt = stop;
-      stop = undefined;
-      users = 0;
-      try {
-        halt?.();
-      } finally {
-        disposeBundle();
-      }
-    };
-    bundle.dispose = release;
-    ctx.onDispose(release);
-    ctx.onStart(live);
-    Object.defineProperty(bundle, LIVE, { value: live });
+    // Донастройка — в области уровня: созданное ею снимается с уровнем.
+    const { bundle, start } = stageForm(config, (built) =>
+      ctx.scope.run(() => void config.setup?.(built))
+    );
+    // Снятие уровня (и приложения) снимает форму; хозяин добавит лицу своё dispose поверх этого.
+    ctx.onDispose(bundle.dispose);
+    ctx.onStart(start);
+    Object.defineProperty(bundle, LIVE, { value: start });
     return bundle;
   },
 }) as unknown as FormBundleLevel;

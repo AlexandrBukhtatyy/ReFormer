@@ -35,8 +35,11 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
   readonly issues: ReadonlySignal<readonly ValidationIssue[]>;
   readonly ownIssues: ReadonlySignal<readonly ValidationIssue[]>;
 
-  /** Дети по именам полей данных: ноды и ленивые листья. */
-  private readonly children: ReadonlyMap<string, GroupChild>;
+  /**
+   * Дети по именам полей данных: ноды и ленивые листья. Обходит их и двухфазная сборка
+   * (`form/app/stage-form`). @internal
+   */
+  readonly children: ReadonlyMap<string, GroupChild>;
   /** Ноды всех детей — для сводных сигналов; создаются при первом их вычислении. */
   private allNodes: readonly InternalFormNode[] | undefined;
   /** Замечания самой группы (ответ сервера на форму целиком). */
@@ -243,20 +246,6 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
   /** Действие после снятия группы — его задаёт сборка корню формы и строки. @internal */
   attachDisposeHook(hook: () => void): void {
     this.afterDispose = hook;
-  }
-
-  /** Запустить синхронизацию строк массивов поддерева (двухфазная сборка). @internal */
-  start(): void {
-    this.children.forEach((child) => {
-      if (!isLazyLeaf(child)) child.start?.();
-    });
-  }
-
-  /** Остановить синхронизацию строк массивов поддерева. @internal */
-  stop(): void {
-    this.children.forEach((child) => {
-      if (!isLazyLeaf(child)) child.stop?.();
-    });
   }
 
   /** Снять поведение и подписки всех детей. @internal */

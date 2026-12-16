@@ -187,12 +187,6 @@ export interface NodeScope {
    * {@link getNodeForSignal} отдавал бы её мёртвые ноды. @internal
    */
   release(model: ModelNode): void;
-  /**
-   * Занять узлы модели: записать в них привязки, отложенные областью двухфазной сборки
-   * ({@link createNodeScope} с `staged`). Дальше привязки пишутся сразу. У обычной области — ничего.
-   * @internal
-   */
-  claim(): void;
 }
 
 /** Обойти поддерево узла модели: сам узел, дети группы, элементы массива. */
@@ -255,28 +249,16 @@ function findByPath(root: AnyNode, path: string): AnyNode | undefined {
 /**
  * Создать область нод сборки.
  *
- * @param staged - Двухфазная сборка (форма как уровень): привязки узлов модели откладываются до
- *   {@link NodeScope.claim}. Сборка, которую так и не запустили (второй экземпляр фабрики в
- *   `StrictMode`), не пишет в узлы общей модели: сборщик мусора уносит её целиком. Свои ноды
- *   область до этого находит по пути от корня.
  * @internal
  */
-export function createNodeScope(staged = false): NodeScope {
+export function createNodeScope(): NodeScope {
   /** Ручки не из модели — их привязывают только явно. */
   let own: WeakMap<object, Entry> | undefined;
   let root: { node: AnyNode; model: ModelNode } | undefined;
-  /** Отложенные привязки двухфазной сборки; `undefined` — привязка пишется сразу. */
-  let pending: Array<readonly [ModelNode, Slot]> | undefined = staged ? [] : undefined;
   const scope: NodeScope & { seq: number } = {
     seq: 0,
     bind(modelNode, node) {
-      if (pending) pending.push([modelNode, node]);
-      else modelNode.formSlot = isLazyLeaf(node) ? node : { scope, node };
-    },
-    claim() {
-      const binds = pending;
-      pending = undefined;
-      for (const [modelNode, node] of binds ?? []) scope.bind(modelNode, node);
+      modelNode.formSlot = isLazyLeaf(node) ? node : { scope, node };
     },
     register(handle, node) {
       const modelNode = modelNodeOf(handle);
@@ -342,7 +324,6 @@ export const GLOBAL_NODES: NodeScope = {
   },
   attachRoot: () => {},
   get: getNodeForSignal,
-  // Узлы модели общий реестр не занимает (`bind` пуст): освобождать и занимать нечего.
+  // Узлы модели общий реестр не занимает (`bind` пуст): освобождать нечего.
   release: () => {},
-  claim: () => {},
 };

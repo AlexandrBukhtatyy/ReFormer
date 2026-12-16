@@ -75,13 +75,16 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
   private readonly availability = createAvailability();
   /** Ожидание async-правила на ручке самого массива. */
   private readonly ownPending = createPending();
-  /** Снять подписку синхронизации строк; `undefined` — синхронизация не запущена. */
-  private stopSync: (() => void) | undefined;
+  /**
+   * Снять подписку синхронизации строк; `undefined` — синхронизация не запущена. Запускает и
+   * останавливает её двухфазная сборка (`form/app/stage-form`). @internal
+   */
+  stopSync: (() => void) | undefined;
   /**
    * Синхронизация строк запущена: строка, построенная сейчас, сразу живая. Ставится до первого
-   * прогона effect'а — строки, которые построит он, уже живые.
+   * прогона effect'а — строки, которые построит он, уже живые. @internal
    */
-  private live: boolean;
+  live: boolean;
   /** Форма строки по её под-модели; второй аргумент — строить ли строку живой. */
   private readonly buildRow: (rowModel: FormModel<T>, live: boolean) => FormGroup<T>;
 
@@ -90,8 +93,8 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
    * @param buildRow - Форма строки по её под-модели; инъекция снимает цикл импорта со сборкой.
    *   Второй аргумент — строить ли строку живой: её вложенные массивы сразу следят за моделью.
    * @param live - Следить за моделью сразу. Двухфазная сборка (форма как уровень) строит строки
-   *   без подписки, а синхронизацию запускает {@link FormArrayNode.start}: экземпляр, который так
-   *   и не запустили, не держит подписок на общую модель.
+   *   без подписки, а синхронизацию запускает позже: экземпляр, который так и не запустили, не
+   *   держит подписок на общую модель.
    */
   constructor(
     private readonly control: ModelArrayControl<T>,
@@ -124,8 +127,8 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
     this.path = livePathOf(control) ?? computed(() => '');
   }
 
-  /** Сверить строки с составом массива модели: новые построить, выпавшие снять. */
-  private sync(): void {
+  /** Сверить строки с составом массива модели: новые построить, выпавшие снять. @internal */
+  sync(): void {
     const { control } = this;
     const length = control.length;
     const nextModels: FormModel<T>[] = [];
@@ -158,38 +161,11 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
       if (row) stale.push(row);
     }
     this.mounted = nextModels;
-    // Тот же состав (первый прогон после двухфазной сборки) строки не переписывает: подписчики
-    // формы не пересчитываются зря.
-    const current = this.rows.peek();
-    if (next.length !== current.length || next.some((row, index) => row !== current[index])) {
-      this.rows.value = next;
-    }
+    this.rows.value = next;
     // Снятие — тоже вне отслеживания: иначе чтения внутри него (строки вложенного массива,
     // пользовательский `onDispose`) подписали бы синхронизацию на уже снятую строку, и её формы
     // жили бы в источниках effect'а до следующего изменения массива.
     untracked(() => stale.forEach((row) => rawNode(row).dispose()));
-  }
-
-  /**
-   * Запустить синхронизацию строк: подписаться на состав массива модели и сверить строки с ним;
-   * строки, построенные до запуска, запускаются тоже. Идемпотентно. @internal
-   */
-  start(): void {
-    if (this.stopSync) return;
-    this.live = true;
-    this.stopSync = effect(() => this.sync());
-    // Строки, построенные этим прогоном, уже живые: их запуск ничего не делает.
-    for (const row of this.rows.peek()) rawNode(row).start?.();
-  }
-
-  /** Остановить синхронизацию строк: строки остаются, их массивы тоже останавливаются. @internal */
-  stop(): void {
-    const stop = this.stopSync;
-    if (!stop) return;
-    this.stopSync = undefined;
-    this.live = false;
-    stop();
-    for (const row of this.rows.peek()) rawNode(row).stop?.();
   }
 
   get length(): number {
@@ -406,7 +382,6 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
   dispose(): void {
     this.stopSync?.();
     this.stopSync = undefined;
-    this.live = false;
     this.rows.peek().forEach((row) => rawNode(row).dispose());
     this.mounted = [];
   }
