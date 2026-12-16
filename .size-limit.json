@@ -127,7 +127,7 @@
     "limit": "2.5 kB"
   },
   {
-    "name": "@reformer/ui-kit/table (@tanstack/react-table external)",
+    "name": "@reformer/ui-kit/table (DataGrid над уровнем таблицы, @reformer/core external)",
     "path": "packages/reformer-ui-kit/dist/table.js",
     "limit": "3.75 kB"
   },
