@@ -117,7 +117,7 @@ import {
   createStore, // стор: API из setup + dispose(), снимающий всё созданное в нём
   createScope, // область без стора: run(fn), add(cleanup), effect(fn), dispose()
   onScopeDispose, // своя очистка в текущей области: таймер, подписка
-  shallowEqual, // равенство для селекторов useComputed, собирающих новый объект
+  shallowEqual, // равенство для селекторов useComputed, собирающих новый объект (map, spread)
   signalFrom, // сигнал только для чтения над источником с subscribe/getState
   defineBehavior, // правило между уровнями: attach(ctx) → отписка
 } from '@reformer/core/model';

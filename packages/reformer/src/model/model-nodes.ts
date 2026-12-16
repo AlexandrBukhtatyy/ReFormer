@@ -10,7 +10,7 @@
  * @module model/model-nodes
  */
 
-import { batch, signal, type ReadonlySignal, type Signal } from '@preact/signals-core';
+import { batch, computed, signal, type ReadonlySignal, type Signal } from '@preact/signals-core';
 import type { ArrayOfOptions, PathAwareSignal } from './types';
 import { isDerived } from './derived-registry';
 import { stampCoreRuntime } from '../runtime-realm';
@@ -552,6 +552,26 @@ class PathCell {
   }
 }
 
+// ============================================================================
+// Агрегат: значение поддерева одним объектом, со структурным шарингом
+// ============================================================================
+
+/**
+ * Уровень агрегата в разработке замораживается: правка снимка на месте разошлась бы с моделью и
+ * с прошлыми снимками, которые делят с ним поддеревья. Замораживается только новый уровень — его
+ * вложенные уровни заморожены своими агрегатами, а значения листьев (даты, файлы) принадлежат
+ * модели и не трогаются. Режим выбирается при загрузке модуля, как у копии: сборка уровня идёт
+ * после каждой записи, на агрегат которой подписан читатель.
+ */
+const seal: <T extends object>(value: T) => T =
+  /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
+    ? (Object.freeze as <T extends object>(value: T) => T)
+    : (value) => value;
+
+/** Значение узла в агрегате родителя: у листа — значение сигнала, у контейнера — его агрегат. */
+const aggregated = (node: ModelNode): unknown =>
+  node.kind === 'leaf' ? node.signal.value : node.aggregate().value;
+
 /** Лист модели. Экспорт — для проверки рантайма (`model/foreign-model`). @internal */
 export class ModelLeafNode {
   readonly kind = 'leaf' as const;
@@ -629,6 +649,8 @@ export class ModelGroupNode {
   /** Слот ноды формы последней сборки над узлом — его ведёт реестр форм. @internal */
   formSlot: unknown = undefined;
   private readonly pathCell = new PathCell();
+  /** Агрегат группы ({@link aggregate}) — заводится по первому чтению. */
+  private aggregateSignal: ReadonlySignal<Record<string, unknown>> | undefined;
 
   /**
    * О поле с именем из API модели (`get`, `value`, `$`, …) в dev предупреждает: оно затеняет член
@@ -666,12 +688,31 @@ export class ModelGroupNode {
     return this.pathCell.live(this.path);
   }
 
-  /** Реактивное чтение поддерева (внутри effect/computed подписывает на все листья группы). */
-  read(): Record<string, unknown> {
-    const out: Record<string, unknown> = {};
-    for (const [key, node] of this.children) out[key] = node.read();
-    return out;
+  /**
+   * Агрегат группы — её значение одним объектом, со структурным шарингом. Объект собирается из
+   * значений листьев и агрегатов вложенных групп и массивов, и каждый уровень — свой `computed`.
+   * Поэтому запись листа пересобирает только уровни на пути от листа к читаемому агрегату, по
+   * одному объекту на уровень, а нетронутые поддеревья остаются теми же объектами (`===`): на это
+   * опираются селекторы, мемоизация, глубокие наблюдатели Vue и Angular, снимки отмены.
+   *
+   * Объект, однажды отданный, модель не меняет: следующая запись собирает новые уровни. В
+   * разработке уровни заморожены ({@link seal}); в production — нет, и снимок общий для всех его
+   * читателей, поэтому правка снимка на месте — нарушение контракта: значение модели она не
+   * меняет, но видна другим читателям и следующим снимкам с тем же поддеревом. Своя изменяемая
+   * копия — `model.get()`.
+   *
+   * Агрегат заводится по первому чтению: пока его никто не читает, запись листа не стоит ничего
+   * сверх записи сигнала.
+   */
+  aggregate(): ReadonlySignal<Record<string, unknown>> {
+    return (this.aggregateSignal ??= computed(() => {
+      const out: Record<string, unknown> = {};
+      for (const [key, node] of this.children) out[key] = aggregated(node);
+      return seal(out);
+    }));
   }
+
+  /** Значение группы — новый объект на каждый вызов, без подписки. */
   peek(): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, node] of this.children) out[key] = node.peek();
@@ -851,6 +892,8 @@ export class ModelArrayNode {
   // обычных данных (`set` с сервера, `push(значение)`) метку `arrayOf` на своих массивах не несёт.
   private sample: { readonly value: unknown } | undefined;
   private readonly pathCell = new PathCell();
+  /** Агрегат массива ({@link aggregate}) — заводится по первому чтению. */
+  private aggregateSignal: ReadonlySignal<unknown[]> | undefined;
 
   /** @param shape Образец того же массива из шаблона родителя (см. {@link ModelGroupNode}). */
   constructor(
@@ -1018,12 +1061,15 @@ export class ModelArrayNode {
   }
 
   /**
-   * Реактивное чтение массива. Читаем `items.value` (а не `.peek()`) — внутри effect/computed это
-   * подписка на СОСТАВ массива, поэтому push/removeAt/move ретригерят наравне с правкой элемента.
+   * Агрегат массива — его значение одним массивом, со структурным шарингом (см.
+   * {@link ModelGroupNode.aggregate}). Читает состав (`items.value`), поэтому `push`, `removeAt` и
+   * `move` пересобирают массив, а строки, которых изменение не коснулось, остаются теми же
+   * объектами. Строки, сохранённые сверкой по ключу, — тоже.
    */
-  read(): unknown[] {
-    return this.items.value.map((node) => node.read());
+  aggregate(): ReadonlySignal<unknown[]> {
+    return (this.aggregateSignal ??= computed(() => seal(this.items.value.map(aggregated))));
   }
+
   peek(): unknown[] {
     return this.items.peek().map((node) => node.peek());
   }

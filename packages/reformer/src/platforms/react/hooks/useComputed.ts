@@ -7,9 +7,11 @@ import { useSignalSnapshot } from './useSignalSnapshot';
  * только когда меняется результат `fn`, а не всё, что `fn` прочитал.
  *
  * `fn` выполняется как `computed`: всё, что он читает (`model.$.x.value`, `model.x`, другие
- * сигналы), становится зависимостью. Если `fn` каждый раз собирает новый объект или массив,
- * передайте `isEqual` (например `shallowEqual` из `@reformer/core/model`) — при равном результате
- * хук вернёт прежнюю ссылку, и компонент не перерисуется.
+ * сигналы), становится зависимостью. Объект из агрегата модели (`model.$.items.value.find(…)`)
+ * равенства не требует: строка или группа, которую правка не тронула, — тот же объект. Если `fn`
+ * каждый раз собирает новый объект или массив (`map`, `filter`, `{ ... }`), передайте `isEqual`
+ * (например `shallowEqual` из `@reformer/core/model`) — при равном результате хук вернёт прежнюю
+ * ссылку, и компонент не перерисуется.
  *
  * `deps` — как у `useMemo`: значения из рендера (props, state), которые читает `fn`. При их смене
  * вычисление пересоздаётся.
@@ -22,17 +24,20 @@ import { useSignalSnapshot } from './useSignalSnapshot';
  *
  * @example Одна строка корзины
  * ```tsx
- * import { shallowEqual } from '@reformer/core/model';
  * import { useComputed } from '@reformer/core/react';
  *
  * function CartLine({ id }: { id: string }) {
- *   const line = useComputed(
- *     () => cart.model.$.items.value.find((item) => item.id === id),
- *     [id],
- *     shallowEqual
- *   );
+ *   // Строка из агрегата: пока её не правили — тот же объект, перерисовки нет.
+ *   const line = useComputed(() => cart.model.$.items.value.find((item) => item.id === id), [id]);
  *   return line ? <div>{line.title} × {line.qty}</div> : null;
  * }
+ * ```
+ *
+ * @example Новый массив на каждый пересчёт — с равенством
+ * ```tsx
+ * import { shallowEqual } from '@reformer/core/model';
+ *
+ * const titles = useComputed(() => cart.model.$.items.value.map((item) => item.title), [], shallowEqual);
  * ```
  *
  * @example Значение-примитив — равенство не нужно

@@ -10,6 +10,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createModel, isModelContainerSignal } from '../../../src/model/index';
 import { isModelArraySignal } from '../../../src/model/model-signals-proxy';
+import { forgetRuntimeStamps } from '../../test-utils/runtime-realm';
 
 interface Address {
   city: string;
@@ -87,11 +88,16 @@ describe('model-signals-proxy — приведение контейнера к �
     expect(Object.isFrozen(payload)).toBe(false);
   });
 
-  it('в production снимок не замораживается [ReFormer-ix06]', () => {
+  it('в production снимок не замораживается [ReFormer-ix06]', async () => {
+    // Режим заморозки выбирается при загрузке модуля — модель загружается заново.
     vi.stubEnv('NODE_ENV', 'production');
-    const model = createShape();
+    vi.resetModules();
+    forgetRuntimeStamps();
+    const fresh = await import('../../../src/model/index');
+    const model = fresh.createModel({ tags: ['a'], address: { city: 'Казань' } });
 
     expect(Object.isFrozen(model.$.tags.value)).toBe(false);
+    expect(Object.isFrozen(model.$.value)).toBe(false);
   });
 
   it('массив: valueOf отдаёт значение массива, а не сам узел [ReFormer-dgww]', () => {

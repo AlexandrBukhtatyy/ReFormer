@@ -13,11 +13,14 @@
  * компонент, правило валидации и поведение — так же, как к листу. Отличить «значение, к которому
  * можно привязаться» от группы умеет {@link isValueSignal}.
  *
+ * Агрегат контейнера — со структурным шарингом (см. `ModelGroupNode.aggregate` в model-nodes):
+ * запись листа пересобирает только уровни на пути к нему.
+ *
  * @group Model
  * @module model/model-signals-proxy
  */
 
-import { computed, type ReadonlySignal, type Signal } from '@preact/signals-core';
+import type { ReadonlySignal, Signal } from '@preact/signals-core';
 import { isSignal } from '../signals';
 import type { PathAwareSignal } from './types';
 import {
@@ -27,7 +30,6 @@ import {
   isIndexKey,
   leafNodeOf,
 } from './model-nodes';
-import { canReadNodeEnvironment } from '../runtime-environment';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -53,13 +55,9 @@ const nodeByContainer = new WeakMap<object, ModelGroupNode | ModelArrayNode>();
  * метку сигнала (`brand`) делегат несёт, поэтому `isSignal` его узнаёт.
  */
 function containerSignal(node: ModelGroupNode | ModelArrayNode): ReadonlySignal<unknown> {
-  // Снимок общий для всех читателей `.value` до следующего изменения: правка на месте разошлась
-  // бы с моделью. В dev он заморожен — такая правка бросает.
-  const agg = computed(() =>
-    /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
-      ? freezeSnapshot(node.read(), node)
-      : node.read()
-  );
+  // Снимок общий для всех читателей `.value` и делит нетронутые поддеревья с прошлыми снимками:
+  // правка на месте разошлась бы с моделью. В dev он заморожен — такая правка бросает.
+  const agg: ReadonlySignal<unknown> = node.aggregate();
   return {
     get value() {
       return agg.value;
@@ -71,21 +69,6 @@ function containerSignal(node: ModelGroupNode | ModelArrayNode): ReadonlySignal<
     toJSON: () => agg.value,
     brand: agg.brand,
   } as ReadonlySignal<unknown>;
-}
-
-/**
- * Заморозить уровни снимка, построенные узлами-контейнерами. Значения листьев (объекты, даты,
- * файлы) не трогаются — они принадлежат модели, а не снимку.
- */
-function freezeSnapshot(value: unknown, node: ModelNode): unknown {
-  if (node.kind === 'leaf' || value === null || typeof value !== 'object') return value;
-  const record = value as Record<string, unknown>;
-  if (node.kind === 'group') {
-    for (const [key, child] of node.children) freezeSnapshot(record[key], child);
-  } else {
-    node.items.peek().forEach((child, i) => freezeSnapshot(record[i], child));
-  }
-  return Object.freeze(value);
 }
 
 /**

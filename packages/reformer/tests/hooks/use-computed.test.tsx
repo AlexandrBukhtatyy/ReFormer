@@ -3,8 +3,10 @@
  * `useComputed` — селектор над сигналами и моделями [ReFormer-lywn.2].
  *
  * Компонент перерисовывается, только когда меняется результат селектора: правка соседней строки
- * модели или поля, которое селектор не читает, рендер не будит. `isEqual` гасит новые ссылки на
- * равные объекты, `deps` пересоздают вычисление при смене значений из рендера.
+ * модели или поля, которое селектор не читает, рендер не будит. Строка из агрегата модели, которую
+ * правка не тронула, — тот же объект (структурный шаринг), поэтому `find` равенства не требует;
+ * `isEqual` гасит новые ссылки на равные объекты, которые собирает сам селектор, `deps`
+ * пересоздают вычисление при смене значений из рендера.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -55,15 +57,23 @@ describe('useComputed', () => {
 
   it('isEqual: равный объект — прежняя ссылка и нет перерисовки', () => {
     const cart = createCart();
+    // Селектор собирает новый объект на каждый пересчёт — равенство гасит равные.
     const hook = renderHookCounting(() =>
-      useComputed(() => cart.$.items.value.find((i) => i.id === 'a'), [], shallowEqual)
+      useComputed(
+        () => {
+          const line = cart.$.items.value.find((i) => i.id === 'a');
+          return { title: line?.title, qty: line?.qty };
+        },
+        [],
+        shallowEqual
+      )
     );
     const first = hook.result.current;
-    expect(first).toEqual({ id: 'a', title: 'Книга', qty: 1 });
+    expect(first).toEqual({ title: 'Книга', qty: 1 });
     const before = hook.renders();
 
     act(() => {
-      cart.items.at(1)!.qty = 10; // чужая строка: снимок массива новый, строка a — равная
+      cart.items.at(1)!.qty = 10; // чужая строка: пересчёт есть, результат равный
     });
     expect(hook.renders()).toBe(before);
     expect(hook.result.current).toBe(first);
@@ -71,18 +81,35 @@ describe('useComputed', () => {
     act(() => {
       cart.items.at(0)!.qty = 4;
     });
-    expect(hook.result.current).toEqual({ id: 'a', title: 'Книга', qty: 4 });
+    expect(hook.result.current).toEqual({ title: 'Книга', qty: 4 });
     expect(hook.renders()).toBe(before + 1);
   });
 
-  it('без isEqual новый объект на каждый пересчёт — перерисовка', () => {
+  it('без isEqual: строка из агрегата, которую правка не тронула, — тот же объект, перерисовки нет', () => {
     const cart = createCart();
     const hook = renderHookCounting(() =>
       useComputed(() => cart.$.items.value.find((i) => i.id === 'a'))
     );
+    const first = hook.result.current;
     const before = hook.renders();
     act(() => {
-      cart.items.at(1)!.qty = 10;
+      cart.items.at(1)!.qty = 10; // чужая строка: массив новый, строка a — прежний объект
+    });
+    expect(hook.renders()).toBe(before);
+    expect(hook.result.current).toBe(first);
+
+    act(() => {
+      cart.items.at(0)!.qty = 4;
+    });
+    expect(hook.renders()).toBe(before + 1);
+  });
+
+  it('без isEqual новый объект селектора на каждый пересчёт — перерисовка', () => {
+    const cart = createCart();
+    const hook = renderHookCounting(() => useComputed(() => cart.$.items.value.map((i) => i.qty)));
+    const before = hook.renders();
+    act(() => {
+      cart.items.at(1)!.title = 'Карандаш'; // количества те же, но map собрал новый массив
     });
     expect(hook.renders()).toBe(before + 1);
   });

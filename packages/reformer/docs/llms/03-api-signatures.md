@@ -8,7 +8,9 @@ createModel<T extends object>(initial: T): FormModel<T>
 // model.get() / model.set(full) / model.patch(partial) / model.isDirty()
 // model.reset() / model.captureInitial() / model.signalAt(path)
 // model.$.field            → PathAwareSignal<FieldType>  (ручка: привязка в схеме, правиле, операторе)
-// model.$.group.value      → снимок группы/массива; в dev заморожен — правка на месте бросает
+// model.$.group.value      → снимок группы/массива со структурным шарингом: запись листа
+//   пересобирает только уровни на пути к нему, нетронутые поддеревья — те же объекты (===);
+//   в dev заморожен — правка на месте бросает; своя изменяемая копия — model.get()
 // model.arrayField         → ModelArray<Item>            (push/insertAt/removeAt/move/swap/clear/at/map/length)
 //   итерируем (for…of, spread); Object.keys — индексы; insertAt/move за концом — RangeError
 
