@@ -197,6 +197,7 @@ const config: Config = {
           '../../packages/reformer/src/persist/index.ts',
           '../../packages/reformer/src/undo/index.ts',
           '../../packages/reformer/src/devtools/index.ts',
+          '../../packages/reformer/src/form/app/index.ts',
         ],
         tsconfig: '../../packages/reformer/tsconfig.typedoc.json',
         readme: 'none',

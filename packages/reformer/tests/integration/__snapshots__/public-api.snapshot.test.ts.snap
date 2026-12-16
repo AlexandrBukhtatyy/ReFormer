@@ -175,6 +175,13 @@ exports[`public API — входы сабпатов > PA-02 · ./app — име�
 }
 `;
 
+exports[`public API — входы сабпатов > PA-02 · ./app/form — имена и виды экспортов 1`] = `
+{
+  "FormBundleLevel": "тип",
+  "formBundleLevel": "функция",
+}
+`;
+
 exports[`public API — входы сабпатов > PA-02 · ./auth — имена и виды экспортов 1`] = `
 {
   "AuthCall": "тип",

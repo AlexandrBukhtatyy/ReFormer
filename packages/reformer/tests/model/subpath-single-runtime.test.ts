@@ -80,7 +80,7 @@ const built = existsSync(distIndex) && existsSync(distModel) && existsSync(distS
       const core = (await import(pathToFileURL(distIndex).href)) as unknown as {
         CORE_RUNTIME_TOKEN: object;
       };
-      for (const entry of [
+      const entries = [
         'model',
         'resource',
         'theme',
@@ -94,14 +94,35 @@ const built = existsSync(distIndex) && existsSync(distModel) && existsSync(distS
         'persist',
         'undo',
         'devtools',
+        'app/form',
         'render',
-      ]) {
+      ];
+      for (const entry of entries) {
         await import(pathToFileURL(resolve(__dirname, `../../dist/${entry}.js`)).href);
       }
 
       expect([...(slot()?.runtimes.get('@reformer/core') ?? [])]).toEqual([
         core.CORE_RUNTIME_TOKEN,
       ]);
+    });
+
+    it('/app/form собирает форму на модулях корня: реестр нод и модель — общие', async () => {
+      const core = (await import(pathToFileURL(distIndex).href)) as unknown as CoreEntry & {
+        getNodeForSignal(handle: unknown): unknown;
+      };
+      const app = (await import(pathToFileURL(resolve(__dirname, '../../dist/app.js')).href)) as {
+        createLevel(spec: unknown): { form: Record<string, unknown>; dispose(): void };
+      };
+      const formEntry = (await import(
+        pathToFileURL(resolve(__dirname, '../../dist/app/form.js')).href
+      )) as { formBundleLevel(config: unknown): unknown };
+
+      const model = core.createModel({ email: '' });
+      const level = app.createLevel(formEntry.formBundleLevel({ model }));
+      // Нода формы-уровня занимает узел модели корня: один реестр «ручка → нода».
+      expect(core.getNodeForSignal(model.$.email)).toBe(level.form.email);
+      level.dispose();
+      expect(core.getNodeForSignal(model.$.email)).toBeUndefined();
     });
   }
 );

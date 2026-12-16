@@ -22,6 +22,7 @@
         "src/persist/index.ts",
         "src/undo/index.ts",
         "src/devtools/index.ts",
+        "src/form/app/index.ts",
         "src/form/behaviors/index.ts",
         "src/form/validation/index.ts",
         "src/form/validators/*.ts",

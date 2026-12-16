@@ -93,6 +93,9 @@ export default defineConfig({
         // Инструменты отладки приложения: плагин Redux DevTools и обзор. Стоят над контейнером и
         // берут только его публичный контракт — в бандл приложения без devtools не попадают.
         devtools: resolve(__dirname, 'src/devtools/index.ts'),
+        // Форма как уровень приложения (formBundleLevel): отдельный вход, чтобы ни корень, ни /app
+        // не росли. Сборку формы берёт из тех же модулей, что и корень, — общий chunk.
+        'app/form': resolve(__dirname, 'src/form/app/index.ts'),
         // Декларативный контракт схемы поведения. Импортирует примитивы из index → общий chunk
         // (единый реестр сигнал→нода и единый ambient-сток).
         behaviors: resolve(__dirname, 'src/form/behaviors/index.ts'),

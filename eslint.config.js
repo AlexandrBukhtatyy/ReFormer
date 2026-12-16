@@ -66,6 +66,21 @@ const LEVEL_DIRS = [
   '**/devtools/**',
 ];
 
+/**
+ * Форма над моделью: из набора уровня — только определение (`levels/define-level`, токены —
+ * `levels/token`), на нём стоит форма как уровень (`src/form/app`). Контейнер приложения, уровни,
+ * загрузку и инструменты форма не импортирует — её передают им, а не наоборот; сборка формы
+ * (`src/form` вне `app`) о форме-уровне не знает. Выражение — от любого каталога внутри
+ * `src/form`: выход наружу на эти каталоги и спуск в `./app`.
+ */
+const FORM_UPWARD = {
+  regex: `^(?:\\.{1,2}/)+(?:levels/(?!define-level$|token$)|(?:app|devtools|resource|${LEVEL_PEER_DIRS.join('|')})(?:/|$))`,
+  message:
+    'Форма стоит на модели: из набора уровня — только определение уровня (levels/define-level, ' +
+    'levels/token). Контейнер приложения, уровни, загрузку и инструменты форма не импортирует; ' +
+    'форма как уровень — в src/form/app, сборка формы о ней не знает.',
+};
+
 const NO_PLATFORMS = {
   group: ['**/platforms/**', '**/platforms'],
   message:
@@ -517,13 +532,14 @@ export default defineConfig([
     },
   },
 
-  // form-слой: без рантайма React и без обратной зависимости на платформенные биндинги.
+  // form-слой: без рантайма React, без обратной зависимости на платформенные биндинги и без
+  // контейнера приложения и уровней (FORM_UPWARD): форма как уровень стоит на определении уровня.
   {
     files: ['packages/reformer/src/form/**/*.ts'],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
-        { patterns: [NO_PLATFORMS, NO_VUE, NO_ANGULAR], paths: NO_REACT_PATHS },
+        { patterns: [FORM_UPWARD, NO_PLATFORMS, NO_VUE, NO_ANGULAR], paths: NO_REACT_PATHS },
       ],
     },
   },
@@ -532,9 +548,9 @@ export default defineConfig([
   // поведение (state-операции). Уровень формы, отправка и поток шагов нод не касаются — им ноды
   // достаются через раннер валидации.
   //
-  // ВАЖНО: NO_PLATFORMS и NO_REACT_PATHS повторены здесь намеренно. Flat-config мержит по ключу
-  // правила, а не по элементам patterns: без них этот блок молча снял бы для своих файлов запреты
-  // блока form/** выше.
+  // ВАЖНО: FORM_UPWARD, NO_PLATFORMS и NO_REACT_PATHS повторены здесь намеренно. Flat-config мержит
+  // по ключу правила, а не по элементам patterns: без них этот блок молча снял бы для своих файлов
+  // запреты блока form/** выше.
   {
     files: [
       'packages/reformer/src/form/form-level.ts',
@@ -553,6 +569,7 @@ export default defineConfig([
                 'формы, отправка и поток нод не касаются: касание и замечания — опции раннера ' +
                 '(`runAndApply(…, { touch })`, `controller.run({ touch })`).',
             },
+            FORM_UPWARD,
             NO_PLATFORMS,
             NO_VUE,
             NO_ANGULAR,

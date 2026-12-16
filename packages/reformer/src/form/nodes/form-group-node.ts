@@ -245,6 +245,20 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
     this.afterDispose = hook;
   }
 
+  /** Запустить синхронизацию строк массивов поддерева (двухфазная сборка). @internal */
+  start(): void {
+    this.children.forEach((child) => {
+      if (!isLazyLeaf(child)) child.start?.();
+    });
+  }
+
+  /** Остановить синхронизацию строк массивов поддерева. @internal */
+  stop(): void {
+    this.children.forEach((child) => {
+      if (!isLazyLeaf(child)) child.stop?.();
+    });
+  }
+
   /** Снять поведение и подписки всех детей. @internal */
   dispose(): void {
     this.behaviorCleanup?.();

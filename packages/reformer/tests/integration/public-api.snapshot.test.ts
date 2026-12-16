@@ -40,6 +40,7 @@ import * as app from '../../src/app/index';
 import * as devtools from '../../src/devtools/index';
 import * as persistEntry from '../../src/persist/index';
 import * as undo from '../../src/undo/index';
+import * as appForm from '../../src/form/app/index';
 import * as behaviors from '../../src/form/behaviors/index';
 import * as validation from '../../src/form/validation/index';
 import * as validators from '../../src/form/validators/index';
@@ -135,6 +136,11 @@ const ENTRIES: Readonly<Record<string, Entry>> = {
     source: 'src/devtools/index.ts',
     module: devtools,
     load: () => import('../../src/devtools/index'),
+  },
+  './app/form': {
+    source: 'src/form/app/index.ts',
+    module: appForm,
+    load: () => import('../../src/form/app/index'),
   },
   './behaviors': {
     source: 'src/form/behaviors/index.ts',

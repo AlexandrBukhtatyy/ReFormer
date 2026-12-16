@@ -75,56 +75,34 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
   private readonly availability = createAvailability();
   /** Ожидание async-правила на ручке самого массива. */
   private readonly ownPending = createPending();
-  private readonly stopSync: () => void;
+  /** Снять подписку синхронизации строк; `undefined` — синхронизация не запущена. */
+  private stopSync: (() => void) | undefined;
+  /**
+   * Синхронизация строк запущена: строка, построенная сейчас, сразу живая. Ставится до первого
+   * прогона effect'а — строки, которые построит он, уже живые.
+   */
+  private live: boolean;
+  /** Форма строки по её под-модели; второй аргумент — строить ли строку живой. */
+  private readonly buildRow: (rowModel: FormModel<T>, live: boolean) => FormGroup<T>;
 
   /**
    * @param control - Массив модели (`model.<путь>`).
    * @param buildRow - Форма строки по её под-модели; инъекция снимает цикл импорта со сборкой.
+   *   Второй аргумент — строить ли строку живой: её вложенные массивы сразу следят за моделью.
+   * @param live - Следить за моделью сразу. Двухфазная сборка (форма как уровень) строит строки
+   *   без подписки, а синхронизацию запускает {@link FormArrayNode.start}: экземпляр, который так
+   *   и не запустили, не держит подписок на общую модель.
    */
   constructor(
     private readonly control: ModelArrayControl<T>,
-    buildRow: (rowModel: FormModel<T>) => FormGroup<T>
+    buildRow: (rowModel: FormModel<T>, live: boolean) => FormGroup<T>,
+    live = true
   ) {
     this.initial = control.toArray();
-
-    this.stopSync = effect(() => {
-      const length = control.length;
-      const nextModels: FormModel<T>[] = [];
-      const next: FormGroup<T>[] = [];
-      for (let index = 0; index < length; index++) {
-        const rowModel = control.at(index);
-        if (!rowModel) continue;
-        let row = this.cache.get(rowModel);
-        if (!row) {
-          // Построение и выключение строки читают её сигналы (вложенный массив, поведение строки) —
-          // вне отслеживания: синхронизация зависит только от состава массива.
-          row = untracked(() => {
-            const built = buildRow(rowModel);
-            // Строка, добавленная в выключенный массив, рождается выключенной — как остальные.
-            if (this.availability.disabled.peek()) built.disable();
-            return built;
-          });
-          this.cache.set(rowModel, row);
-        }
-        nextModels.push(rowModel);
-        next.push(row);
-      }
-      // Строки выпавших элементов собираются до обновления: перестановка набор не меняет.
-      const kept = new Set<FormModel<T>>(nextModels);
-      const stale: FormGroup<T>[] = [];
-      for (const previous of this.mounted) {
-        if (kept.has(previous)) continue;
-        const row = this.cache.get(previous);
-        this.cache.delete(previous);
-        if (row) stale.push(row);
-      }
-      this.mounted = nextModels;
-      this.rows.value = next;
-      // Снятие — тоже вне отслеживания: иначе чтения внутри него (строки вложенного массива,
-      // пользовательский `onDispose`) подписали бы синхронизацию на уже снятую строку, и её формы
-      // жили бы в источниках effect'а до следующего изменения массива.
-      untracked(() => stale.forEach((row) => rawNode(row).dispose()));
-    });
+    this.buildRow = buildRow;
+    this.live = live;
+    if (live) this.stopSync = effect(() => this.sync());
+    else untracked(() => this.sync());
 
     this.value = computed(() => this.rows.value.map((row) => row.value.value));
     const { disabled } = this.availability;
@@ -144,6 +122,74 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
     this.disabled = this.availability.disabled;
     // Массив строится над массивом модели; запасной путь — для стороннего массива-контрола.
     this.path = livePathOf(control) ?? computed(() => '');
+  }
+
+  /** Сверить строки с составом массива модели: новые построить, выпавшие снять. */
+  private sync(): void {
+    const { control } = this;
+    const length = control.length;
+    const nextModels: FormModel<T>[] = [];
+    const next: FormGroup<T>[] = [];
+    for (let index = 0; index < length; index++) {
+      const rowModel = control.at(index);
+      if (!rowModel) continue;
+      let row = this.cache.get(rowModel);
+      if (!row) {
+        // Построение и выключение строки читают её сигналы (вложенный массив, поведение строки) —
+        // вне отслеживания: синхронизация зависит только от состава массива.
+        row = untracked(() => {
+          const built = this.buildRow(rowModel, this.live);
+          // Строка, добавленная в выключенный массив, рождается выключенной — как остальные.
+          if (this.availability.disabled.peek()) built.disable();
+          return built;
+        });
+        this.cache.set(rowModel, row);
+      }
+      nextModels.push(rowModel);
+      next.push(row);
+    }
+    // Строки выпавших элементов собираются до обновления: перестановка набор не меняет.
+    const kept = new Set<FormModel<T>>(nextModels);
+    const stale: FormGroup<T>[] = [];
+    for (const previous of this.mounted) {
+      if (kept.has(previous)) continue;
+      const row = this.cache.get(previous);
+      this.cache.delete(previous);
+      if (row) stale.push(row);
+    }
+    this.mounted = nextModels;
+    // Тот же состав (первый прогон после двухфазной сборки) строки не переписывает: подписчики
+    // формы не пересчитываются зря.
+    const current = this.rows.peek();
+    if (next.length !== current.length || next.some((row, index) => row !== current[index])) {
+      this.rows.value = next;
+    }
+    // Снятие — тоже вне отслеживания: иначе чтения внутри него (строки вложенного массива,
+    // пользовательский `onDispose`) подписали бы синхронизацию на уже снятую строку, и её формы
+    // жили бы в источниках effect'а до следующего изменения массива.
+    untracked(() => stale.forEach((row) => rawNode(row).dispose()));
+  }
+
+  /**
+   * Запустить синхронизацию строк: подписаться на состав массива модели и сверить строки с ним;
+   * строки, построенные до запуска, запускаются тоже. Идемпотентно. @internal
+   */
+  start(): void {
+    if (this.stopSync) return;
+    this.live = true;
+    this.stopSync = effect(() => this.sync());
+    // Строки, построенные этим прогоном, уже живые: их запуск ничего не делает.
+    for (const row of this.rows.peek()) rawNode(row).start?.();
+  }
+
+  /** Остановить синхронизацию строк: строки остаются, их массивы тоже останавливаются. @internal */
+  stop(): void {
+    const stop = this.stopSync;
+    if (!stop) return;
+    this.stopSync = undefined;
+    this.live = false;
+    stop();
+    for (const row of this.rows.peek()) rawNode(row).stop?.();
   }
 
   get length(): number {
@@ -358,7 +404,9 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
 
   /** Остановить синхронизацию и диспозить формы всех строк. @internal */
   dispose(): void {
-    this.stopSync();
+    this.stopSync?.();
+    this.stopSync = undefined;
+    this.live = false;
     this.rows.peek().forEach((row) => rawNode(row).dispose());
     this.mounted = [];
   }

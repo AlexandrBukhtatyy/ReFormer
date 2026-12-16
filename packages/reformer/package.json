@@ -101,6 +101,10 @@
       "types": "./dist/devtools.d.ts",
       "import": "./dist/devtools.js"
     },
+    "./app/form": {
+      "types": "./dist/app/form.d.ts",
+      "import": "./dist/app/form.js"
+    },
     "./behaviors": {
       "types": "./dist/behaviors.d.ts",
       "import": "./dist/behaviors.js"
