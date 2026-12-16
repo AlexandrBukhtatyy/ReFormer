@@ -11,6 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import { effect } from '@preact/signals-core';
 import {
+  arrayOf,
   computeFrom,
   copyFrom,
   createModel,
@@ -137,6 +138,32 @@ describe('операторы модели и гидратация', () => {
       hydrated: { country: 'US', city: 'Нью-Йорк' },
       reactions: ['DE'],
       after: { country: 'DE', city: '' },
+    });
+  });
+
+  it('ключевой массив: строка с тем же ключом остаётся узлом, а её реакция на снимок молчит', async () => {
+    const model = createModel({
+      rows: arrayOf(null, [{ id: 1, country: 'RU', city: 'Казань' }], { key: 'id' }),
+    });
+    const row = model.$.rows[0]!;
+    const reactions: string[] = [];
+    const stop = watchField(row.country, (country) => {
+      reactions.push(country);
+      row.city.value = '';
+    });
+
+    runReplaying(() => model.patch({ rows: [{ id: 1, country: 'US', city: 'Нью-Йорк' }] }));
+    await tick();
+    const kept = model.$.rows[0]!.country === row.country;
+    const hydrated = model.get().rows;
+    row.country.value = 'DE';
+    stop();
+
+    expect({ kept, hydrated, reactions, after: model.get().rows }).toEqual({
+      kept: true,
+      hydrated: [{ id: 1, country: 'US', city: 'Нью-Йорк' }],
+      reactions: ['DE'],
+      after: [{ id: 1, country: 'DE', city: '' }],
     });
   });
 
