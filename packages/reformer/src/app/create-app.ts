@@ -627,7 +627,8 @@ export function createApp<
       const links = linksOf(key, spec, true);
       const level = build(key, `app.create(${key})`, spec, facesOf(links), slot, true);
       const entry: Entry = { key, slot, spec, level, deps: links, local: true };
-      let detach = (): void => {};
+      // Задаётся подключением: снятие зовёт его только у подключённого уровня.
+      let detach!: () => void;
       const teardown = (): void => {
         // Не подключённый уровень приложение не знает: снять только его.
         if (!locals.delete(entry)) return level.dispose();
