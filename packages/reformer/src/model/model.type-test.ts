@@ -17,7 +17,8 @@
  */
 
 import { createModel } from './create-model';
-import { arrayOf } from './model-nodes';
+import { arrayOf, nullable, opaque } from './model-nodes';
+import { modelOf } from './model-value-proxy';
 import type {
   ArrayOfOptions,
   ArrayRowKey,
@@ -26,6 +27,7 @@ import type {
   ModelArray,
   ModelArraySignals,
   ModelGroupSignals,
+  Opaque,
   PathAwareSignal,
 } from './types';
 
@@ -263,4 +265,72 @@ export function arrayValueTypeChecks(model: FormModel<Profile>): void {
 
   void [tags, firstTag, tagValues, strictTag, spreadPhones, files, spareHandle, filesValue];
   void [filesFacade, spareCity];
+}
+
+// ---------------------------------------------------------------------------
+// Пометки `opaque` и `nullable`
+// ---------------------------------------------------------------------------
+
+class Money {
+  constructor(readonly amount: number) {}
+  format(): string {
+    return String(this.amount);
+  }
+}
+
+interface Account {
+  owner: { name: string } | null;
+  endpoint: Opaque<URL>;
+  price: Opaque<Money>;
+}
+
+// Объявленный тип: поле `nullable` — обычное `T | null`, значение `opaque` — `Opaque<T>`.
+export function markedFields(): void {
+  const model = createModel<Account>({
+    owner: nullable(() => ({ name: '' })),
+    endpoint: opaque(new URL('https://api.example.com')),
+    price: opaque(new Money(1)),
+  });
+
+  // Поле `nullable` — значение `T | null`, ручка — сигнал значения целиком.
+  const owner: { name: string } | null = model.owner;
+  // @ts-expect-error — значение бывает `null`
+  void owner.name;
+  model.owner = null;
+  model.owner = { name: 'Анна' };
+  model.$.owner.value = null;
+  // Под-модель группы — через modelOf: тип без `null`.
+  const ownerModel: FormModel<{ name: string }> = modelOf(model.$.owner);
+  const ownerName: PathAwareSignal<string> = ownerModel.$.name;
+  model.patch({ owner: { name: 'Вера' } });
+  model.patch({ owner: null });
+
+  // Значение `opaque` — лист: значение и сигнал, а не под-модель.
+  const href: string = model.endpoint.href;
+  model.endpoint = new URL('https://backup.example.com');
+  const endpointSignal: PathAwareSignal<Opaque<URL>> = model.$.endpoint;
+  const formatted: string = model.price.format();
+  // @ts-expect-error — у листа нет API под-модели
+  void model.price.get;
+  model.patch({ endpoint: new URL('https://api.example.com') });
+
+  void [owner, ownerName, href, endpointSignal, formatted];
+}
+
+// Выведенный тип: метка `opaque` приезжает из начального значения сама.
+export function inferredMarks(): void {
+  const model = createModel({
+    link: opaque(new URL('https://example.com')),
+    point: opaque([55.75, 37.61]),
+    user: nullable(() => ({ name: '', tags: [] as string[] })),
+  });
+
+  const link: URL = model.link;
+  const lat: number = model.point[0];
+  // @ts-expect-error — массив `opaque` — значение, а не фасад массива модели
+  const pointFacade: ModelArray<number> = model.point;
+  const user: { name: string; tags: string[] } | null = model.user;
+  const nullableBlank: { name: string } | null = nullable<{ name: string }>(null);
+
+  void [link, lat, user, nullableBlank, pointFacade];
 }

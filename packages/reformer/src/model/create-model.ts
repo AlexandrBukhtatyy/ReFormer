@@ -30,6 +30,13 @@ function walkLeaves(
     for (const child of node.children.values()) walkLeaves(child, visit, withArrays);
     return;
   }
+  // Поле `nullable` обходится как лист: его ручка — сигнал значения целиком, и подписка на неё
+  // видит и правку полей группы, и смену `null` на объект. Группа появляется и снимается, поэтому
+  // в её поля обход не спускается.
+  if (node.kind === 'nullable') {
+    visit(signalsProxy(node) as PathAwareSignal<unknown>);
+    return;
+  }
   if (withArrays) visit(signalsProxy(node) as PathAwareSignal<unknown>);
   // array: читаем `items.value` (а не `.peek()`) — внутри effect это подписка на СОСТАВ массива,
   // поэтому добавление/удаление элемента ретригерит обходчика (напр. реактивную стратегию валидации).
@@ -50,6 +57,7 @@ function walkLeaves(
  *
  * Сами массивы обход не посещает — только их элементы. Поле, привязанное к массиву целиком
  * (мультивыбор), живёт на сигнале массива; чтобы увидеть и его, берите {@link eachValueSignal}.
+ * Поле `nullable` обход посещает как лист — ручкой значения целиком, без спуска в поля группы.
  *
  * @group Model
  */

@@ -25,6 +25,8 @@
 | `createModel(initial)`                 | `@reformer/core/model`   | модель: `model.x` — значение, `model.$.x` — сигнал                |
 | `Model<T>`                             | `@reformer/core/model`   | тип модели; синоним `FormModel<T>`                                |
 | `arrayOf(blank, items?, { key? })`     | `@reformer/core/model`   | массив: шаблон новой строки и ключ, сохраняющий строки            |
+| `nullable(blank, value?)`              | `@reformer/core/model`   | поле «группа или null»: в него пишут и `null`, и объект           |
+| `opaque(value)`                        | `@reformer/core/model`   | значение листом целиком: `URL`, `Error`, экземпляр класса         |
 | `createStore(setup)`                   | `@reformer/core/model`   | стор: API из `setup` + `dispose()`, снимающий всё созданное в нём |
 | `createScope()`                        | `@reformer/core/model`   | область жизни: `run(fn)`, `add(cleanup)`, `effect(fn)`, `dispose` |
 | `onScopeDispose(cleanup)`              | `@reformer/core/model`   | очистка в текущей области (таймер, подписка на внешний источник)  |
@@ -44,7 +46,8 @@
 Map, Set, RegExp, типизированные массивы — листья модели: значение хранится целиком,
 `isDirty`/`reset` сравнивают Map и Set по содержимому. Меняйте их заменой
 (`model.tags = new Set([...model.tags, 'x'])`), а не правкой на месте — правка на месте не
-уведомляет подписчиков.
+уведомляет подписчиков. Экземпляр класса, `URL`, `Error`, `Headers` модель без пометки разбирает
+на поля — храните их листом через `opaque(value)`.
 
 Агрегат `model.$.value` (и `model.$.<группа>.value`, `model.$.<массив>.value`) — значение
 поддерева одним объектом со структурным шарингом: запись листа пересобирает только уровни на пути
@@ -142,6 +145,79 @@ export const createOrdersStore = () =>
 
 Ключ — имя поля строки либо функция значения строки (`{ key: (order) => order.id }`); массив без
 шаблона — `arrayOf(null, items, { key })`. Подробно — `21-array-operations.md`.
+
+### Поле, которого может не быть — `nullable`
+
+Пользователь до входа, выбранная запись, адрес доставки по флажку — поле «группа или null».
+Объявите его через `nullable(blank)`: тогда в поле пишут и `null`, и объект, а пока значение не
+`null`, у группы есть сигналы полей и под-модель.
+
+```typescript
+import { createModel, modelOf, nullable } from '@reformer/core/model';
+
+interface User {
+  name: string;
+  email: string;
+}
+const blankUser = (): User => ({ name: '', email: '' });
+
+export const app = createModel<{ user: User | null }>({ user: nullable(blankUser) });
+
+app.user = await api.me(); // группа собрана; недостающие ключи — из шаблона
+app.user?.name; // значение — снимок группы (в разработке заморожен)
+modelOf(app.$.user).name = 'Анна'; // правка поля: подписчики app.$.user и app.$.user.name узнают
+app.patch({ user: { email: 'anna@example.com' } }); // слияние в группу
+app.user = null; // выход: группы нет, app.$.user.name — undefined
+```
+
+- Тип поля — обычный `T | null` (`Model<{ user: User | null }>`). Значение `app.user` — `null` или
+  снимок группы; править поля — через `modelOf(app.$.user)`, сигналы `app.$.user.<поле>` или
+  `patch`, не правкой снимка.
+- Запись объекта в поле с объектом пишет только отличающиеся значения — сигналы полей и форма над
+  под-моделью те же. Объект с другим набором полей собирает группу заново.
+- Запись `null` снимает группу: прежние сигналы полей и под-модель от модели отсоединены, запись в
+  них в разработке предупреждает. После нового объекта берите их заново.
+- `modelOf(app.$.user)` при `null` бросает. Форму над полями группы собирайте над под-моделью,
+  пока значение не `null` (компонент, который показывается только для вошедшего пользователя).
+- Ручка `app.$.user` — сигнал значения целиком: на неё подписываются, к ней привязывают поле
+  формы (`{ model: app.$.user, component: UserPicker }`) и правило (`validate(app.$.user, [required()])`).
+- Пометка работает и в шаблоне строки: `arrayOf(() => ({ id: 0, assignee: nullable(blankUser) }))`
+  — строки с сервера получают такое поле по образцу.
+
+### Значение листом — `opaque`
+
+Экземпляр класса, `URL`, `Error`, `Headers`, объект настроек, который меняют только целиком, —
+помечайте `opaque(value)`: модель хранит значение листом, не разбирая на поля.
+
+```typescript
+import { createModel, opaque, type Opaque } from '@reformer/core/model';
+
+interface Connection {
+  endpoint: Opaque<URL>; // в объявленном типе — Opaque<T>; при выводе типа метка приезжает сама
+  lastError: Opaque<Error> | null; // начато с null: значение пишут через opaque(…)
+}
+
+const connection = createModel<Connection>({
+  endpoint: opaque(new URL('https://api.example.com')),
+  lastError: null,
+});
+
+connection.endpoint.href; // значение, а не под-модель
+connection.endpoint = new URL('https://backup.example.com'); // запись листа
+connection.get().endpoint; // тот же объект — без копии
+connection.lastError = opaque(new Error('timeout')); // помеченное значение — по ссылке и в листе из null
+```
+
+- Снимок `captureInitial`, `reset` и `isDirty` работают по ссылке: новый объект — изменение,
+  правка того же объекта на месте — нет. Меняйте значение записью нового.
+- Пометка относится к месту: поле остаётся листом, что бы в него ни записали. В шаблоне строки
+  (`arrayOf(() => ({ link: opaque(new URL('about:blank')) }))`) она делает листом то же поле у строк
+  с сервера.
+- Даты, `Map` и `Set` листья и без пометки (копия в снимке, сравнение по содержимому); с пометкой —
+  по ссылке.
+- Поле, начатое с `null`, — обычный лист: экземпляр класса в нём снимок и сравнение разобрали бы на
+  поля. Записывайте в такое поле значение через `opaque(…)` — помеченное значение модель везде
+  держит по ссылке.
 
 ### Агрегат и идентичность
 
@@ -302,15 +378,28 @@ const ids = useComputed(() => app.$.cart.items.value.map((i) => i.id), [], shall
 const line = useComputed(() => app.$.cart.items.value.find((i) => i.id === id), [id]);
 ```
 
-### Правка снимка агрегата на месте
+### Правка снимка агрегата или значения `nullable` на месте
 
 ```typescript
 // ❌ Снимок общий для читателей и прошлых снимков: в разработке — TypeError, в production модель
 // правку не видит, а другие читатели видят
 app.$.value.ui.theme = 'dark';
+app.user!.name = 'Анна';
 
 // ✅ Запись в модель
 app.ui.theme = 'dark';
+modelOf(app.$.user).name = 'Анна';
+```
+
+### `null` на месте группы вместо `nullable`
+
+```typescript
+// ❌ Поле из null — лист: сигналов полей нет, правку объекта на месте модель не видит;
+// поле из объекта — группа, в которую не записать null
+const app = createModel<{ user: User | null }>({ user: null });
+
+// ✅ Группа, пока значение не null
+const app = createModel<{ user: User | null }>({ user: nullable(blankUser) });
 ```
 
 ### Модель как результат `setup`
@@ -344,10 +433,11 @@ useEffect(() => () => store.dispose(), [store]);
 const store = useStore(createFilters);
 ```
 
-### Экземпляр класса в модели
+### Экземпляр класса в модели без `opaque`
 
-Модель разбирает объект с прототипом класса в группу полей — методы теряются (в разработке
-выводится предупреждение). Храните в модели данные (plain-объекты), а экземпляры — вне модели.
+Модель разбирает объект с прототипом класса в группу полей — методы теряются, а у `URL`, `Error`
+и `Headers` полей нет вовсе, и значение пропадает (в разработке выводится предупреждение). Храните
+в модели данные (plain-объекты), а экземпляр — листом: `opaque(new Money(…))`.
 
 ### Асинхронный `setup`
 
@@ -389,6 +479,8 @@ const store = createStore(() => {
   пересоздаёт строки: сигналы строк новые, а запись в сохранённую прежнюю строку в разработке
   предупреждает — модель её не видит. Массив, который перезаписывают целиком, объявляйте с ключом:
   `arrayOf(blank, items, { key: 'id' })`.
+- Форма над моделью с полем `T | null` типизирует `form.<поле>` как группу, хотя поле над
+  `nullable` целиком (как и лист из `null`) — нода поля: приводите тип к `FormControl<T | null>`.
 - Агрегат держит по `computed` на каждую группу и строку поддерева, которое читали: первое чтение
   `model.$` большой модели стоит одного обхода и этой памяти.
 - `deferredWritesSettled()` ждёт отложенных записей всех моделей приложения, а не одной: счётчик

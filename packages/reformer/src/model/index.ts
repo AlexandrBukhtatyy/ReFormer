@@ -15,6 +15,8 @@
  * - **модель** — `createModel` + типы `FormModel`/`ModelArray`/… + `PathAwareSignal`;
  * - **массив с шаблоном и ключом строки** — `arrayOf(blank, items, { key })`: что кладёт `push()`
  *   без значения и по какому ключу запись массива целиком сохраняет строки;
+ * - **пометки места** — `opaque(value)` (значение листом целиком, без разбора на поля) и
+ *   `nullable(blank)` (поле «группа или null»);
  * - **обход значений** — `eachLeafSignal` (листья) и `eachValueSignal` (листья и массивы целиком);
  * - **ручка → фасад** — `modelOf(model.$.<группа | массив>)`: под-модель или фасад массива;
  * - **value-операции** (реактивные правила) — `computeFrom`/`copyFrom`/`watchField`/`transformValue`/
@@ -42,6 +44,8 @@
 export { createModel, eachLeafSignal, eachValueSignal } from './create-model';
 // Массив модели с шаблоном нового элемента (`push()` / «Добавить» без значения) и ключом строки.
 export { arrayOf } from './model-nodes';
+// Пометки места: значение листом целиком и поле «группа или null».
+export { nullable, opaque } from './model-nodes';
 export type {
   ArrayOfOptions,
   ArrayRowKey,
@@ -55,6 +59,7 @@ export type {
   ModelValue,
   ModelSignals,
   ModelApi,
+  Opaque,
   PathAwareSignal,
 } from './types';
 export { isModelContainerSignal, isValueSignal } from './model-signals-proxy';

@@ -32,7 +32,7 @@ export type PathAwareSignal<T> = Signal<T> & {
  * встроенные коллекции и значения — их модель держит целиком, а сравнивает Map/Set по содержимому.
  * @internal
  */
-type Opaque =
+type LeafObject =
   | Date
   | File
   | Blob
@@ -45,17 +45,56 @@ type Opaque =
   | ArrayBuffer
   | ArrayBufferView;
 
+/** Метка типа {@link Opaque}: только для типов, в рантайме её нет. */
+declare const opaqueBrand: unique symbol;
+
+/**
+ * Значение, помеченное `opaque()`: модель держит его листом целиком, не разбирая на поля. Для
+ * value-доступа и дерева `model.$` такое поле — значение и сигнал листа, а не под-модель.
+ *
+ * Метка необязательная, поэтому сам `T` присваивается полю без неё: `model.endpoint = new URL(…)`.
+ * При выводе типа модели из начального значения тип получается сам; в объявленном типе поле
+ * пишут как `Opaque<URL>`.
+ *
+ * @typeParam T - Тип значения.
+ *
+ * @example
+ * ```typescript
+ * interface Settings { endpoint: Opaque<URL>; retries: number }
+ * const model = createModel<Settings>({ endpoint: opaque(new URL('https://api.example.com')), retries: 3 });
+ * model.endpoint.href; // string — значение, а не под-модель
+ * ```
+ *
+ * @group Model
+ */
+export type Opaque<T> = T & { readonly [opaqueBrand]?: true };
+
+/**
+ * Лист в типах модели: встроенный объект-значение ({@link LeafObject}) либо значение, помеченное
+ * {@link Opaque}. Метка проверяется через `keyof`: необязательное свойство иначе подошло бы любому
+ * объекту.
+ * @internal
+ */
+type IsLeaf<V> =
+  NonNullable<V> extends LeafObject
+    ? true
+    : typeof opaqueBrand extends keyof NonNullable<V>
+      ? true
+      : false;
+
 /**
  * Значение одного ключа в {@link DeepPartial}: вложенная группа — частично, массив и спец-объект
  * (Date/File/Blob) — целиком.
  * @internal
  */
 type DeepPartialValue<V> =
-  NonNullable<V> extends ReadonlyArray<unknown> | Opaque
+  IsLeaf<V> extends true
     ? V
-    : NonNullable<V> extends object
-      ? DeepPartial<NonNullable<V>> | Extract<V, null | undefined>
-      : V;
+    : NonNullable<V> extends ReadonlyArray<unknown>
+      ? V
+      : NonNullable<V> extends object
+        ? DeepPartial<NonNullable<V>> | Extract<V, null | undefined>
+        : V;
 
 /**
  * Частичное значение модели для {@link ModelApi.patch}: любой ключ можно опустить на любой
@@ -90,10 +129,10 @@ type IncludesNull<V> = null extends string ? false : null extends V ? true : fal
 type ModelArrayItem<U> =
   IncludesNull<U> extends true
     ? U
-    : NonNullable<U> extends ReadonlyArray<infer E>
-      ? ModelArray<E>
-      : NonNullable<U> extends Opaque
-        ? U
+    : IsLeaf<U> extends true
+      ? U
+      : NonNullable<U> extends ReadonlyArray<infer E>
+        ? ModelArray<E>
         : NonNullable<U> extends object
           ? FormModel<NonNullable<U>>
           : U;
@@ -114,10 +153,10 @@ type ModelArrayItem<U> =
 export type ModelValue<V> =
   IncludesNull<V> extends true
     ? V
-    : NonNullable<V> extends ReadonlyArray<infer U>
-      ? ModelArray<U>
-      : NonNullable<V> extends Opaque
-        ? V
+    : IsLeaf<V> extends true
+      ? V
+      : NonNullable<V> extends ReadonlyArray<infer U>
+        ? ModelArray<U>
         : NonNullable<V> extends object
           ? FormModel<NonNullable<V>>
           : V;
@@ -289,10 +328,10 @@ export type ModelArraySignals<U, V> = Signal<V> & {
 type ModelSignalNode<V> =
   IncludesNull<V> extends true
     ? PathAwareSignal<V>
-    : NonNullable<V> extends ReadonlyArray<infer U>
-      ? ModelArraySignals<U, V>
-      : NonNullable<V> extends Opaque
-        ? PathAwareSignal<V>
+    : IsLeaf<V> extends true
+      ? PathAwareSignal<V>
+      : NonNullable<V> extends ReadonlyArray<infer U>
+        ? ModelArraySignals<U, V>
         : NonNullable<V> extends object
           ? ModelGroupSignals<NonNullable<V>>
           : PathAwareSignal<V>;

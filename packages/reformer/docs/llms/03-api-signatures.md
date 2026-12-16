@@ -19,6 +19,14 @@ arrayOf<U>(blank: (() => U) | null, items?: readonly U[], options?: { key?: keyo
 // с ключом set/patch/reset/$.arr.value сверяют строки по ключу: строка с тем же ключом — тот же
 // узел (сигналы, форма строки, keyAt); без ключа строки собираются заново
 
+// Пометки места в начальном значении модели или шаблоне строки
+opaque<T extends object>(value: T): Opaque<T>
+// значение листом целиком (URL, Error, экземпляр класса): без разбора на поля, снимок и
+// сравнение — по ссылке; в объявленном типе модели — Opaque<URL>
+nullable<T extends object>(blank: (() => T) | null, value?: T | null): T | null
+// поле «группа или null»: model.user = obj | null; сигналы полей (model.$.user.name) есть, пока
+// значение не null; под-модель — modelOf(model.$.user); тип поля — обычный T | null
+
 // Сборка одним вызовом: модель, форма, уровень формы и дерево для рендера
 createForm<T extends object>({
   initial | model,

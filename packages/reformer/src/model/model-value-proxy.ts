@@ -44,11 +44,15 @@ import type { FormModel, ModelArray } from './types';
  * и для полей корня/групп (`model.personalData`), и для обхода массива (`at`/`map`/`forEach`/индекс/итератор):
  * объектные узлы всюду единообразно промоутятся в {@link FormModel} со стабильной идентичностью (facadeCache),
  * поэтому `model.personalData.$.lastName === model.$.personalData.lastName` и `arr[i] === arr.at(i)`.
+ *
+ * Поле `nullable` — значение, как у листа: `null` либо снимок группы из её агрегата (тип поля —
+ * `T | null`, а не под-модель). Под-модель группы — `modelOf(model.$.<поле>)`.
  */
 function nodeValue(node: ModelNode | undefined): unknown {
   if (!node) return undefined;
   if (node.kind === 'group') return makeFormModel(node);
   if (node.kind === 'array') return arrayValueProxy(node);
+  if (node.kind === 'nullable') return node.aggregate().value;
   return node.read(); // лист — реактивное чтение (подписка в effect/computed)
 }
 
@@ -261,7 +265,9 @@ export type ModelOf<V> =
  * вложенные — поиск по пути от под-модели строки ничего не находит.
  *
  * Лист ручкой контейнера не является — функция бросает. В частности, группа или массив,
- * созданные из начального `null`, в модели — лист: вид узла фиксируется при создании.
+ * созданные из начального `null`, в модели — лист: вид узла фиксируется при создании. Поле,
+ * объявленное через `nullable`, отдаёт под-модель своей группы, пока значение не `null`; при
+ * `null` функция бросает. После записи `null` и нового объекта группа другая — и под-модель тоже.
  *
  * @typeParam V - Значение, которое хранит ручка (выводится из `peek()`).
  * @param handle - Узел-группа или узел-массив дерева `model.$`.
@@ -295,11 +301,19 @@ export function modelOf<V extends object | null | undefined>(handle: { peek(): V
     if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
       message +=
         ' Группа или массив, созданные из начального null, в модели тоже лист: задайте ' +
-        'начальное значение объектом или массивом.';
+        'начальное значение объектом или массивом, а поле, которое бывает null, объявите через ' +
+        'nullable(blank).';
     }
     throw new TypeError(message);
   }
-  return (node.kind === 'group' ? makeFormModel(node) : arrayValueProxy(node)) as ModelOf<V>;
+  if (node.kind === 'array') return arrayValueProxy(node) as ModelOf<V>;
+  const group = node.kind === 'group' ? node : node.group.value;
+  if (group === null) {
+    throw new TypeError(
+      `[@reformer/core] modelOf: значение ${modelPath(node.path)} — null, под-модели нет.`
+    );
+  }
+  return makeFormModel(group) as ModelOf<V>;
 }
 
 /**
@@ -372,6 +386,9 @@ export function referenceOf(handle: unknown): { readonly value: unknown } | unde
   if (typeof handle !== 'object' || handle === null) return undefined;
   const array = arrayByFacade.get(handle);
   if (array !== undefined) return { value: array.reference() };
+  // Поле над `nullable` целиком привязано к его ручке `$`.
+  const container = containerNodeOf(handle);
+  if (container?.kind === 'nullable') return { value: container.reference() };
   const leaf = leafOfSignal(handle);
   return leaf === undefined ? undefined : { value: leaf.reference() };
 }
@@ -387,8 +404,7 @@ export function livePathOf(binding: unknown): ReadonlySignal<string> | undefined
   if (binding == null || typeof binding !== 'object') return undefined;
   const leaf = leafOfSignal(binding);
   if (leaf !== undefined) return leaf.livePath();
-  const handle = isModelContainerSignal(binding) ? binding : signalsOf(binding);
-  return containerNodeOf(handle)?.livePath();
+  return (containerNodeOf(binding) ?? containerNodeOf(signalsOf(binding)))?.livePath();
 }
 
 export function isModelFacade(value: unknown): boolean {

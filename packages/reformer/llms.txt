@@ -64,7 +64,7 @@
 
 | What                                                                                                   | Where                                            |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| `createModel`, `createForm`, `createFormFromModel`, `disposeForm`, `arrayOf`, `modelOf`                | `@reformer/core`                                 |
+| `createModel`, `createForm`, `createFormFromModel`, `disposeForm`, `arrayOf`, `opaque`, `nullable`, `modelOf` | `@reformer/core`                                 |
 | `compileSchema`, `createFormFlow`, `createFormLevel`, `createSubmission`, `getNodeForSignal`           | `@reformer/core`                                 |
 | `isFormNode`, `isFormControl`, `isFormGroup`, `isFormArray` (гарды нод)                                | `@reformer/core`                                 |
 | `FormModel`, `FormBundle`, `FormNode`, `FormControl`, `FormGroup`, `FormArray`, `FormFields`           | `@reformer/core`                                 |
@@ -368,6 +368,14 @@ createModel<T extends object>(initial: T): FormModel<T>
 arrayOf<U>(blank: (() => U) | null, items?: readonly U[], options?: { key?: keyof U | ((row: U) => unknown) }): U[]
 // с ключом set/patch/reset/$.arr.value сверяют строки по ключу: строка с тем же ключом — тот же
 // узел (сигналы, форма строки, keyAt); без ключа строки собираются заново
+
+// Пометки места в начальном значении модели или шаблоне строки
+opaque<T extends object>(value: T): Opaque<T>
+// значение листом целиком (URL, Error, экземпляр класса): без разбора на поля, снимок и
+// сравнение — по ссылке; в объявленном типе модели — Opaque<URL>
+nullable<T extends object>(blank: (() => T) | null, value?: T | null): T | null
+// поле «группа или null»: model.user = obj | null; сигналы полей (model.$.user.name) есть, пока
+// значение не null; под-модель — modelOf(model.$.user); тип поля — обычный T | null
 
 // Сборка одним вызовом: модель, форма, уровень формы и дерево для рендера
 createForm<T extends object>({
@@ -1387,6 +1395,8 @@ import {
 import { computeFrom, copyFrom, watchField } from '@reformer/core/model';
 // Утилиты значений модели — тоже из /model
 import {
+  opaque, // значение листом целиком: URL, Error, экземпляр класса — без разбора на поля
+  nullable, // поле «группа или null»: в него пишут и null, и объект
   deepEqual, // сравнение значений модели (на нём isDirty)
   deferredWritesSettled, // дождаться отложенных записей поведения тика; undefined — ждать нечего
   onDeferredWriteError, // сбои отложенных записей — обработчику, и в production
@@ -8172,13 +8182,13 @@ npm install @reformer/core
 
 | Вход                                               | Что внутри                                                                                                          |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `@reformer/core`                                   | `createForm`, `createModel`, `arrayOf`, `compileSchema`, `createFormFlow`, `createSubmission`; типы `FormModel`, `FormGroup`, `FormControl`, `FormArray`, `FormSchemaNode`, `ValidationIssue` |
+| `@reformer/core`                                   | `createForm`, `createModel`, `arrayOf`, `opaque`, `nullable`, `compileSchema`, `createFormFlow`, `createSubmission`; типы `FormModel`, `FormGroup`, `FormControl`, `FormArray`, `FormSchemaNode`, `ValidationIssue` |
 | `@reformer/core/react`                             | `useFormBundle`, `useFormControl`, `useFormControlValue`, `useArrayLength`, `useSignalSnapshot`, `useComputed`, `useStore`, `useFormFlow`, `useFormValidation`, `FormBundleContext`, `useNodeHidden`, `I18nProvider`, `useIssueMessage`, `bindFieldProps` |
 | `@reformer/core/validation`                        | `defineValidation`, `validate`, `validateAsync`, `validateWhen`, `apply`, `applyEach`, `validateModel`, `createFormValidation` |
 | `@reformer/core/validators`                        | фабрики правил: `required`, `min`, `max`, `minLength`, `maxLength`, `email`, `pattern`, `url`, `phone`, числа, даты, файлы |
 | `@reformer/core/validators/<имя>`                  | одно правило на вход: `required`, `email`, `min-length`, `is-date`, `min-age` и другие (правил для файлов здесь нет — только в `validators`) |
 | `@reformer/core/behaviors`                         | `defineFormBehavior`, `compute`, `computeFrom`, `copyFrom`, `onChange`, `enableWhen`, `disableWhen`, `resetWhen`, `syncFields`, `transformValue`, `revalidateWhen`, `applyEach`, `apply`, `hideWhen`, `onComponentEvent` |
-| `@reformer/core/model`                             | модель без форм: `createModel`, `arrayOf`, `modelOf`, value-операции, `deepEqual`; стор приложения: `createStore`, `createScope`, `onScopeDispose`, `shallowEqual`, `signalFrom`, `defineBehavior` |
+| `@reformer/core/model`                             | модель без форм: `createModel`, `arrayOf`, `opaque`, `nullable`, `modelOf`, value-операции, `deepEqual`; стор приложения: `createStore`, `createScope`, `onScopeDispose`, `shallowEqual`, `signalFrom`, `defineBehavior` |
 | `@reformer/core/signals`                           | `signal`, `computed`, `effect`, `batch`, `untracked`, `isSignal` — единственная копия реактивного рантайма        |
 | `@reformer/core/resource`                          | `resource`, `resourceLevel` — загрузка по реактивному ключу, устаревший запрос отменяется                          |
 | `@reformer/core/theme`                             | `createTheme`, `themeLevel` — тема `light`, `dark`, `system` над полем модели, `inlineScript()` против мигания     |
@@ -8300,6 +8310,8 @@ export function ContactForm() {
 | `createModel(initial)`                 | `@reformer/core/model`   | модель: `model.x` — значение, `model.$.x` — сигнал                |
 | `Model<T>`                             | `@reformer/core/model`   | тип модели; синоним `FormModel<T>`                                |
 | `arrayOf(blank, items?, { key? })`     | `@reformer/core/model`   | массив: шаблон новой строки и ключ, сохраняющий строки            |
+| `nullable(blank, value?)`              | `@reformer/core/model`   | поле «группа или null»: в него пишут и `null`, и объект           |
+| `opaque(value)`                        | `@reformer/core/model`   | значение листом целиком: `URL`, `Error`, экземпляр класса         |
 | `createStore(setup)`                   | `@reformer/core/model`   | стор: API из `setup` + `dispose()`, снимающий всё созданное в нём |
 | `createScope()`                        | `@reformer/core/model`   | область жизни: `run(fn)`, `add(cleanup)`, `effect(fn)`, `dispose` |
 | `onScopeDispose(cleanup)`              | `@reformer/core/model`   | очистка в текущей области (таймер, подписка на внешний источник)  |
@@ -8319,7 +8331,8 @@ export function ContactForm() {
 Map, Set, RegExp, типизированные массивы — листья модели: значение хранится целиком,
 `isDirty`/`reset` сравнивают Map и Set по содержимому. Меняйте их заменой
 (`model.tags = new Set([...model.tags, 'x'])`), а не правкой на месте — правка на месте не
-уведомляет подписчиков.
+уведомляет подписчиков. Экземпляр класса, `URL`, `Error`, `Headers` модель без пометки разбирает
+на поля — храните их листом через `opaque(value)`.
 
 Агрегат `model.$.value` (и `model.$.<группа>.value`, `model.$.<массив>.value`) — значение
 поддерева одним объектом со структурным шарингом: запись листа пересобирает только уровни на пути
@@ -8417,6 +8430,79 @@ export const createOrdersStore = () =>
 
 Ключ — имя поля строки либо функция значения строки (`{ key: (order) => order.id }`); массив без
 шаблона — `arrayOf(null, items, { key })`. Подробно — `21-array-operations.md`.
+
+### Поле, которого может не быть — `nullable`
+
+Пользователь до входа, выбранная запись, адрес доставки по флажку — поле «группа или null».
+Объявите его через `nullable(blank)`: тогда в поле пишут и `null`, и объект, а пока значение не
+`null`, у группы есть сигналы полей и под-модель.
+
+```typescript
+import { createModel, modelOf, nullable } from '@reformer/core/model';
+
+interface User {
+  name: string;
+  email: string;
+}
+const blankUser = (): User => ({ name: '', email: '' });
+
+export const app = createModel<{ user: User | null }>({ user: nullable(blankUser) });
+
+app.user = await api.me(); // группа собрана; недостающие ключи — из шаблона
+app.user?.name; // значение — снимок группы (в разработке заморожен)
+modelOf(app.$.user).name = 'Анна'; // правка поля: подписчики app.$.user и app.$.user.name узнают
+app.patch({ user: { email: 'anna@example.com' } }); // слияние в группу
+app.user = null; // выход: группы нет, app.$.user.name — undefined
+```
+
+- Тип поля — обычный `T | null` (`Model<{ user: User | null }>`). Значение `app.user` — `null` или
+  снимок группы; править поля — через `modelOf(app.$.user)`, сигналы `app.$.user.<поле>` или
+  `patch`, не правкой снимка.
+- Запись объекта в поле с объектом пишет только отличающиеся значения — сигналы полей и форма над
+  под-моделью те же. Объект с другим набором полей собирает группу заново.
+- Запись `null` снимает группу: прежние сигналы полей и под-модель от модели отсоединены, запись в
+  них в разработке предупреждает. После нового объекта берите их заново.
+- `modelOf(app.$.user)` при `null` бросает. Форму над полями группы собирайте над под-моделью,
+  пока значение не `null` (компонент, который показывается только для вошедшего пользователя).
+- Ручка `app.$.user` — сигнал значения целиком: на неё подписываются, к ней привязывают поле
+  формы (`{ model: app.$.user, component: UserPicker }`) и правило (`validate(app.$.user, [required()])`).
+- Пометка работает и в шаблоне строки: `arrayOf(() => ({ id: 0, assignee: nullable(blankUser) }))`
+  — строки с сервера получают такое поле по образцу.
+
+### Значение листом — `opaque`
+
+Экземпляр класса, `URL`, `Error`, `Headers`, объект настроек, который меняют только целиком, —
+помечайте `opaque(value)`: модель хранит значение листом, не разбирая на поля.
+
+```typescript
+import { createModel, opaque, type Opaque } from '@reformer/core/model';
+
+interface Connection {
+  endpoint: Opaque<URL>; // в объявленном типе — Opaque<T>; при выводе типа метка приезжает сама
+  lastError: Opaque<Error> | null; // начато с null: значение пишут через opaque(…)
+}
+
+const connection = createModel<Connection>({
+  endpoint: opaque(new URL('https://api.example.com')),
+  lastError: null,
+});
+
+connection.endpoint.href; // значение, а не под-модель
+connection.endpoint = new URL('https://backup.example.com'); // запись листа
+connection.get().endpoint; // тот же объект — без копии
+connection.lastError = opaque(new Error('timeout')); // помеченное значение — по ссылке и в листе из null
+```
+
+- Снимок `captureInitial`, `reset` и `isDirty` работают по ссылке: новый объект — изменение,
+  правка того же объекта на месте — нет. Меняйте значение записью нового.
+- Пометка относится к месту: поле остаётся листом, что бы в него ни записали. В шаблоне строки
+  (`arrayOf(() => ({ link: opaque(new URL('about:blank')) }))`) она делает листом то же поле у строк
+  с сервера.
+- Даты, `Map` и `Set` листья и без пометки (копия в снимке, сравнение по содержимому); с пометкой —
+  по ссылке.
+- Поле, начатое с `null`, — обычный лист: экземпляр класса в нём снимок и сравнение разобрали бы на
+  поля. Записывайте в такое поле значение через `opaque(…)` — помеченное значение модель везде
+  держит по ссылке.
 
 ### Агрегат и идентичность
 
@@ -8577,15 +8663,28 @@ const ids = useComputed(() => app.$.cart.items.value.map((i) => i.id), [], shall
 const line = useComputed(() => app.$.cart.items.value.find((i) => i.id === id), [id]);
 ```
 
-### Правка снимка агрегата на месте
+### Правка снимка агрегата или значения `nullable` на месте
 
 ```typescript
 // ❌ Снимок общий для читателей и прошлых снимков: в разработке — TypeError, в production модель
 // правку не видит, а другие читатели видят
 app.$.value.ui.theme = 'dark';
+app.user!.name = 'Анна';
 
 // ✅ Запись в модель
 app.ui.theme = 'dark';
+modelOf(app.$.user).name = 'Анна';
+```
+
+### `null` на месте группы вместо `nullable`
+
+```typescript
+// ❌ Поле из null — лист: сигналов полей нет, правку объекта на месте модель не видит;
+// поле из объекта — группа, в которую не записать null
+const app = createModel<{ user: User | null }>({ user: null });
+
+// ✅ Группа, пока значение не null
+const app = createModel<{ user: User | null }>({ user: nullable(blankUser) });
 ```
 
 ### Модель как результат `setup`
@@ -8619,10 +8718,11 @@ useEffect(() => () => store.dispose(), [store]);
 const store = useStore(createFilters);
 ```
 
-### Экземпляр класса в модели
+### Экземпляр класса в модели без `opaque`
 
-Модель разбирает объект с прототипом класса в группу полей — методы теряются (в разработке
-выводится предупреждение). Храните в модели данные (plain-объекты), а экземпляры — вне модели.
+Модель разбирает объект с прототипом класса в группу полей — методы теряются, а у `URL`, `Error`
+и `Headers` полей нет вовсе, и значение пропадает (в разработке выводится предупреждение). Храните
+в модели данные (plain-объекты), а экземпляр — листом: `opaque(new Money(…))`.
 
 ### Асинхронный `setup`
 
@@ -8664,6 +8764,8 @@ const store = createStore(() => {
   пересоздаёт строки: сигналы строк новые, а запись в сохранённую прежнюю строку в разработке
   предупреждает — модель её не видит. Массив, который перезаписывают целиком, объявляйте с ключом:
   `arrayOf(blank, items, { key: 'id' })`.
+- Форма над моделью с полем `T | null` типизирует `form.<поле>` как группу, хотя поле над
+  `nullable` целиком (как и лист из `null`) — нода поля: приводите тип к `FormControl<T | null>`.
 - Агрегат держит по `computed` на каждую группу и строку поддерева, которое читали: первое чтение
   `model.$` большой модели стоит одного обхода и этой памяти.
 - `deferredWritesSettled()` ждёт отложенных записей всех моделей приложения, а не одной: счётчик
@@ -12977,8 +13079,8 @@ _Source: src/app/snapshot-codec.ts_
 **Kind:** `const`
 
 Глубокое сравнение значений модели: объекты и массивы — по содержимому, даты — по времени,
-Map — по ключам и значениям, Set — по элементам, `NaN` равен себе, остальное (включая файлы и
-экземпляры других встроенных классов) — по ссылке.
+Map — по ключам и значениям, Set — по элементам, `NaN` равен себе, остальное (включая файлы,
+экземпляры других встроенных классов и значения, помеченные {@link opaque}) — по ссылке.
 
 То же сравнение стоит за `isDirty` модели и за сверкой «модель изменилась, пока шла проверка»
 при отправке и переходе шага: значение, изменённое и возвращённое, изменением не считается.
@@ -13506,6 +13608,7 @@ _Source: src/theme/adapters.ts_
 
 Сами массивы обход не посещает — только их элементы. Поле, привязанное к массиву целиком
 (мультивыбор), живёт на сигнале массива; чтобы увидеть и его, берите {@link eachValueSignal}.
+Поле `nullable` обход посещает как лист — ручкой значения целиком, без спуска в поля группы.
 
 **Signature:**
 ```typescript
@@ -17749,7 +17852,9 @@ Value-фасад по ручке дерева `model.$`: группа → под
 вложенные — поиск по пути от под-модели строки ничего не находит.
 
 Лист ручкой контейнера не является — функция бросает. В частности, группа или массив,
-созданные из начального `null`, в модели — лист: вид узла фиксируется при создании.
+созданные из начального `null`, в модели — лист: вид узла фиксируется при создании. Поле,
+объявленное через `nullable`, отдаёт под-модель своей группы, пока значение не `null`; при
+`null` функция бросает. После записи `null` и нового объекта группа другая — и под-модель тоже.
 
 **Signature:**
 ```typescript
@@ -17823,10 +17928,10 @@ _Source: src/model/types.ts_
 export type ModelValue<V> =
   IncludesNull<V> extends true
     ? V
-    : NonNullable<V> extends ReadonlyArray<infer U>
-      ? ModelArray<U>
-      : NonNullable<V> extends Opaque
-        ? V
+    : IsLeaf<V> extends true
+      ? V
+      : NonNullable<V> extends ReadonlyArray<infer U>
+        ? ModelArray<U>
         : NonNullable<V> extends object
           ? FormModel<NonNullable<V>>
           : V;
@@ -18031,6 +18136,68 @@ validate(model.$.divisor, [nonZero({ code: 'divisor.nonZero' })]);
 
 _Source: src/form/validators/non-zero.ts_
 
+### nullable
+
+**Kind:** `function`
+
+Поле «группа или null»: пользователь, которого может не быть, выбранная запись, адрес доставки
+по флажку. В такое поле пишут и `null`, и объект, туда и обратно.
+
+Без пометки вид поля задаёт первое значение: поле, начатое с объекта, — группа, и записать в неё
+`null` нельзя; поле, начатое с `null`, — лист, у которого нет сигналов полей, и правку объекта на
+месте модель не видит. С пометкой поле — группа, пока значение не `null`:
+
+- запись объекта в поле со значением `null` собирает группу — недостающие ключи берутся из
+  шаблона `blank`, как у строки массива; у группы появляются сигналы полей
+  (`model.$.user.name`) и под-модель (`modelOf(model.$.user)`);
+- запись `null` снимает группу: сигналов полей больше нет (`model.$.user.name` — `undefined`),
+  прежние сигналы от модели отсоединяются, и в разработке запись в них предупреждает;
+  следующий объект собирает группу заново, с новыми сигналами;
+- запись объекта в поле с объектом пишет только отличающиеся значения: сигналы полей те же.
+  Объект с другим набором полей собирает группу заново, как строку массива; `patch` сливает
+  переданные ключи в группу.
+
+Значение поля `model.user` — `null` или обычный объект: снимок группы из агрегата
+`model.$.user.value`, в разработке замороженный (`model.get().user` — своя изменяемая копия, как
+всё в `get()`). Поля правят через сигналы (`model.$.user.name.value = …`), под-модель
+(`modelOf(model.$.user).name = …`) или `patch`, а не правкой снимка. Сама ручка `model.$.user` —
+сигнал значения целиком: её читают, на неё подписываются и пишут в неё
+(`model.$.user.value = null`), к ней привязывают поле формы. Обходы модели (`eachLeafSignal`)
+посещают её как лист.
+
+Тип поля в модели — обычный `T | null`: `Model<{ user: User | null }>`.
+
+**Signature:**
+```typescript
+export function nullable<T extends object>(
+  blank: (() => T) | null,
+  value: T | null = null
+): T | null
+```
+
+**Parameters:**
+- `blank` — - Шаблон группы: из него берутся недостающие ключи записанного объекта и шаблоны
+вложенных массивов (`arrayOf`) и пометок. `null` — группа собирается из записанного объекта
+как есть.
+- `value` — - Начальное значение поля. По умолчанию `null`.
+
+**Returns:** Пометку поля для начального значения модели или шаблона строки массива.
+
+**Examples:**
+
+```typescript
+interface User { name: string; email: string }
+const blankUser = (): User => ({ name: '', email: '' });
+
+const app = createModel<{ user: User | null }>({ user: nullable(blankUser) });
+
+app.user = await api.me(); // группа собрана: app.$.user.name — сигнал поля
+modelOf(app.$.user).name = 'Анна'; // правка поля, подписчики уведомлены
+app.user = null; // выход: группы нет, app.$.user.name — undefined
+```
+
+_Source: src/model/model-nodes.ts_
+
 ### onChange
 
 **Kind:** `function`
@@ -18226,6 +18393,79 @@ onUnmount(schema.node('wizard'), () => saveDraft(model.get()));
 ```
 
 _Source: src/form/behaviors/schema-operators.ts_
+
+### opaque
+
+**Kind:** `function`
+
+Значение, которое модель хранит листом целиком, не разбирая на поля: экземпляр класса, `URL`,
+`Error`, `Headers`, объект настроек, который меняют только целиком.
+
+Без пометки модель разбирает любой объект с прототипом-классом в группу его собственных полей:
+прототип и методы теряются, а у `URL`, `Error` и `Headers` собственных полей нет — значение
+пропадает (в разработке об этом предупреждает консоль). С пометкой поле — лист: его сигнал
+хранит сам объект, `get()` и агрегат `model.$` отдают его по ссылке, без копии. Модель не
+заглядывает внутрь и не копирует его ни в снимок `captureInitial`, ни при `reset`: значения
+сравниваются по ссылке, поэтому новый объект — изменение, а правка того же объекта на месте —
+нет. Меняйте такое поле записью нового значения.
+
+Пометка относится к месту в модели: поле, начатое со значения `opaque`, остаётся листом, что бы
+в него ни записали. Даты, `Map` и `Set` листьями модель держит и без пометки, но копирует их в
+снимок и сравнивает по содержимому; с пометкой — по ссылке. Пометка в шаблоне массива
+(`arrayOf(() => ({ link: opaque(new URL('about:blank')) }))`) делает листом то же поле и у строк,
+пришедших обычными данными. Сам объект пометка не меняет и возвращается как есть; значение,
+побывавшее в листе `opaque`, модель и дальше считает непрозрачным.
+
+Тип поля — {@link Opaque}: при выводе типа из начального значения он получается сам, а в
+объявленном типе модели поле пишут как `Opaque<URL>`.
+
+**Signature:**
+```typescript
+export function opaque<T extends object>(value: T): Opaque<T>
+```
+
+**Parameters:**
+- `value` — - Значение-объект.
+
+**Returns:** То же значение с пометкой.
+
+**Examples:**
+
+```typescript
+const model = createModel({ endpoint: opaque(new URL('https://api.example.com')), retries: 3 });
+
+model.endpoint.href; // 'https://api.example.com/' — значение, а не под-модель
+model.endpoint = new URL('https://backup.example.com'); // новое значение — запись листа
+model.get().endpoint instanceof URL; // true — по ссылке, без копии
+```
+
+_Source: src/model/model-nodes.ts_
+
+### Opaque
+
+**Kind:** `type`
+
+Значение, помеченное `opaque()`: модель держит его листом целиком, не разбирая на поля. Для
+value-доступа и дерева `model.$` такое поле — значение и сигнал листа, а не под-модель.
+
+Метка необязательная, поэтому сам `T` присваивается полю без неё: `model.endpoint = new URL(…)`.
+При выводе типа модели из начального значения тип получается сам; в объявленном типе поле
+пишут как `Opaque<URL>`.
+
+**Signature:**
+```typescript
+export type Opaque<T> = T & { readonly [opaqueBrand]?: true };
+```
+
+**Examples:**
+
+```typescript
+interface Settings { endpoint: Opaque<URL>; retries: number }
+const model = createModel<Settings>({ endpoint: opaque(new URL('https://api.example.com')), retries: 3 });
+model.endpoint.href; // string — значение, а не под-модель
+```
+
+_Source: src/model/types.ts_
 
 ### optional
 

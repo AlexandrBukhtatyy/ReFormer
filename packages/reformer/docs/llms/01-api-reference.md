@@ -6,7 +6,7 @@
 
 | What                                                                                                   | Where                                            |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| `createModel`, `createForm`, `createFormFromModel`, `disposeForm`, `arrayOf`, `modelOf`                | `@reformer/core`                                 |
+| `createModel`, `createForm`, `createFormFromModel`, `disposeForm`, `arrayOf`, `opaque`, `nullable`, `modelOf` | `@reformer/core`                                 |
 | `compileSchema`, `createFormFlow`, `createFormLevel`, `createSubmission`, `getNodeForSignal`           | `@reformer/core`                                 |
 | `isFormNode`, `isFormControl`, `isFormGroup`, `isFormArray` (гарды нод)                                | `@reformer/core`                                 |
 | `FormModel`, `FormBundle`, `FormNode`, `FormControl`, `FormGroup`, `FormArray`, `FormFields`           | `@reformer/core`                                 |

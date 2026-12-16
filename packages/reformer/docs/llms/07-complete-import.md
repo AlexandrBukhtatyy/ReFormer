@@ -107,6 +107,8 @@ import {
 import { computeFrom, copyFrom, watchField } from '@reformer/core/model';
 // Утилиты значений модели — тоже из /model
 import {
+  opaque, // значение листом целиком: URL, Error, экземпляр класса — без разбора на поля
+  nullable, // поле «группа или null»: в него пишут и null, и объект
   deepEqual, // сравнение значений модели (на нём isDirty)
   deferredWritesSettled, // дождаться отложенных записей поведения тика; undefined — ждать нечего
   onDeferredWriteError, // сбои отложенных записей — обработчику, и в production

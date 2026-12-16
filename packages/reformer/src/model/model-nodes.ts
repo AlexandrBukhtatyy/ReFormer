@@ -11,7 +11,7 @@
  */
 
 import { batch, computed, signal, type ReadonlySignal, type Signal } from '@preact/signals-core';
-import type { ArrayOfOptions, PathAwareSignal } from './types';
+import type { ArrayOfOptions, Opaque, PathAwareSignal } from './types';
 import { isDerived } from './derived-registry';
 import { stampCoreRuntime } from '../runtime-realm';
 import { canReadNodeEnvironment } from '../runtime-environment';
@@ -50,9 +50,45 @@ const isDate = (v: unknown): v is Date =>
 const isMap = (v: object): v is Map<unknown, unknown> => tagOf(v) === '[object Map]';
 const isSet = (v: object): v is Set<unknown> => tagOf(v) === '[object Set]';
 
+/** Пометка `nullable`: шаблон группы и значение поля. */
+interface NullableMark {
+  readonly blank: Blank | undefined;
+  readonly value: unknown;
+}
+
+/**
+ * Объекты, которые модель не разбирает на поля: значения {@link opaque} (→ `true`) и пометки
+ * {@link nullable}. Слабая карта, а не свойство на объекте: значение `opaque` — чужой объект
+ * (`URL`, экземпляр класса), он бывает заморожен, а метка на нём была бы видна в `Object.keys`
+ * и JSON.
+ */
+const special = new WeakMap<object, NullableMark | true>();
+
+/**
+ * Заводились ли пометки `opaque` и `nullable`. Пока нет, сборка узла не читает образец места в
+ * шаблоне родительского массива: модель без пометок не вызывает шаблон чаще, чем раньше, и не
+ * платит за поиск пометок.
+ */
+let marksInUse = false;
+
+/** Значение помечено {@link opaque}. Примитив — нет: `WeakMap.get` на нём отдаёт `undefined`. */
+const isOpaqueValue = (value: unknown): boolean => special.get(value as object) === true;
+
+/** Пометка {@link nullable} или `undefined`. */
+const nullableMarkOf = (value: unknown): NullableMark | undefined => {
+  const mark = special.get(value as object);
+  return mark === true ? undefined : mark;
+};
+
+/** Значение поля под пометкой {@link nullable}: сама пометка в записи означает её значение. */
+const unmark = (value: unknown): unknown => {
+  const mark = nullableMarkOf(value);
+  return mark ? mark.value : value;
+};
+
 const isPlainObject = (v: unknown): v is Record<string, unknown> => {
   if (v === null || typeof v !== 'object') return false;
-  if (Array.isArray(v)) return false;
+  if (Array.isArray(v) || special.has(v)) return false;
   if (VALUE_TAGS.has(tagOf(v)) || ArrayBuffer.isView(v)) return false;
   if (typeof Blob !== 'undefined' && v instanceof Blob) return false;
   if (typeof File !== 'undefined' && v instanceof File) return false;
@@ -78,8 +114,8 @@ function warnClassInstance(value: object, path: string): void {
   const name = (proto as { constructor?: { name?: string } }).constructor?.name || 'без имени';
   console.warn(
     `[@reformer/core] ${modelPath(path)}: экземпляр класса ${name} разобран в группу полей — прототип и ` +
-      'методы в модели потеряны. Передайте в модель данные (plain-объект), а экземпляр храните ' +
-      'вне модели.'
+      'методы в модели потеряны. Передайте в модель данные (plain-объект) либо пометьте значение ' +
+      'opaque(…): тогда модель хранит его листом целиком.'
   );
 }
 
@@ -97,8 +133,8 @@ function nonObjectMessage(paths: readonly string[], outcome: string): string {
   return (
     `${paths.length === 1 ? 'в группу' : 'в группы'} ${paths.map(modelPath).join(', ')} ` +
     `передан не объект (null, undefined или примитив) — ${outcome}. Группа хранит только объект ` +
-    'своих полей. Поле, которое бывает null, начните с null: тогда это лист, и объект хранится в ' +
-    'нём целиком.'
+    'своих полей. Поле, которое бывает null, объявите через nullable(blank): в него пишут и null, ' +
+    'и объект.'
   );
 }
 
@@ -238,8 +274,9 @@ function cycleErrorOr(error: unknown, values: readonly unknown[], path?: string)
   return error;
 }
 
-/** Глубокая копия значения модели; рекурсия {@link clone}. */
+/** Глубокая копия значения модели; рекурсия {@link clone}. Значение `opaque` — по ссылке. */
 const copy = <T>(v: T): T => {
+  if (isOpaqueValue(v)) return v;
   // Дата — изменяемый объект: снимок с общей ссылкой портился бы правкой на месте (`setFullYear`).
   if (isDate(v)) return new Date(v.getTime()) as unknown as T;
   if (Array.isArray(v)) return v.map(copy) as unknown as T;
@@ -278,6 +315,8 @@ const equal = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   // NaN не равен самому себе: без этой ветки число-NaN считалось бы изменённым всегда.
   if (Number.isNaN(a) && Number.isNaN(b)) return true;
+  // Значение `opaque` модель не разбирает: разные ссылки — разные значения.
+  if (isOpaqueValue(a) || isOpaqueValue(b)) return false;
   if (isDate(a) && isDate(b)) return Object.is(a.getTime(), b.getTime());
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return false;
@@ -308,8 +347,8 @@ const equal = (a: unknown, b: unknown): boolean => {
 
 /**
  * Глубокое сравнение значений модели: объекты и массивы — по содержимому, даты — по времени,
- * Map — по ключам и значениям, Set — по элементам, `NaN` равен себе, остальное (включая файлы и
- * экземпляры других встроенных классов) — по ссылке.
+ * Map — по ключам и значениям, Set — по элементам, `NaN` равен себе, остальное (включая файлы,
+ * экземпляры других встроенных классов и значения, помеченные {@link opaque}) — по ссылке.
  *
  * То же сравнение стоит за `isDirty` модели и за сверкой «модель изменилась, пока шла проверка»
  * при отправке и переходе шага: значение, изменённое и возвращённое, изменением не считается.
@@ -507,11 +546,116 @@ export function arrayOf<U>(
   return array;
 }
 
+/**
+ * Значение, которое модель хранит листом целиком, не разбирая на поля: экземпляр класса, `URL`,
+ * `Error`, `Headers`, объект настроек, который меняют только целиком.
+ *
+ * Без пометки модель разбирает любой объект с прототипом-классом в группу его собственных полей:
+ * прототип и методы теряются, а у `URL`, `Error` и `Headers` собственных полей нет — значение
+ * пропадает (в разработке об этом предупреждает консоль). С пометкой поле — лист: его сигнал
+ * хранит сам объект, `get()` и агрегат `model.$` отдают его по ссылке, без копии. Модель не
+ * заглядывает внутрь и не копирует его ни в снимок `captureInitial`, ни при `reset`: значения
+ * сравниваются по ссылке, поэтому новый объект — изменение, а правка того же объекта на месте —
+ * нет. Меняйте такое поле записью нового значения.
+ *
+ * Пометка относится к месту в модели: поле, начатое со значения `opaque`, остаётся листом, что бы
+ * в него ни записали. Даты, `Map` и `Set` листьями модель держит и без пометки, но копирует их в
+ * снимок и сравнивает по содержимому; с пометкой — по ссылке. Пометка в шаблоне массива
+ * (`arrayOf(() => ({ link: opaque(new URL('about:blank')) }))`) делает листом то же поле и у строк,
+ * пришедших обычными данными. Сам объект пометка не меняет и возвращается как есть; значение,
+ * побывавшее в листе `opaque`, модель и дальше считает непрозрачным.
+ *
+ * Тип поля — {@link Opaque}: при выводе типа из начального значения он получается сам, а в
+ * объявленном типе модели поле пишут как `Opaque<URL>`.
+ *
+ * @typeParam T - Тип значения.
+ * @param value - Значение-объект.
+ * @returns То же значение с пометкой.
+ *
+ * @example
+ * ```typescript
+ * const model = createModel({ endpoint: opaque(new URL('https://api.example.com')), retries: 3 });
+ *
+ * model.endpoint.href; // 'https://api.example.com/' — значение, а не под-модель
+ * model.endpoint = new URL('https://backup.example.com'); // новое значение — запись листа
+ * model.get().endpoint instanceof URL; // true — по ссылке, без копии
+ * ```
+ *
+ * @group Model
+ */
+export function opaque<T extends object>(value: T): Opaque<T> {
+  marksInUse = true;
+  special.set(value, true);
+  return value as Opaque<T>;
+}
+
+/**
+ * Поле «группа или null»: пользователь, которого может не быть, выбранная запись, адрес доставки
+ * по флажку. В такое поле пишут и `null`, и объект, туда и обратно.
+ *
+ * Без пометки вид поля задаёт первое значение: поле, начатое с объекта, — группа, и записать в неё
+ * `null` нельзя; поле, начатое с `null`, — лист, у которого нет сигналов полей, и правку объекта на
+ * месте модель не видит. С пометкой поле — группа, пока значение не `null`:
+ *
+ * - запись объекта в поле со значением `null` собирает группу — недостающие ключи берутся из
+ *   шаблона `blank`, как у строки массива; у группы появляются сигналы полей
+ *   (`model.$.user.name`) и под-модель (`modelOf(model.$.user)`);
+ * - запись `null` снимает группу: сигналов полей больше нет (`model.$.user.name` — `undefined`),
+ *   прежние сигналы от модели отсоединяются, и в разработке запись в них предупреждает;
+ *   следующий объект собирает группу заново, с новыми сигналами;
+ * - запись объекта в поле с объектом пишет только отличающиеся значения: сигналы полей те же.
+ *   Объект с другим набором полей собирает группу заново, как строку массива; `patch` сливает
+ *   переданные ключи в группу.
+ *
+ * Значение поля `model.user` — `null` или обычный объект: снимок группы из агрегата
+ * `model.$.user.value`, в разработке замороженный (`model.get().user` — своя изменяемая копия, как
+ * всё в `get()`). Поля правят через сигналы (`model.$.user.name.value = …`), под-модель
+ * (`modelOf(model.$.user).name = …`) или `patch`, а не правкой снимка. Сама ручка `model.$.user` —
+ * сигнал значения целиком: её читают, на неё подписываются и пишут в неё
+ * (`model.$.user.value = null`), к ней привязывают поле формы. Обходы модели (`eachLeafSignal`)
+ * посещают её как лист.
+ *
+ * Тип поля в модели — обычный `T | null`: `Model<{ user: User | null }>`.
+ *
+ * @typeParam T - Тип группы.
+ * @param blank - Шаблон группы: из него берутся недостающие ключи записанного объекта и шаблоны
+ *   вложенных массивов (`arrayOf`) и пометок. `null` — группа собирается из записанного объекта
+ *   как есть.
+ * @param value - Начальное значение поля. По умолчанию `null`.
+ * @returns Пометку поля для начального значения модели или шаблона строки массива.
+ *
+ * @example
+ * ```typescript
+ * interface User { name: string; email: string }
+ * const blankUser = (): User => ({ name: '', email: '' });
+ *
+ * const app = createModel<{ user: User | null }>({ user: nullable(blankUser) });
+ *
+ * app.user = await api.me(); // группа собрана: app.$.user.name — сигнал поля
+ * modelOf(app.$.user).name = 'Анна'; // правка поля, подписчики уведомлены
+ * app.user = null; // выход: группы нет, app.$.user.name — undefined
+ * ```
+ *
+ * @group Model
+ */
+export function nullable<T extends object>(
+  blank: (() => T) | null,
+  value: T | null = null
+): T | null {
+  const mark = {};
+  marksInUse = true;
+  special.set(mark, { blank: blank ?? undefined, value });
+  return mark as T;
+}
+
 // ============================================================================
 // Внутренние узлы модели
 // ============================================================================
 
-export type ModelNode = ModelLeafNode | ModelGroupNode | ModelArrayNode;
+export type ModelNode = ModelLeafNode | ModelGroupNode | ModelArrayNode | ModelNullableNode;
+
+/** Узел с агрегатом и ручкой-контейнером в дереве `$`: всё, кроме листа. */
+export type ModelContainerNode = ModelGroupNode | ModelArrayNode | ModelNullableNode;
 
 /**
  * Лист модели в его сигнале — сигнал и есть ручка, к которой привязано поле формы. Свойство сигнала,
@@ -559,9 +703,9 @@ class PathCell {
 /**
  * Уровень агрегата в разработке замораживается: правка снимка на месте разошлась бы с моделью и
  * с прошлыми снимками, которые делят с ним поддеревья. Замораживается только новый уровень — его
- * вложенные уровни заморожены своими агрегатами, а значения листьев (даты, файлы) принадлежат
- * модели и не трогаются. Режим выбирается при загрузке модуля, как у копии: сборка уровня идёт
- * после каждой записи, на агрегат которой подписан читатель.
+ * вложенные уровни заморожены своими агрегатами, а значения листьев (даты, файлы, значения
+ * `opaque`) принадлежат модели и не трогаются. Режим выбирается при загрузке модуля, как у копии:
+ * сборка уровня идёт после каждой записи, на агрегат которой подписан читатель.
  */
 const seal: <T extends object>(value: T) => T =
   /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
@@ -581,15 +725,20 @@ export class ModelLeafNode {
   private initial: unknown;
   private readonly pathCell = new PathCell();
 
+  /**
+   * @param opaque - Лист {@link opaque}: значение не копируется в снимок и сравнивается по
+   *   ссылке.
+   */
   constructor(
     initial: unknown,
-    public path: string
+    public path: string,
+    readonly opaque = false
   ) {
     const s = signal(initial) as Signal<unknown> & { __path: string; [LEAF]: ModelLeafNode };
     s.__path = path;
     s[LEAF] = this;
     this.signal = s as PathAwareSignal<unknown>;
-    this.initial = clone(initial);
+    this.initial = this.snapshot();
   }
 
   rebase(path: string): void {
@@ -615,31 +764,49 @@ export class ModelLeafNode {
     this.signal.value = value;
   }
   /**
+   * Своя копия значения. У листа `opaque` — само значение: оно помечается непрозрачным, чтобы
+   * копия снимка массива, в который оно попадёт, взяла его по ссылке.
+   */
+  private own(value: unknown): unknown {
+    if (!this.opaque) return clone(value, this.path);
+    if (typeof value === 'object' && value !== null) special.set(value, true);
+    return value;
+  }
+  /** Копия текущего значения — для точки отсчёта (своей и массива, в котором лист). */
+  snapshot(): unknown {
+    // Путь — для сообщения о цикле: объект в лист пишут целиком, и он бывает циклическим.
+    return this.own(this.signal.peek());
+  }
+  /**
    * Вернуть значение к снимку. Производное поле (цель `compute`, поле сервера с `markDerived`)
    * сброс не пишет — как `set` и `patch`: значением владеет поведение, а снимок такого поля снят
    * до первого расчёта, и `compute` пересчитал бы его только при смене источников.
    */
   resetToInitial(): void {
     if (isDerived(this.signal)) return;
-    this.signal.value = clone(this.initial);
+    this.signal.value = this.own(this.initial);
   }
   captureInitial(): void {
-    // Путь — для сообщения о цикле: объект в лист пишут целиком, и он бывает циклическим.
-    this.initial = clone(this.signal.peek(), this.path);
+    this.initial = this.snapshot();
   }
   /** Значение точки отсчёта — копия: правка полученного снимок не трогает. */
   reference(): unknown {
-    return clone(this.initial);
+    return this.own(this.initial);
   }
   dirty(): boolean {
     return this.differsFrom(this.initial);
+  }
+  /** То же ли значение у листа: у `opaque` — та же ссылка, у остальных — {@link deepEqual}. */
+  holds(value: unknown): boolean {
+    const current = this.signal.peek();
+    return this.opaque ? Object.is(current, value) : deepEqual(current, value);
   }
   /**
    * Отличается ли значение от снимка. Производное поле отличием не считается: его пишет поведение,
    * а не пользователь — иначе форма без единой правки была бы «изменённой».
    */
   differsFrom(snapshot: unknown): boolean {
-    return !isDerived(this.signal) && !deepEqual(this.signal.peek(), snapshot);
+    return !isDerived(this.signal) && !this.holds(snapshot);
   }
 }
 
@@ -718,6 +885,12 @@ export class ModelGroupNode {
     for (const [key, node] of this.children) out[key] = node.peek();
     return out;
   }
+  /** Копия значения для точки отсчёта массива, в котором группа. */
+  snapshot(): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [key, node] of this.children) out[key] = node.snapshot();
+    return out;
+  }
   /**
    * Полная установка: значение ожидается целиком. Ключи, которых в нём нет, остаются прежними —
    * как у {@link patch}, — но в dev о них сообщает предупреждение: неполный объект в `set` — почти
@@ -785,8 +958,9 @@ export class ModelGroupNode {
    *   полной установке ({@link set}); при частичной ({@link patch}) — `undefined`.
    * @param partial - Частичное обновление: ключ со значением `undefined` — «не трогать», как в
    *   частичном значении элемента массива (`DeepPartial` допускает `{ ключ: undefined }`).
+   * @internal
    */
-  private write(value: unknown, missing: string[] | undefined, partial = false): void {
+  write(value: unknown, missing: string[] | undefined, partial = false): void {
     // Группа без объекта-значения не записывается вовсе. В dev до записи не доходит: `set`
     // бросает, `patch` предупреждает.
     if (value == null || typeof value !== 'object') return;
@@ -802,7 +976,7 @@ export class ModelGroupNode {
           continue;
         }
         if (partial && v[key] === undefined) continue;
-        if (node.kind === 'group') node.write(v[key], missing, partial);
+        if (node.kind === 'group' || node.kind === 'nullable') node.write(v[key], missing, partial);
         else node.set(v[key]);
       }
     });
@@ -904,7 +1078,9 @@ export class ModelArrayNode {
     this.blank = markOf(initial, BLANK);
     this.rowKey = markOf(initial, ROW_KEY);
     this.items = new RowList(initial.map((v, i) => this.build(v, i)));
-    this.initial = clone(initial);
+    // Снимок — из собранных строк, а не из начального массива: в нём бывают пометки `nullable`, а
+    // значения `opaque` строки уже пометили, и копия берёт их по ссылке.
+    this.initial = this.snapshot();
   }
 
   /** Шаблон по старшинству: свой (`arrayOf`) → из шаблона родителя → запасной извне. @internal */
@@ -929,6 +1105,17 @@ export class ModelArrayNode {
     return this.sample.value;
   };
 
+  /**
+   * Значение шаблона для нового элемента. Первое из них становится и образцом элемента: элементу,
+   * собранному из шаблона, образец нужен сразу (пометки `opaque` и `nullable` его полей), и
+   * отдельный вызов шаблона ради образца сдвинул бы счётчики в шаблоне (`id: ++next`).
+   */
+  private instantiate(blank: Blank): unknown {
+    const value = blank();
+    this.sample ??= { value };
+    return value;
+  }
+
   private build(value: unknown, index: number): ModelNode {
     return buildNode(value, joinPath(this.path, index), this.itemShape);
   }
@@ -939,7 +1126,7 @@ export class ModelArrayNode {
    */
   private fresh(value: unknown): unknown {
     const blank = this.template();
-    if (value !== undefined) return blank ? fillFromBlank(blank(), value) : value;
+    if (value !== undefined) return blank ? fillFromBlank(this.instantiate(blank), value) : value;
     if (!blank) {
       let message =
         `[@reformer/core] ${this.path || 'массив'}: добавление элемента без значения, а шаблона ` +
@@ -952,7 +1139,7 @@ export class ModelArrayNode {
       }
       throw new Error(message);
     }
-    return blank();
+    return this.instantiate(blank);
   }
 
   /** Запасной шаблон извне (сборка формы передаёт `initialValue`): шаблон модели главнее. */
@@ -1073,6 +1260,10 @@ export class ModelArrayNode {
   peek(): unknown[] {
     return this.items.peek().map((node) => node.peek());
   }
+  /** Копия значения для точки отсчёта: значения `opaque` — по ссылке. */
+  snapshot(): unknown[] {
+    return this.items.peek().map((node) => node.snapshot());
+  }
   /**
    * Новый состав массива. Элемент-объект без части ключей (строка заказа с сервера без колонки,
    * которой там нет) дополняется из шаблона, как у `push`: иначе у строки нет узлов этих полей, и
@@ -1097,21 +1288,21 @@ export class ModelArrayNode {
    *
    * Массив с ключом сверяет строки по ключу ({@link reconcile}). Без ключа строки собираются
    * заново, а прежние снимаются ({@link drop}). Запись без ключа пропускается, только если у строк
-   * прежние и значения, и вид узлов ({@link sameShape}): строка-лист, в которую записали объект
+   * прежние и значения, и вид узлов ({@link holds}): строка-лист, в которую записали объект
    * (строка начата с `null`), собирается группой, как при любой записи массива, — дерево не
    * зависит от истории записей. @internal
    */
   assign(value: unknown): void {
     const blank = this.template();
     const rows = (Array.isArray(value) ? value : []).map((v) =>
-      blank && isPlainObject(v) ? fillFromBlank(blank(), v) : v
+      blank && isPlainObject(v) ? fillFromBlank(this.instantiate(blank), v) : v
     );
     const key = this.keySpec();
     if (key !== undefined) {
       this.reconcile(rows, key);
       return;
     }
-    if (sameShape(this, rows, true) && deepEqual(this.peek(), rows)) return;
+    if (holds(this, rows)) return;
     const previous = this.items.peek();
     this.items.replace(rows.map((v, i) => this.build(v, i)));
     this.drop(previous, true);
@@ -1168,8 +1359,7 @@ export class ModelArrayNode {
    */
   captureInitial(): void {
     for (const node of this.items.peek()) node.captureInitial();
-    // Путь — для сообщения о цикле: лист строки пишут целиком, и объект в нём бывает циклическим.
-    this.initial = clone(this.peek(), this.path);
+    this.initial = this.snapshot();
   }
   /** Элементы точки отсчёта — копия: правка полученного снимок не трогает. */
   reference(): unknown[] {
@@ -1192,48 +1382,248 @@ export class ModelArrayNode {
 }
 
 /**
- * Тот же ли вид у узла, что собрала бы из значения новая строка: массив — из массива, группа — из
- * объекта с тем же набором полей той же формы, лист — из остального. Строку другой формы сверка
- * собирает заново — так запись с ключом даёт то же дерево, что и без ключа.
- *
- * @param deep - Сверять и строки массивов: их число и вид каждой. Без этого массив сверяет свои
- *   строки сам, когда в него пишут значение.
+ * Поле {@link nullable}: группа, пока значение не `null`. Группа значения лежит в сигнале: ручка
+ * `model.$.<поле>`, её агрегат и обращение к сигналам полей (`model.$.user.name`) внутри
+ * `computed` подписываются на её смену и переходят на новую группу.
  */
-function sameShape(node: ModelNode, value: unknown, deep = false): boolean {
-  if (node.kind === 'array') {
-    if (!Array.isArray(value)) return false;
-    const rows = node.items.peek();
-    return (
-      !deep ||
-      (rows.length === value.length &&
-        rows.every((row, index) => sameShape(row, value[index], true)))
-    );
+export class ModelNullableNode {
+  readonly kind = 'nullable' as const;
+  /** Группа значения; `null` — значение поля `null`. */
+  readonly group: Signal<ModelGroupNode | null>;
+  /** Слот ноды формы последней сборки над узлом — его ведёт реестр форм. @internal */
+  formSlot: unknown = undefined;
+  private initial: Record<string, unknown> | null;
+  private readonly pathCell = new PathCell();
+  // Образец группы — один вызов шаблона: из него вложенные массивы и пометки берут шаблоны, если
+  // объект пришёл обычными данными.
+  private sample: { readonly value: unknown } | undefined;
+  private aggregateSignal: ReadonlySignal<Record<string, unknown> | null> | undefined;
+
+  /**
+   * @param blank - Шаблон группы ({@link nullable}).
+   * @param value - Начальное значение: `null`, объект или пометка `nullable` с ним.
+   */
+  constructor(
+    readonly blank: Blank | undefined,
+    value: unknown,
+    public path: string
+  ) {
+    this.group = signal(this.build(unmark(value)));
+    this.initial = this.snapshot();
   }
-  if (node.kind === 'leaf') return !Array.isArray(value) && !isPlainObject(value);
+
+  /** Образец группы из шаблона — для вложенных пометок и для проверки записи в разработке. */
+  readonly shape: Shape = () => {
+    if (!this.blank) return undefined;
+    this.sample ??= { value: this.blank() };
+    return this.sample.value;
+  };
+
+  /**
+   * Объект с недостающими ключами из шаблона. Первое значение шаблона становится и образцом
+   * группы — отдельного вызова ради образца нет.
+   */
+  private fill(value: object): unknown {
+    if (!this.blank) return value;
+    const template = this.blank();
+    this.sample ??= { value: template };
+    return fillFromBlank(template, value);
+  }
+
+  /** Группа значения; не объект (`null`, примитив) — группы нет. */
+  private build(value: unknown): ModelGroupNode | null {
+    return isPlainObject(value)
+      ? new ModelGroupNode(this.fill(value) as Record<string, unknown>, this.path, this.shape)
+      : null;
+  }
+
+  /**
+   * Новая группа значения. Прежняя снимается: её сигналы живы, но модель их не видит, и в
+   * разработке запись в них предупреждает ({@link detach}).
+   */
+  private replace(next: ModelGroupNode | null): void {
+    const previous = this.group.peek();
+    if (previous === next) return;
+    this.group.value = next;
+    if (
+      previous !== null &&
+      /* @__PURE__ */ canReadNodeEnvironment() &&
+      process.env.NODE_ENV !== 'production'
+    ) {
+      const at = this.path;
+      detach(
+        previous,
+        warnOnce(
+          () =>
+            `${modelPath(at)}: запись в поле группы, которой больше нет: в поле записали null, ` +
+            `и группа снята. ${UNSEEN} Берите поля заново, когда значение не null: ` +
+            `model.$.${at}.<поле> или modelOf(model.$.${at}).`
+        )
+      );
+    }
+  }
+
+  rebase(path: string): void {
+    this.path = path;
+    this.pathCell.move(path);
+    this.group.peek()?.rebase(path);
+  }
+
+  /** Путь как сигнал: у поля строки массива меняется вместе с индексом строки. */
+  livePath(): ReadonlySignal<string> {
+    return this.pathCell.live(this.path);
+  }
+
+  /** Агрегат поля: `null` либо агрегат группы — тот же объект (см. {@link ModelGroupNode.aggregate}). */
+  aggregate(): ReadonlySignal<Record<string, unknown> | null> {
+    return (this.aggregateSignal ??= computed(() => this.group.value?.aggregate().value ?? null));
+  }
+  peek(): Record<string, unknown> | null {
+    return this.group.peek()?.peek() ?? null;
+  }
+  snapshot(): Record<string, unknown> | null {
+    return this.group.peek()?.snapshot() ?? null;
+  }
+
+  /**
+   * Запись значения целиком: `null` снимает группу, объект собирает её или пишет в неё. В
+   * разработке не объект и не `null` — ошибка до записи, как и не объект на месте вложенной
+   * группы ({@link nonObjectNullable}).
+   */
+  set(value: unknown): void {
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      const next = unmark(value);
+      if (next != null && !isPlainObject(next)) {
+        throw new TypeError(
+          `[@reformer/core] ${modelPath(this.path)}: в поле «группа или null» передан не объект ` +
+            'и не null — ничего не записано.'
+        );
+      }
+      const rejected: string[] = [];
+      nonObjectNullable(this, next, false, rejected, rejected);
+      if (rejected.length > 0) {
+        throw new TypeError(
+          `[@reformer/core] ${modelPath(this.path)}: ` +
+            nonObjectMessage(rejected, 'ничего не записано')
+        );
+      }
+    }
+    this.write(value, undefined);
+  }
+
+  /**
+   * Запись значения. `null` снимает группу; объект в поле без группы собирает её. Объект в поле с
+   * группой при записи целиком пишет только отличающиеся значения ({@link writeInto}), а объект с
+   * другим набором полей собирает группу заново, как строку массива; частичная запись сливает
+   * ключи в группу. Не объект — не пишется (в разработке до записи не доходит). @internal
+   */
+  write(value: unknown, missing: string[] | undefined, partial = false): void {
+    const next = unmark(value);
+    const group = this.group.peek();
+    if (next == null) this.replace(null);
+    else if (!isPlainObject(next)) return;
+    else if (group === null) this.replace(this.build(next));
+    else if (partial) group.write(next, missing, true);
+    else {
+      const full = this.fill(next);
+      if (sameShape(group, full)) batch(() => writeInto(group, full));
+      else this.replace(this.build(next));
+    }
+  }
+
+  resetToInitial(): void {
+    this.write(clone(this.initial), undefined);
+  }
+  /** Новая точка отсчёта поля и его группы: сброс поля формы над полем группы — к ней же. */
+  captureInitial(): void {
+    this.group.peek()?.captureInitial();
+    this.initial = this.snapshot();
+  }
+  /** Значение точки отсчёта — копия: правка полученного снимок не трогает. */
+  reference(): Record<string, unknown> | null {
+    return clone(this.initial);
+  }
+  dirty(): boolean {
+    return this.differsFrom(this.initial);
+  }
+  differsFrom(snapshot: unknown): boolean {
+    const group = this.group.peek();
+    return group === null ? snapshot != null : group.differsFrom(snapshot);
+  }
+}
+
+/**
+ * Тот же ли вид у узла, что собрала бы из значения новая строка: массив — из массива, группа — из
+ * объекта с тем же набором полей той же формы, поле `nullable` — из объекта или `null`, лист — из
+ * остального, лист `opaque` — из чего угодно. Строку другой формы сверка собирает заново — так
+ * запись с ключом даёт то же дерево, что и без ключа. Строки вложенных массивов не сверяются:
+ * массив сверяет их сам, когда в него пишут значение.
+ */
+function sameShape(node: ModelNode, value: unknown): boolean {
+  if (node.kind === 'array') return Array.isArray(value);
+  if (node.kind === 'leaf') return node.opaque || (!Array.isArray(value) && !isPlainObject(value));
+  if (node.kind === 'nullable') {
+    const next = unmark(value);
+    return next == null || isPlainObject(next);
+  }
   if (!isPlainObject(value)) return false;
   const keys = Object.keys(value);
   return (
     keys.length === node.children.size &&
     keys.every((key) => {
       const child = node.children.get(key);
-      return child !== undefined && sameShape(child, value[key], deep);
+      return child !== undefined && sameShape(child, value[key]);
+    })
+  );
+}
+
+/**
+ * Не изменит ли значение узел: тот же вид ({@link sameShape}) — со строками вложенных массивов —
+ * и те же значения листьев ({@link ModelLeafNode.holds}). Сверка идёт по узлам, без снимка
+ * значения целиком.
+ */
+function holds(node: ModelNode, value: unknown): boolean {
+  if (node.kind === 'leaf') return sameShape(node, value) && node.holds(value);
+  if (node.kind === 'array') {
+    const rows = node.items.peek();
+    return (
+      Array.isArray(value) &&
+      rows.length === value.length &&
+      rows.every((row, index) => holds(row, value[index]))
+    );
+  }
+  if (node.kind === 'nullable') {
+    const group = node.group.peek();
+    const next = unmark(value);
+    // Без шаблона: проверка не вызывает его. Объект без части ключей шаблона — изменение, и запись
+    // собирает строку заново: осторожная ошибка, а не потерянная запись.
+    return group === null ? next == null : isPlainObject(next) && holds(group, next);
+  }
+  if (!isPlainObject(value)) return false;
+  const keys = Object.keys(value);
+  return (
+    keys.length === node.children.size &&
+    keys.every((key) => {
+      const child = node.children.get(key);
+      return child !== undefined && holds(child, value[key]);
     })
   );
 }
 
 /**
  * Записать в узел значение той же формы ({@link sameShape}). Лист пишется, только если значение
- * отличается ({@link deepEqual}): равная дата или копия списка подписчиков не будит. Производные
- * поля не затираются — ими владеет поведение, как и при записи группы. Вложенный массив сверяет
- * свои строки сам.
+ * отличается ({@link ModelLeafNode.holds}): равная дата или копия списка подписчиков не будит.
+ * Производные поля не затираются — ими владеет поведение, как и при записи группы. Вложенный
+ * массив и поле `nullable` пишут значение сами.
  */
 function writeInto(node: ModelNode, value: unknown): void {
   if (node.kind === 'array') node.assign(value);
+  else if (node.kind === 'nullable') node.write(value, undefined);
   else if (node.kind === 'group') {
     for (const [key, child] of node.children) {
       writeInto(child, (value as Record<string, unknown>)[key]);
     }
-  } else if (!isDerived(node.signal) && !deepEqual(node.signal.peek(), value)) {
+  } else if (!isDerived(node.signal) && !node.holds(value)) {
     node.signal.value = value;
   }
 }
@@ -1242,10 +1632,11 @@ function writeInto(node: ModelNode, value: unknown): void {
 let signalValue: PropertyDescriptor | undefined;
 
 /**
- * Снять узел строки, которой больше нет в массиве. Сигналы строки живы и записываемы, но модель
- * их больше не видит: `get()`, `model.$`, `isDirty` и сохранение читают новые строки. Поэтому в
- * разработке запись в лист строки и в состав её вложенного массива предупреждает — `warn` выводит
- * одно предупреждение на строку. Сама запись проходит, как прежде.
+ * Снять узел, которого больше нет в модели: строку массива или группу поля `nullable`. Сигналы
+ * узла живы и записываемы, но модель их больше не видит: `get()`, `model.$`, `isDirty` и
+ * сохранение читают новые узлы. Поэтому в разработке запись в его листья, в состав вложенного
+ * массива и в поле `nullable` предупреждает — `warn` выводит одно предупреждение на узел. Сама
+ * запись проходит, как прежде.
  *
  * Только для разработки: перехват — собственное свойство `value` снятого сигнала поверх
  * аксессора прототипа, а живые сигналы модели не трогаются.
@@ -1265,7 +1656,11 @@ function detach(node: ModelNode, warn: () => void): void {
   };
   if (node.kind === 'leaf') guard(node.signal);
   else if (node.kind === 'group') for (const child of node.children.values()) detach(child, warn);
-  else {
+  else if (node.kind === 'nullable') {
+    guard(node.group);
+    const group = node.group.peek();
+    if (group !== null) detach(group, warn);
+  } else {
     guard(node.items.version);
     node.items.peek().forEach((row) => detach(row, warn));
   }
@@ -1286,24 +1681,32 @@ const DETACH_CAUSES: Record<DetachCause, string> = {
     'строки сменился набор полей',
 };
 
-/** Предупреждение о записи в снятую строку — одно на строку. */
-function detachedWarning(rowPath: string, arrayPath: string, cause: DetachCause): () => void {
+/** Что видно и чего не видно после записи в снятый узел — общая часть предупреждений. */
+const UNSEEN =
+  'Модель эту запись не видит: её нет ни в get(), ни в model.$, ни в isDirty и сохранении.';
+
+/** Предупреждение о записи в снятый узел — одно на узел; текст собирается при выводе. */
+function warnOnce(message: () => string): () => void {
   let warned = false;
   return () => {
     if (warned) return;
     warned = true;
-    console.warn(
-      `[@reformer/core] ${modelPath(rowPath)}: запись в строку, которой больше нет в массиве ` +
-        `${modelPath(arrayPath)}: ${DETACH_CAUSES[cause]}. Модель эту запись не видит: её нет ни ` +
-        'в get(), ни в model.$, ни в isDirty и сохранении. Берите строку из массива заново — по ' +
-        'индексу или через at(i).' +
-        (cause === 'rebuilt'
-          ? ' Чтобы запись массива целиком сохраняла строки, объявите ключ строки: ' +
-            "arrayOf(blank, items, { key: 'id' })."
-          : '')
-    );
+    console.warn(`[@reformer/core] ${message()}`);
   };
 }
+
+/** Предупреждение о записи в снятую строку — одно на строку. */
+const detachedWarning = (rowPath: string, arrayPath: string, cause: DetachCause): (() => void) =>
+  warnOnce(
+    () =>
+      `${modelPath(rowPath)}: запись в строку, которой больше нет в массиве ` +
+      `${modelPath(arrayPath)}: ${DETACH_CAUSES[cause]}. ${UNSEEN} Берите строку из массива ` +
+      'заново — по индексу или через at(i).' +
+      (cause === 'rebuilt'
+        ? ' Чтобы запись массива целиком сохраняла строки, объявите ключ строки: ' +
+          "arrayOf(blank, items, { key: 'id' })."
+        : '')
+  );
 
 /**
  * Пути групп, на место которых значение кладёт не объект: самой группы и вложенных. Ключ, которого
@@ -1331,9 +1734,30 @@ function nonObjectGroups(
   for (const [key, node] of group.children) {
     if (node.kind === 'leaf' || !(key in v) || (partial && v[key] === undefined)) continue;
     if (node.kind === 'group') nonObjectGroups(node, v[key], partial, rows, found);
-    else nonObjectRows(node, v[key], rows);
+    else if (node.kind === 'array') nonObjectRows(node, v[key], rows);
+    else nonObjectNullable(node, v[key], partial, rows, found);
   }
   return found;
+}
+
+/**
+ * Пути групп поля {@link nullable}, на место которых значение кладёт не объект. `null` — законное
+ * значение поля; не объект на месте самого поля — тоже ошибка, как у группы. Объект сверяется с
+ * группой поля, а у поля без группы — с её шаблоном ({@link nonObjectFields}).
+ */
+function nonObjectNullable(
+  node: ModelNullableNode,
+  value: unknown,
+  partial: boolean,
+  rows: string[],
+  found: string[]
+): void {
+  const next = unmark(value);
+  if (next == null) return;
+  const group = node.group.peek();
+  if (!isPlainObject(next)) found.push(node.path);
+  else if (group !== null) nonObjectGroups(group, next, partial, rows, found);
+  else nonObjectFields(node.shape(), next, node.path, found);
 }
 
 /**
@@ -1417,7 +1841,21 @@ const buildNode: (value: unknown, path: string, shape?: Shape) => ModelNode =
           : guardBuild(value, path, () => makeNode(value, path, shape))
     : makeNode;
 
+/**
+ * Узел по значению и пометке места. Пометка — у самого значения ({@link opaque}, {@link nullable})
+ * либо у образца того же места в шаблоне родительского массива: так строка, пришедшая обычными
+ * данными, получает те же листья `opaque` и поля `nullable`, что и строка из шаблона. Образец
+ * читается только для объектов и `null` — примитив всегда лист — и только если пометки
+ * заводились ({@link marksInUse}).
+ */
 function makeNode(value: unknown, path: string, shape?: Shape): ModelNode {
+  if (typeof value !== 'object') return new ModelLeafNode(value, path);
+  const own = nullableMarkOf(value);
+  if (own) return new ModelNullableNode(own.blank, own.value, path);
+  const pattern = marksInUse ? shape?.() : undefined;
+  const mark = nullableMarkOf(pattern);
+  if (mark) return new ModelNullableNode(mark.blank, value, path);
+  if (isOpaqueValue(value) || isOpaqueValue(pattern)) return new ModelLeafNode(value, path, true);
   if (Array.isArray(value)) return new ModelArrayNode(value, path, shape);
   if (isPlainObject(value)) {
     if (
