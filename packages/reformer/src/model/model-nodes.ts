@@ -429,7 +429,8 @@ function fillFromBlank(base: unknown, value: unknown): unknown {
  * строки в списке те же, а в ней меняются только отличающиеся значения. Строки с новым ключом
  * собираются заново, строки, ключа которых нет в новом значении, снимаются. Строка, у которой
  * изменился набор полей или вид поля (было `null`, стал объект), тоже собирается заново. Без ключа
- * запись массива пересобирает все строки. Запись с тем же составом и значениями подписчиков не
+ * запись массива пересобирает все строки — сигналы прежних строк от модели отсоединяются, и в
+ * разработке запись в них предупреждает. Запись с тем же составом и значениями подписчиков не
  * уведомляет — с ключом и без.
  *
  * Возвращает обычный массив: тип поля остаётся `U[]`. Шаблон и ключ переживают `set` / `patch` /
@@ -913,6 +914,19 @@ export class ModelArrayNode {
   }
 
   /**
+   * Строки, которых больше нет в массиве. В разработке запись в их сигналы предупреждает
+   * ({@link detach}): модель её не видит.
+   *
+   * @param replaced - Строки сняла запись массива целиком, а не удаление.
+   */
+  private drop(nodes: Iterable<ModelNode>, replaced: boolean): void {
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      const cause = !replaced ? 'removed' : this.keySpec() === undefined ? 'rebuilt' : 'unmatched';
+      for (const node of nodes) detach(node, detachedWarning(node.path, this.path, cause));
+    }
+  }
+
+  /**
    * Индекс за концом массива — ошибка, а не «в конец»: `splice` молча сдвигал бы элемент на
    * другой индекс, и вызывающий код получал бы путь, которого не просил. Подсказка, как добавить
    * в конец, — только в разработке.
@@ -946,8 +960,9 @@ export class ModelArrayNode {
     const arr = [...this.items.peek()];
     // `removeAt(list.findIndex(…))` без находки не должен удалять последний элемент.
     if (!Number.isInteger(index) || index < 0 || index >= arr.length) return;
-    arr.splice(index, 1);
+    const removed = arr.splice(index, 1);
     this.reorder(arr, range(index, arr.length));
+    this.drop(removed, false);
   }
   move(from: number, to: number): void {
     const arr = [...this.items.peek()];
@@ -967,9 +982,11 @@ export class ModelArrayNode {
     this.reorder(arr, [a, b]);
   }
   clear(): void {
+    const items = this.items.peek();
     // Пустой массив не пишется: подписчики состава не уведомляются зря.
-    if (this.items.peek().length === 0) return;
+    if (items.length === 0) return;
     this.items.replace([]);
+    this.drop(items, false);
   }
 
   /**
@@ -1005,7 +1022,7 @@ export class ModelArrayNode {
    * сверка оставила, принимает своё значение. Тот же состав и значения не пишутся вовсе.
    *
    * Массив с ключом сверяет строки по ключу ({@link reconcile}). Без ключа строки собираются
-   * заново. @internal
+   * заново, а прежние снимаются ({@link drop}). @internal
    */
   assign(value: unknown): void {
     const blank = this.template();
@@ -1018,7 +1035,9 @@ export class ModelArrayNode {
       return;
     }
     if (deepEqual(this.peek(), rows)) return;
+    const previous = this.items.peek();
     this.items.replace(rows.map((v, i) => this.build(v, i)));
+    this.drop(previous, true);
   }
   /**
    * Производный ли массив — цель `computeFrom` или поле с `markDerived`. Его, как и производный
@@ -1055,6 +1074,7 @@ export class ModelArrayNode {
         this.reorder(next, moved);
       }
     });
+    this.drop(dropped, true);
   }
 
   resetToInitial(): void {
@@ -1118,6 +1138,73 @@ function writeInto(node: ModelNode, value: unknown): void {
   } else if (!isDerived(node.signal) && !deepEqual(node.signal.peek(), value)) {
     node.signal.value = value;
   }
+}
+
+/** Аксессор `value` сигнала из его прототипа — через него идёт запись в снятую строку. */
+let signalValue: PropertyDescriptor | undefined;
+
+/**
+ * Снять узел строки, которой больше нет в массиве. Сигналы строки живы и записываемы, но модель
+ * их больше не видит: `get()`, `model.$`, `isDirty` и сохранение читают новые строки. Поэтому в
+ * разработке запись в лист строки и в состав её вложенного массива предупреждает — `warn` выводит
+ * одно предупреждение на строку. Сама запись проходит, как прежде.
+ *
+ * Только для разработки: перехват — собственное свойство `value` снятого сигнала поверх
+ * аксессора прототипа, а живые сигналы модели не трогаются.
+ */
+function detach(node: ModelNode, warn: () => void): void {
+  const guard = (target: Signal<unknown>): void => {
+    signalValue ??= Object.getOwnPropertyDescriptor(Object.getPrototypeOf(target), 'value');
+    const { get, set } = signalValue as PropertyDescriptor;
+    Object.defineProperty(target, 'value', {
+      configurable: true,
+      get,
+      set(next: unknown) {
+        warn();
+        set?.call(this, next);
+      },
+    });
+  };
+  if (node.kind === 'leaf') guard(node.signal);
+  else if (node.kind === 'group') for (const child of node.children.values()) detach(child, warn);
+  else {
+    guard(node.items.version);
+    node.items.peek().forEach((row) => detach(row, warn));
+  }
+}
+
+/**
+ * Почему строки больше нет в массиве: её удалили (`removeAt`, `clear`); запись массива целиком
+ * собрала все строки заново (массив без ключа); в записи массива с ключом не нашлось строки с её
+ * ключом той же формы.
+ */
+type DetachCause = 'removed' | 'rebuilt' | 'unmatched';
+
+const DETACH_CAUSES: Record<DetachCause, string> = {
+  removed: 'её удалили (removeAt, clear)',
+  rebuilt: 'запись массива целиком (set, patch, reset, присваивание) собрала все строки заново',
+  unmatched:
+    'в записи массива целиком (set, patch, reset, присваивание) нет строки с её ключом, либо у ' +
+    'строки сменился набор полей',
+};
+
+/** Предупреждение о записи в снятую строку — одно на строку. */
+function detachedWarning(rowPath: string, arrayPath: string, cause: DetachCause): () => void {
+  let warned = false;
+  return () => {
+    if (warned) return;
+    warned = true;
+    console.warn(
+      `[@reformer/core] ${modelPath(rowPath)}: запись в строку, которой больше нет в массиве ` +
+        `${modelPath(arrayPath)}: ${DETACH_CAUSES[cause]}. Модель эту запись не видит: её нет ни ` +
+        'в get(), ни в model.$, ни в isDirty и сохранении. Берите строку из массива заново — по ' +
+        'индексу или через at(i).' +
+        (cause === 'rebuilt'
+          ? ' Чтобы запись массива целиком сохраняла строки, объявите ключ строки: ' +
+            "arrayOf(blank, items, { key: 'id' })."
+          : '')
+    );
+  };
 }
 
 /**

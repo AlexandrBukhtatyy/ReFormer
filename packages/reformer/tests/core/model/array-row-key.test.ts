@@ -4,11 +4,13 @@
  * С ключом запись массива целиком (`set`, `patch`, `reset`, присваивание) сверяет строки по ключу:
  * строка с тем же ключом остаётся прежним узлом — те же сигналы, под-модель, форма строки и ключ
  * строки в списке, — а в ней меняются только отличающиеся значения. Строки с новым ключом
- * собираются заново, пропавшие снимаются. Без ключа строки пересобираются, как прежде. Запись с
- * тем же составом и значениями подписчиков не будит — с ключом и без.
+ * собираются заново, пропавшие снимаются. Без ключа строки пересобираются, как прежде, а запись в
+ * снятую строку в разработке предупреждает: модель её не видит. Запись с тем же составом и
+ * значениями подписчиков не будит — с ключом и без.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { effect } from '@preact/signals-core';
 import { arrayOf, createModel } from '../../../src/model/index';
 import { markDerived } from '../../../src/model/derived-registry';
 import { rowKeyOf } from '../../../src/model/row-key';
@@ -428,6 +430,117 @@ describe('запись массива с тем же составом и зна�
     model.$.users.value = [vera(), { id: 1, name: 'Аня' }, { id: 4, name: 'Глеб' }];
 
     expect(array.count).toBe(1);
+  });
+});
+
+describe('запись в снятую строку — предупреждение в разработке', () => {
+  it('без ключа: запись в сигнал строки после замены массива предупреждает и советует ключ', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = plain(anna(), boris());
+    const stale = model.$.users[0].name;
+    const staleRow = model.users.at(0);
+
+    model.$.users.value = [{ id: 1, name: 'Аня' }, boris()];
+    stale.value = 'потеряно';
+    staleRow.id = 7;
+
+    expect(model.get().users).toEqual([{ id: 1, name: 'Аня' }, boris()]);
+    expect(stale.value).toBe('потеряно');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/model\.users\.0: запись в строку, которой больше нет/);
+    expect(warn.mock.calls[0][0]).toMatch(/model\.users: запись массива целиком .* заново/);
+    expect(warn.mock.calls[0][0]).toMatch(/key: 'id'/);
+  });
+
+  it('с ключом: запись в строку с пропавшим ключом предупреждает без совета о ключе', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = keyed(anna(), boris());
+    const gone = model.users.at(1);
+
+    model.$.users.value = [anna()];
+    gone.name = 'потеряно';
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/model\.users\.1: запись в строку/);
+    expect(warn.mock.calls[0][0]).toMatch(/нет строки с её ключом/);
+    expect(warn.mock.calls[0][0]).not.toMatch(/key: 'id'/);
+  });
+
+  it('с ключом: строка, у которой сменился набор полей, — тоже снятая', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = createModel({
+      rows: arrayOf<{ id: number; note?: string }>(null, [{ id: 1, note: 'a' }], { key: 'id' }),
+    });
+    const note = model.$.rows[0].note!;
+
+    model.$.rows.value = [{ id: 1 }];
+    note.value = 'потеряно';
+
+    expect(model.get().rows).toEqual([{ id: 1 }]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/сменился набор полей/);
+  });
+
+  it('удалённая и очищенная строка — тоже снятая; чтение снятой строки не предупреждает', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = plain(anna(), boris());
+    const removed = model.$.users[0].name;
+    const cleared = model.$.users[1].name;
+
+    model.users.removeAt(0);
+    expect(removed.value).toBe('Анна');
+    expect(warn).not.toHaveBeenCalled();
+    removed.value = 'x';
+    model.users.clear();
+    cleared.value = 'y';
+
+    expect(warn).toHaveBeenCalledTimes(2);
+    for (const [message] of warn.mock.calls) {
+      expect(message).toMatch(/её удалили \(removeAt, clear\)/);
+      expect(message).not.toMatch(/key: 'id'/);
+    }
+  });
+
+  it('вложенный массив снятой строки: push в него предупреждает', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = createModel({
+      groups: arrayOf(() => ({ id: 0, tags: arrayOf(() => '') }), [{ id: 1, tags: ['a'] }]),
+    });
+    const tags = model.groups.at(0).tags;
+
+    model.groups.removeAt(0);
+    tags.push();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/model\.groups\.0: запись в строку/);
+  });
+
+  it('эффект над снятым сигналом по-прежнему срабатывает на запись', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = plain(anna());
+    const stale = model.$.users[0].name;
+    const seen: string[] = [];
+    const stop = effect(() => {
+      seen.push(stale.value);
+    });
+
+    model.users.clear();
+    stale.value = 'после';
+    stop();
+
+    expect(seen).toEqual(['Анна', 'после']);
+  });
+
+  it('в production предупреждения нет', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubEnv('NODE_ENV', 'production');
+    const model = plain(anna());
+    const stale = model.$.users[0].name;
+
+    model.$.users.value = [boris()];
+    stale.value = 'потеряно';
+
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 

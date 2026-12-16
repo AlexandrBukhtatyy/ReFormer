@@ -143,6 +143,8 @@ describe('collections — applyEach', () => {
       })
     );
     const removed = model.lines.at(0);
+    // Запись в удалённую строку модель не видит — в разработке об этом предупреждение.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     model.lines.removeAt(0);
     removed.qty = 99;
@@ -154,6 +156,7 @@ describe('collections — applyEach', () => {
       keptTotal: 30,
       log: [3],
     });
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/model\.lines\.0: запись в строку/));
   });
 
   it('снятие поведения формы снимает поведения всех строк', async () => {
@@ -539,12 +542,14 @@ describe('collections — exclusiveFlag', () => {
     build(model, exclusive);
     const removed = model.lines.at(0);
     model.lines.removeAt(0);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     model.lines.at(1).primary = true;
     removed.primary = true; // строки в массиве нет — соседей она не трогает
     await tick();
 
     expect(flags(model)).toEqual([false, true]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/model\.lines\.0: запись в строку/));
   });
 
   it('два выбора в одном тике оставляют ровно одну выбранную строку [ReFormer-qh2c]', async () => {

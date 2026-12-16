@@ -326,10 +326,16 @@ describe('массивы заявки — удаление строк', () => {
 
     expect([form.coBorrowers.valid.value, form.valid.value]).toEqual([true, true]);
     expect(removedRules.conditionRegistry.has('co-borrower-address')).toBe(false);
-    // Правка удалённой строки — без реакции поведения: преобразование индекса снято.
+    // Правка удалённой строки — без реакции поведения: преобразование индекса снято. Модель такую
+    // запись не видит, и в разработке о ней предупреждение.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     second.address.postalCode = 'дом 101000';
     await settle();
     expect(second.address.postalCode).toBe('дом 101000');
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/model\.coBorrowers\.1: запись в строку, которой больше нет/)
+    );
+    warn.mockRestore();
     expect(first.share).toBe(100);
     expect((await bundle.validateStep('co-borrowers')).status).toBe('valid');
   });
