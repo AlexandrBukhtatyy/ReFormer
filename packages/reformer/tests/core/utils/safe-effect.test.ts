@@ -9,6 +9,7 @@
  * - F10 — safeCallback/safeDebouncedCallback: форвардинг аргументов, отсутствие двойного defer.
  * - deferredWritesSettled — ожидание отложенных записей тика вместе с порождёнными ими.
  * - runAssemblyWrites — записи, отложенные сборкой, выполняются до её возврата.
+ * - flushDeferredWrites — поставленные записи выполняются сразу, не дожидаясь микротаска.
  * - предел цепочки — записи, которые пишут друг другу по кругу, обрываются с ошибкой, называющей
  *   поля-участники, и ожидание завершается.
  * - onDeferredWriteError — обработчик сбоев вместо консоли.
@@ -25,6 +26,7 @@ import { createModel } from '../../../src/model/create-model';
 import {
   deferredWrites,
   deferredWritesSettled,
+  flushDeferredWrites,
   onDeferredWriteError,
   runAssemblyWrites,
   runOutsideEffect,
@@ -654,6 +656,92 @@ describe('предел цепочки отложенных записей', () =
 
     expect(runs).toBe(2000); // 1000 записей сборки и 1000 раундов на микротасках
     expect(loggedMessage(errSpy)).toContain('Поля-участники: «code».');
+  });
+});
+
+describe('flushDeferredWrites', () => {
+  it('выполняет записи по порядку постановки, микротаск их не повторяет', async () => {
+    const order: string[] = [];
+    runOutsideEffect(() => {
+      order.push('первая');
+    });
+    runOutsideEffect(() => {
+      order.push('вторая');
+    });
+
+    flushDeferredWrites();
+    const synchronously = [...order];
+    await deferredWritesSettled();
+
+    expect({ synchronously, after: order }).toEqual({
+      synchronously: ['первая', 'вторая'],
+      after: ['первая', 'вторая'],
+    });
+    expect(deferredWritesSettled()).toBeUndefined();
+  });
+
+  it('записи, поставленные во время сброса, выполняются тем же сбросом', () => {
+    const order: string[] = [];
+    runOutsideEffect(() => {
+      order.push('первая');
+      runOutsideEffect(() => {
+        order.push('порождённая');
+      });
+    });
+
+    flushDeferredWrites();
+
+    expect(order).toEqual(['первая', 'порождённая']);
+  });
+
+  it('отменённую запись сброс не выполняет', async () => {
+    const write = vi.fn();
+    const cancel = runOutsideEffect(write);
+    cancel();
+
+    flushDeferredWrites();
+    await tick();
+
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('без записей — ничего не делает', () => {
+    expect(() => flushDeferredWrites()).not.toThrow();
+  });
+
+  it('бесконечную цепочку сброс обрывает тем же пределом, что и микротаски', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let runs = 0;
+    const loop = (): void => {
+      runs++;
+      // Страховка прогона: без предела цепочка кончится здесь, а не повесит воркер.
+      if (runs < 5000) runOutsideEffect(loop);
+    };
+    runOutsideEffect(loop);
+
+    flushDeferredWrites();
+    const synchronously = runs;
+    await deferredWritesSettled();
+
+    expect({ synchronously, after: runs }).toEqual({ synchronously: 1000, after: 1000 });
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    expect(loggedMessage(errSpy)).toContain('цепочка не затихла за 1000 раундов подряд');
+  });
+
+  it('сбой записи уходит в обработчик, следующие записи сброс выполняет', () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const order: string[] = [];
+    runOutsideEffect(() => {
+      throw new Error('сбой');
+    });
+    runOutsideEffect(() => {
+      order.push('после сбоя');
+    });
+
+    flushDeferredWrites();
+
+    expect(order).toEqual(['после сбоя']);
+    expect(loggedMessage(errSpy)).toBe('сбой');
   });
 });
 

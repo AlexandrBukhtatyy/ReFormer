@@ -293,11 +293,18 @@ interface DeferredWrite {
   readonly chain: WriteChain;
   /** Ручка поля, в которое пишет запись: её `__path` называет поле в ошибке цикла. */
   readonly target: object | undefined;
+  readonly fn: () => void | Promise<void>;
   cancelled: boolean;
 }
 
 /** Отложенная запись, которая выполняется сейчас: поставленные из неё продолжают её цепочку. */
 let running: DeferredWrite | undefined;
+
+/**
+ * Поставленные и ещё не выполненные записи — в порядке постановки. Запись выполняет её микротаск
+ * либо, раньше него, {@link flushDeferredWrites}; кто выполнил, тот и убрал её отсюда.
+ */
+const pending = new Set<DeferredWrite>();
 
 /** Сколько отложенных записей поставлено и ещё не дошло до своего микротаска. */
 let scheduled = 0;
@@ -386,27 +393,54 @@ function scheduleWrite(fn: () => void | Promise<void>, target: object | undefine
     cause,
     chain,
     target,
+    fn,
     cancelled: false,
   };
   scheduled++;
+  pending.add(write);
   queueMicrotask(() => {
     scheduled--;
-    // Запись оборванной цепочки не выполняется: её цикл уже не продолжить, а выполненная запись
-    // разбудила бы правила впустую — у широкой цепочки таких записей сотни тысяч.
-    if (!write.cancelled && !write.chain.broken) {
-      const previous = running;
-      running = write;
-      try {
-        runSafely(fn, DEFER_CONTEXT);
-      } finally {
-        running = previous;
-      }
-    }
+    if (pending.delete(write)) runWrite(write);
     if (scheduled === 0) reportedLoops.clear();
   });
   return () => {
     write.cancelled = true;
   };
+}
+
+/** Выполнить отложенную запись: поставленные во время неё продолжают её цепочку. */
+function runWrite(write: DeferredWrite): void {
+  // Запись оборванной цепочки не выполняется: её цикл уже не продолжить, а выполненная запись
+  // разбудила бы правила впустую — у широкой цепочки таких записей сотни тысяч.
+  if (write.cancelled || write.chain.broken) return;
+  const previous = running;
+  running = write;
+  try {
+    runSafely(write.fn, DEFER_CONTEXT);
+  } finally {
+    running = previous;
+  }
+}
+
+/**
+ * Выполнить отложенные записи сейчас, не дожидаясь их микротасков, — вместе с теми, что они
+ * поставят (копия `syncFields`, сброс выключенного поля). Порядок — порядок постановки, как на
+ * микротасках; предел цепочки действует так же, поэтому записи, которые пишут друг другу по кругу,
+ * сброс не подвешивают. Микротаск выполненной здесь записи ничего не делает.
+ *
+ * Нужен гидратации (`runReplaying` из `model/replay`): записи, которые она поставила,
+ * выполняются, пока поднят флаг воспроизведения, и операторы модели не отвечают на них реакцией
+ * уже после гидратации.
+ *
+ * Записи выполняются в стеке вызывающего: внутри `effect` и `computed` сброс не вызывают.
+ *
+ * @internal
+ */
+export function flushDeferredWrites(): void {
+  for (const write of pending) {
+    pending.delete(write);
+    runWrite(write);
+  }
 }
 
 /** Начало сообщения об обрыве цепочки — в production оно и есть всё сообщение. */
