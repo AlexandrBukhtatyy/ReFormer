@@ -209,11 +209,13 @@ function setupRouter(
     mode: 'push' | 'replace' | undefined,
     to: string | null
   ): void => {
-    moving = !mode;
+    // Вложенный переход (переход защиты среди отложенных записей) флаг внешнего не снимает.
+    const was = moving;
+    moving = was || !mode;
     try {
       flushDeferredWrites();
     } finally {
-      moving = false;
+      moving = was;
     }
     if (mode) {
       const path = fullPath(target);
