@@ -57,6 +57,7 @@ defineLevel<F, O, D>({
   id: string,                       // 'scope/name@major'
   deps?: D,                         // { имя: токен | optional(токен) }
   provides?: Token<F>,              // абстрактный токен, который реализует уровень
+  singleton?: boolean,              // одиночка страницы (тема, язык): затенение — предупреждение
   setup(ctx: LevelContext<ResolvedDeps<D>>, options: O): F,
 }): LevelDef<F, O, D>;              // def(options) → LevelSpec; def.with(deps, fn) → LevelSpec
 
@@ -75,22 +76,22 @@ decodeSnapshot(encoded): AppSnapshot | undefined; // обратно; друга�
 
 Контекст `setup`:
 
-| Хелпер                                                 | Что делает                                                                                                |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `ctx.key`, `ctx.deps`, `ctx.env`, `ctx.scope`          | ключ уровня, лица зависимостей, окружение (`ssr`, `storage`, `clock`, `fetch`, `document`), область       |
-| `ctx.replaying`                                        | идёт гидратация: правила уровня пропускают реакцию, как и операторы модели (`watchField`, `copyFrom`, …)  |
-| `ctx.bind(field, initial, { parse })`                  | поле модели или свой сигнал → `{ write, view, bound }`; наружу — `view`                                   |
-| `ctx.owned(initial)`                                   | `{ view, set }`: снаружи только чтение (статус, ошибка, системная тема)                                   |
-| `ctx.adapter(option, fallback)`                        | адаптер платформы: заданный, `null` — выключен, не задан — `fallback()`; вызывать в `onStart`             |
-| `ctx.state(name, signal, { ssr, serialize, parse })`   | состояние для снимка SSR и devtools; значение из снимка пишется до эффектов. Источник — записываемый      |
-| `ctx.command(name, fn, { batch })`                     | команда, трассируемая для плагинов; `batch` — только по `{ batch: true }`                                 |
-| `ctx.target(target, read, fallback)`                   | применять `read()` к цели (документ) в `onStart` и на каждое изменение                                    |
-| `ctx.onStart(fn)`                                      | клиентская часть; возвращённая функция — очистка при остановке                                            |
-| `ctx.onLoad(({ signal, hydrated }) => promise)`        | первая загрузка на сервере и на клиенте; промис — вклад в готовность, `signal` отменяется при снятии      |
-| `ctx.track(promise)`                                   | загрузка, начатая вне `onLoad` — вклад в готовность приложения                                            |
-| `ctx.settle(() => promise \| undefined)`               | идущая работа — вклад в ожидание `settled()`                                                              |
-| `ctx.onDispose(fn)`                                    | очистка при снятии уровня                                                                                 |
-| `persistSignal(ctx, signal, key, parse, { storage, source })` | хранилище: восстановление в `onStart` командой `restore`, запись изменений, правка из другой вкладки |
+| Хелпер                                                        | Что делает                                                                                               |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `ctx.key`, `ctx.deps`, `ctx.env`, `ctx.scope`                 | ключ уровня, лица зависимостей, окружение (`ssr`, `storage`, `clock`, `fetch`, `document`), область      |
+| `ctx.replaying`                                               | идёт гидратация: правила уровня пропускают реакцию, как и операторы модели (`watchField`, `copyFrom`, …) |
+| `ctx.bind(field, initial, { parse })`                         | поле модели или свой сигнал → `{ write, view, bound }`; наружу — `view`                                  |
+| `ctx.owned(initial)`                                          | `{ view, set }`: снаружи только чтение (статус, ошибка, системная тема)                                  |
+| `ctx.adapter(option, fallback)`                               | адаптер платформы: заданный, `null` — выключен, не задан — `fallback()`; вызывать в `onStart`            |
+| `ctx.state(name, signal, { ssr, serialize, parse })`          | состояние для снимка SSR и devtools; значение из снимка пишется до эффектов. Источник — записываемый     |
+| `ctx.command(name, fn, { batch })`                            | команда, трассируемая для плагинов; `batch` — только по `{ batch: true }`                                |
+| `ctx.target(target, read, fallback)`                          | применять `read()` к цели (документ) в `onStart` и на каждое изменение                                   |
+| `ctx.onStart(fn)`                                             | клиентская часть; возвращённая функция — очистка при остановке                                           |
+| `ctx.onLoad(({ signal, hydrated }) => promise)`               | первая загрузка на сервере и на клиенте; промис — вклад в готовность, `signal` отменяется при снятии     |
+| `ctx.track(promise)`                                          | загрузка, начатая вне `onLoad` — вклад в готовность приложения                                           |
+| `ctx.settle(() => promise \| undefined)`                      | идущая работа — вклад в ожидание `settled()`                                                             |
+| `ctx.onDispose(fn)`                                           | очистка при снятии уровня                                                                                |
+| `persistSignal(ctx, signal, key, parse, { storage, source })` | хранилище: восстановление в `onStart` командой `restore`, запись изменений, правка из другой вкладки     |
 
 Подробности хелперов:
 
@@ -252,7 +253,9 @@ import { readSnapshot, serializeSnapshot } from '@reformer/core/app';
 // Сервер: после первых загрузок и рендера — снимок в HTML ответа, после разметки приложения.
 // < > & и U+2028/U+2029 в данных экранируются: строка </script> в данных элемент не закроет.
 const state = serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce: cspNonce });
-response.end(`<div id="root">${html}</div>${state}<script type="module" src="/client.js"></script>`);
+response.end(
+  `<div id="root">${html}</div>${state}<script type="module" src="/client.js"></script>`
+);
 
 // Клиент: один раз при загрузке модуля, до рендера. Элемент удаляется, второе чтение — undefined.
 // Без SSR (нет элемента) и на сервере (нет document) — тоже undefined.

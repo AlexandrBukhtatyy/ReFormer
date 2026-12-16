@@ -33,7 +33,9 @@
     останавливает. Так переживаются `StrictMode` и несколько провайдеров одного приложения.
 - **Готовность и ожидание.** `app.ready` — все загрузки уровней (`onLoad`, `track`), не
   отклоняется: ошибки уровни держат в своём состоянии. `app.settled()` — до 10 раундов: загрузки,
-  отложенные записи правил модели и хуки `ctx.settle`.
+  отложенные записи правил модели и хуки `ctx.settle`. `app.settled({ timeout })` отпускает и
+  тогда, когда работа не затихла за `timeout` мс (часы окружения `env.clock`): висящая загрузка
+  не вешает ответ сервера.
 - **Снимок** — `app.snapshot()`: `{ v: 1, model, levels, local }`. Состояние уровня — то, что
   объявлено в `ctx.state`; привязанное к полю модели в снимок уровня не попадает, его источник —
   модель. `{ for: 'ssr' }` (по умолчанию) — без `ssr: false` (секреты), `{ for: 'devtools' }` — всё.
@@ -49,7 +51,10 @@
   приложение сразу стартует его. В снимок (раздел `local`) попадает только с `key`. Снимается
   своим `dispose()` и вместе с приложением.
 - **Плагины** — `{ name, setup(app, on) }`: подключаются до первой загрузки и старта и получают
-  события — команды уровней, локальные уровни, гидратацию.
+  события — команды уровней, локальные уровни, гидратацию, дочерние приложения и их события.
+- **Дочернее приложение** — `createApp({ parent })`: микрофронтенд со своим приложением.
+  Зависимость уровня ищется в своих уровнях, затем у родителя; окружение — родителя. Подробно — в
+  разделе «Микрофронтенды».
 
 ## API Reference
 
@@ -63,17 +68,18 @@ createApp({
   initialState?: AppSnapshot,                 // снимок с сервера
   start?: 'auto' | 'manual',                  // 'auto' — сразу, если клиент и нет снимка
   plugins?: AppPlugin[],
+  parent?: AppState,                          // родитель: зависимости и окружение — от него
 }): AppState<M, L>;
 
 // AppState<M, L> = { model: Model<M> } & лица уровней по ключам & управление:
 app.ready: Promise<void>;                     // каждое чтение — новое ожидание
-app.settled(): Promise<void>;
+app.settled({ timeout? }): Promise<void>;    // timeout — мс по env.clock; не отклоняется
 app.snapshot({ for?: 'ssr' | 'devtools' }): AppSnapshot;
 app.hydrate(snapshot: AppSnapshot): void;
 app.start(): () => void;                      // остановка; повторный вызов ничего не делает
 app.create(spec, { key? }): F & { dispose(): void };
-app.get(token): F | undefined;                // лицо уровня приложения по токену
-app.inspect(): AppInspection;                 // status, starts, ssr, hydrated, levels[]
+app.get(token): F | undefined;                // лицо уровня по токену: своё, затем родителя
+app.inspect(): AppInspection;                 // status, starts, ssr, hydrated, levels[], children[]
 app.dispose(): void;
 
 interface AppSnapshot { v: 1; model?: unknown; levels?: Record<string, Record<string, unknown>>; local?: … }
@@ -81,7 +87,15 @@ interface AppPlugin { name: string; setup(app: AppState, on: AppEventSubscribe):
 type AppEvent =
   | { type: 'command'; id; parent; level; name; args; phase: 'start' | 'end' | 'error'; error? }
   | { type: 'level'; key; phase: 'created' | 'disposed' }   // локальные уровни
-  | { type: 'hydrate' };
+  | { type: 'hydrate' }
+  | { type: 'app'; app; phase: 'created' | 'disposed' }      // дочернее приложение
+  | { type: 'child'; app; event: AppEvent };                 // событие дочернего приложения
+
+// Кодек снимка SSR
+serializeSnapshot(snapshot, { id?, nonce? }): string;  // <script type="application/json"> для HTML
+readSnapshot(id?): AppSnapshot | undefined;            // клиент: прочитать и удалить <script>
+encodeSnapshot(snapshot): unknown;                     // свой транспорт: для JSON.stringify
+decodeSnapshot(encoded): AppSnapshot | undefined;      // undefined — другая версия формата
 interface Register {}                         // тип приложения для useApp(): declare module
 ```
 
@@ -92,12 +106,91 @@ interface Register {}                         // тип приложения д�
 | `MISSING_DEP`        | обязательной зависимости нет: сообщение называет токен и подсказывает, что добавить |
 | `AMBIGUOUS_DEP`      | токен зависимости (или `app.get`) дают несколько уровней приложения                 |
 | `DUPLICATE_ID`       | два разных определения с одним `id` в одном приложении                              |
+| `FOREIGN_RUNTIME`    | модель, родитель или объект в опциях уровня — из другой копии ядра на странице      |
 | `CYCLE`              | уровни зависят друг от друга по кругу: сообщение показывает путь `a → b → a`        |
 | `RESERVED_KEY`       | ключ уровня занят полем приложения: `model`, `start`, `dispose`, `get`, `app`, …    |
 | `ASYNC_SETUP`        | `setup` вернул промис (проверка разработки)                                         |
 | `LEVEL_SETUP_FAILED` | `setup` уровня или `rules` бросил; исходная ошибка — в `cause`                      |
 
 В production сообщения короткие: код и ключи (`MISSING_DEP: greeting ← locale`).
+
+## SSR
+
+Цикл одинаков для React, Vue и Angular; на каждый запрос — новое приложение.
+
+1. **Сервер собирает приложение** с `env: { ssr: true }` и окружением запроса: `fetch` с
+   cookie запроса, хранилище на cookie. Первые загрузки уровней (`ctx.onLoad`) начинаются сразу
+   после сборки, `onStart` не вызывается никогда.
+2. **Ожидание** — `await app.settled({ timeout })`: загрузки, отложенные записи и идущая работа.
+   `settled` ждёт и `ready`, поэтому отдельный `await app.ready` не нужен. Без `timeout`
+   висящая загрузка (как и `await app.ready`) задержала бы ответ навсегда.
+3. **Снимок** — `serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce })`: элемент
+   `<script type="application/json">` после разметки приложения. Кодек сохраняет `Date`, `Map`,
+   `Set`, `BigInt` и `undefined` и экранирует `<`, U+2028 и U+2029, поэтому `</script>` в
+   данных HTML не ломает. Состояние с `ctx.state(name, s, { ssr: false })` (секреты) в снимок не
+   попадает. Функция, символ или экземпляр класса в снимке — `TypeError` с кодом
+   `SNAPSHOT_UNSERIALIZABLE` и путём значения: приведите значение к данным через
+   `ctx.state(name, s, { serialize, parse })`.
+4. **Снятие** — `app.dispose()`: отменяет идущие загрузки (сигнал отмены `onLoad` и запросы
+   `resourceLevel`) и снимает уровни.
+5. **Клиент** читает снимок один раз, при загрузке модуля: `readSnapshot()` удаляет элемент, без
+   SSR и на сервере возвращает `undefined`. Приложение со снимком (`initialState`) не стартует
+   само: до `app.start()` провайдера значения равны серверным, и гидратация не расходится с HTML.
+6. **После старта** уровни видят `load.hydrated`: данные, ответ на которые уже в снимке, не
+   запрашиваются снова (`resourceLevel`, серверная таблица). Загрузка, которую сервер не дождался
+   (`settled({ timeout })` отпустил раньше), лежит в снимке как идущая — `status: 'loading'` — и
+   догружается на клиенте при старте.
+
+Изоляция запросов: синглтон приложения в модуле сервера — ошибка (один экземпляр на все запросы).
+Приложения разных запросов не делят ни модель (снимок копируется при гидратации), ни загрузки:
+висящий запрос одного не держит `settled()` другого. Потоковый рендер: снимок — одна точка
+времени, поэтому пишется в конце потока, после `onAllReady`.
+
+Свой транспорт снимка (Angular `TransferState`, ответ API): `encodeSnapshot(snapshot)` даёт
+значение для `JSON.stringify`, `decodeSnapshot(JSON.parse(text))` — снимок или `undefined`, если
+версия формата не 1.
+
+## Микрофронтенды: родитель и одна копия ядра
+
+**Одна копия рантайма на страницу.** `@reformer/core` и `@preact/signals-core` подключаются общим
+модулем: Module Federation (`shared: { singleton: true }`), import map или `externals`. Две копии
+ядра не видят реестров друг друга, и всё ломается молча, поэтому граница ловит чужие объекты явно:
+`createApp` (модель, родитель, объекты модели и лица уровней в опциях), `app.create` (опции
+уровня) и привязки фреймворков бросают `FOREIGN_RUNTIME`. Копии на странице показывает
+`checkRuntime()` из `@reformer/form-registry/guard`.
+
+**Модель хоста не растёт.** Ремоут не встраивает поддерево в модель хоста: у каждого микрофронтенда
+своя модель, модель хоста держит только общее.
+
+Два способа подключить ремоут:
+
+| Способ                          | Когда                                                  | Как                                                                                                                        |
+| ------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| **Общее приложение хоста**      | ремоут на любом фреймворке берёт общее состояние хоста | `mount(element, { app })`; своё состояние — `app.create(remoteLevel(), { key: 'billing' })`, снимается при размонтировании |
+| **Своё приложение с родителем** | ремоут разворачивается и тестируется отдельно          | `createApp({ parent: hostApp, levels, storageKey })` — зависимость ищется в своих уровнях, затем у родителя                |
+
+Дочернее приложение (`parent`):
+
+- **Окружение** — родителя: незаданные поля `env` (сервер, хранилище с префиксом родителя, сеть
+  запроса) берутся у него. С `storageKey` ключи ребёнка — `host:billing:ключ`.
+- **Зависимости** — свои, затем родителя (и выше). Токены сравниваются по ключу: определение,
+  попавшее в бандлы хоста и ремоута копиями, находится у родителя. `app.get` и локальные уровни
+  ребёнка ищут так же.
+- **Снятие.** Уровни родителя ребёнок не снимает. Снятие родителя снимает и ребёнка: его
+  зависимости — уровни родителя.
+- **Обзор и события.** `parent.inspect().children` — обзоры детей; зависимость от уровня родителя в
+  `deps` — с префиксом `../`. Плагины родителя (devtools) получают `{ type: 'app', app, phase }` и
+  события ребёнка в `{ type: 'child', app, event }`.
+- **Одиночки страницы** — тема, язык (`defineLevel({ singleton: true })`): свой уровень ребёнка с
+  `id` уровня родителя затеняет его — в разработке с предупреждением. Встроенный ремоут берёт их
+  у хоста.
+- **Ключи хранилища.** Два приложения с одним ключом одного хранилища перезаписывают друг друга —
+  в разработке предупреждение. Лечится своим `storageKey`.
+
+**Владение экземпляром.** Снимает приложение тот, кто его создал: провайдер фреймворка, получивший
+готовое приложение, только вызывает `app.start()` после монтирования и останавливает запуск при
+размонтировании. `start()` со счётчиком, поэтому размонтирование одного ремоута не останавливает
+`onStart` уровней хоста и других ремоутов.
 
 ## Examples
 
@@ -149,18 +242,47 @@ declare module '@reformer/core/app' {
 ### Сервер и клиент
 
 ```typescript
-// сервер: на каждый запрос — новое приложение
-const app = createDemoApp({ ssr: true, storage: null, fetch: requestFetch });
-await app.ready; // первые загрузки уровней (ctx.onLoad)
-await app.settled(); // отложенные записи и идущая работа
-const html = render(app);
-const snapshot = app.snapshot({ for: 'ssr' }); // перенести в HTML ответа
-app.dispose(); // отменяет загрузки, снимает уровни
+import { readSnapshot, serializeSnapshot } from '@reformer/core/app';
 
-// клиент: гидратация при сборке, старт — после монтирования
-const app = createDemoApp(undefined, initialStateFromHtml);
+// сервер: на каждый запрос — новое приложение
+const app = createDemoApp({ ssr: true, storage: cookieStorage(request), fetch: requestFetch });
+await app.settled({ timeout: 2000 }); // загрузки и идущая работа; висящая не вешает ответ
+const html = render(app);
+const state = serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce });
+app.dispose(); // отменяет идущие загрузки, снимает уровни
+response.end(
+  `<div id="root">${html}</div>${state}<script type="module" src="/client.js"></script>`
+);
+
+// клиент: снимок — при загрузке модуля, до рендера; старт — после монтирования
+const app = createDemoApp(undefined, readSnapshot());
 hydrate(app); // первый рендер — по значениям сервера
 const stop = app.start(); // в провайдере после монтирования: onStart, хранилище, DOM
+```
+
+### Микрофронтенд со своим приложением
+
+```typescript
+// Ремоут: своё приложение — отдельно; встроенный — тема и язык хоста.
+export function mount(element: HTMLElement, { host }: { host?: AppState } = {}) {
+  const app = createApp({
+    parent: host, // без хоста — ремоут объявляет тему и язык сам
+    model: { invoices: [] as Invoice[] },
+    levels: (model) => ({
+      invoices: tableLevel.with({ language: languageLevel }, ({ language }) => ({
+        data: model.$.invoices,
+        columns,
+        locale: () => language.code.value, // язык — уровень хоста
+      })),
+    }),
+    storageKey: 'billing', // ключи хранилища: host:billing:…
+  });
+  const unmount = render(element, app);
+  return () => {
+    unmount();
+    app.dispose(); // уровни хоста не тронуты
+  };
+}
 ```
 
 ### Зависимость по абстрактному токену и app.get
@@ -238,6 +360,20 @@ createApp({ levels, plugins: [commandLog] });
 // ❌ import { app } from './state'; внутри setup уровня — app.language.code.value
 // ✅ deps: { language: languageLevel } или tableLevel.with({ language: languageLevel }, …)
 // ✅ rules(app, ctx) — связь двух уровней, которые друг о друге не знают
+```
+
+### Ожидание без таймаута на сервере
+
+```typescript
+// ❌ await app.ready; — висящая загрузка задерживает ответ навсегда
+// ✅ await app.settled({ timeout: 2000 }); — недогруженное уйдёт в снимок как loading
+```
+
+### Вторая копия ядра в ремоуте
+
+```typescript
+// ❌ ремоут вшивает @reformer/core в свой бандл — createApp({ parent: host }): FOREIGN_RUNTIME
+// ✅ ядро и @preact/signals-core — общим модулем (shared singleton, import map, externals)
 ```
 
 ### Ключ уровня из полей приложения
