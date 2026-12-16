@@ -19,8 +19,10 @@ import { defineToken, type Token } from '../levels/token';
 /**
  * Состояние входа.
  *
- * - `restoring` — сессия восстанавливается (старт приложения): вошёл ли пользователь, ещё не
- *   известно;
+ * - `restoring` — сессия восстанавливается (`transport.restore`): вошёл ли пользователь, ещё не
+ *   известно. Так начинается уровень без снимка: на клиенте — до конца восстановления при старте
+ *   приложения, на сервере — до конца первой загрузки; без `transport.restore` — сразу
+ *   `anonymous`. После гидратации статуса `restoring` нет: статус даёт снимок ({@link AuthState});
  * - `anonymous` — никто не вошёл;
  * - `authenticating` — идёт вход (`login`);
  * - `authenticated` — пользователь вошёл;
@@ -157,15 +159,25 @@ export interface AuthTransport<
  * полю, начатому с `null` (или помеченному `nullable()`), — иначе модель не примет `null` при
  * выходе.
  *
+ * После гидратации на клиенте пользователь — из снимка, `status` — `authenticated` с
+ * пользователем и `anonymous` без него, `session` — `null`. При старте уровень восстанавливает
+ * сессию (`transport.restore`) и статус на `restoring` не меняет: разметка клиента совпадает с
+ * серверной, а вошедший пользователь не мелькает анонимом. `ready` и запросы `fetch` ждут конца
+ * этого восстановления; вернуло `null` или отказало — вход завершается (`anonymous`). Без
+ * `transport.restore` сессии на клиенте нет: запросы идут без заголовка `Authorization` (сессия в
+ * cookie), а `ready` выполняется сразу.
+ *
  * @typeParam User - Пользователь.
  * @typeParam Credentials - Данные входа.
  * @typeParam Session - Сессия.
+ * @typeParam E - Ошибка: чем отказал транспорт.
  * @group Auth
  */
 export interface AuthState<
   User = unknown,
   Credentials = unknown,
   Session extends AuthSession = AuthSession,
+  E = unknown,
 > {
   /** Состояние входа. */
   readonly status: ReadonlySignal<AuthStatus>;
@@ -175,14 +187,18 @@ export interface AuthState<
   readonly session: ReadonlySignal<Session | null>;
   /** Пользователь вошёл: статус `authenticated` или `refreshing`. */
   readonly isAuthenticated: ReadonlySignal<boolean>;
-  /** Ошибка последнего входа, обновления или восстановления; `null` — ошибки нет. */
-  readonly error: ReadonlySignal<unknown>;
+  /**
+   * Ошибка последнего входа, обновления или восстановления — отказ транспорта; `null` — ошибки
+   * нет. Соглашение уровней — `E | null`; при `E = unknown` (лицо токена) тип `null` не
+   * показывает, но значение без ошибки — именно `null`, не `undefined`.
+   */
+  readonly error: ReadonlySignal<E | null>;
   /** Идёт любая операция: восстановление, вход, обновление, выход. */
   readonly pending: ReadonlySignal<boolean>;
   /**
    * Состояние входа известно: восстановление сессии закончилось — успехом или нет. Не
-   * отклоняется. Без `transport.restore` выполняется сразу. Его ждёт навигация к защищённым
-   * маршрутам.
+   * отклоняется. Без `transport.restore` выполняется сразу; после гидратации — когда закончилось
+   * восстановление сессии на клиенте. Его ждёт навигация к защищённым маршрутам.
    */
   readonly ready: Promise<void>;
   /**
@@ -207,7 +223,7 @@ export interface AuthState<
   /**
    * Запрос от имени пользователя: сеть окружения с заголовком `Authorization` из сессии. Ответ
    * 401 — одно общее обновление сессии и один повтор; не обновилась — возвращается ответ 401.
-   * Без сессии — запрос как есть.
+   * Запрос, начатый во время восстановления сессии, ждёт его конца. Без сессии — запрос как есть.
    *
    * @param input - Адрес или запрос, как у `fetch`.
    * @param init - Настройки запроса, как у `fetch`.

@@ -185,6 +185,12 @@ export function levelTokensTypeChecks(): void {
   // Вход: закрытое множество статусов; транспорт с типами пользователя и данных входа.
   expectTypeOf(auth.status.value).toEqualTypeOf<AuthStatus>();
   expectTypeOf(auth.ready).toEqualTypeOf<Promise<void>>();
+  // Ошибка — E | null по соглашению уровней; лицо токена с E = unknown.
+  expectTypeOf(auth.error).toEqualTypeOf<ReadonlySignal<unknown>>();
+  const typedAuth = {} as AuthState<User, Credentials, AuthSession, Error>;
+  expectTypeOf(typedAuth.error.value).toEqualTypeOf<Error | null>();
+  const typedAsFace: AuthState = typedAuth;
+  void typedAsFace;
   expectTypeOf(auth.refresh()).toEqualTypeOf<Promise<boolean>>();
   const transport: AuthTransport<User, Credentials> = {
     login: async (credentials, call) => {
