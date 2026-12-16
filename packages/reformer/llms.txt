@@ -9453,6 +9453,64 @@ app.table.columns.name.setFilter('ив'); // и на первую страниц
 />
 ```
 
+DataGrid читает лицо таблицы через `useLevel`, а выбор, сортировку колонки и фильтр — их
+компоненты: смена выбора перерисовывает только строку. Строки в памяти без своего стора —
+`<DataGrid settings={{ data: rows, columns }}>`, значение колонки для сортировки — `value`.
+
+### Своя разметка на useLevel
+
+```tsx
+import { memo } from 'react';
+import { useLevel } from '@reformer/core/react';
+import type { Table, TableColumnFace, TableRow } from '@reformer/core/table';
+
+function UsersTable({ table }: { table: Table<User, 'name' | 'role'> }) {
+  // Лицо таблицы — одним вызовом: перерисовка при смене строк и страницы, не выбора.
+  const { rows, pageIndex, pageCount } = useLevel(table);
+  return (
+    <table>
+      <thead>
+        <tr>
+          <SortHeader column={table.columns.name}>Имя</SortHeader>
+          <th>Роль</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <UserRow key={row.key} row={row} />
+        ))}
+      </tbody>
+      <caption>
+        {pageIndex + 1} / {pageCount}
+      </caption>
+    </table>
+  );
+}
+
+// Вложенное лицо — своим вызовом: смена выбора перерисовывает только эту строку.
+const UserRow = memo(function UserRow({ row }: { row: TableRow<User> }) {
+  const { selected } = useLevel(row);
+  return (
+    <tr>
+      <td>
+        <input type="checkbox" checked={selected} onChange={() => row.toggle()} />
+        {row.value.name}
+      </td>
+      <td>{row.value.role}</td>
+    </tr>
+  );
+});
+
+function SortHeader({ column, children }: { column: TableColumnFace; children: ReactNode }) {
+  const { sort } = useLevel(column); // 'asc' | 'desc' | null — своей копии сортировки нет
+  return (
+    <th aria-sort={sort === null ? undefined : sort === 'asc' ? 'ascending' : 'descending'}>
+      <button onClick={(e) => column.toggleSort({ multi: e.shiftKey })}>{children}</button>
+    </th>
+  );
+}
+```
+
 ### Страница таблицы в адресе
 
 ```typescript
@@ -9518,6 +9576,14 @@ app.table.clearFilters(); // roles — [], список остаётся спи�
 Пустое значение привязки (`''`, `null`, `[]`) — фильтра нет: пустой список строк не прячет.
 
 ## 150. Anti-patterns
+
+### Выбор строк в компоненте всей таблицы
+
+```tsx
+// ❌ const keys = useLevel(table.selection).keys в компоненте таблицы — смена выбора
+//    перерисовывает все строки
+// ✅ const { selected } = useLevel(row) в компоненте строки — перерисуется только она
+```
 
 ### Сброс страницы эффектом после смены фильтра
 
