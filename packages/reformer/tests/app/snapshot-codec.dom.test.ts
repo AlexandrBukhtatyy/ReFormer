@@ -10,7 +10,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readSnapshot, serializeSnapshot, type AppSnapshot } from '../../src/app/snapshot-codec';
+import { readSnapshot, serializeSnapshot } from '../../src/app/snapshot-codec';
+import type { AppSnapshot } from '../../src/app/types';
 
 afterEach(() => {
   vi.restoreAllMocks();

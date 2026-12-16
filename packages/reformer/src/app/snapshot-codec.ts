@@ -17,23 +17,7 @@
  */
 
 import { canReadNodeEnvironment } from '../runtime-environment';
-
-/**
- * Снимок приложения: состояние модели и уровней в одной точке времени. Сервер отдаёт его клиенту
- * в HTML ({@link serializeSnapshot}), клиент гидратирует по нему приложение ({@link readSnapshot}).
- *
- * @group Levels
- */
-export interface AppSnapshot {
-  /** Версия формата снимка. Снимок другой версии {@link decodeSnapshot} не читает. */
-  v: 1;
-  /** Значение модели приложения. */
-  model?: unknown;
-  /** Состояние уровней приложения: ключ уровня → имя из `ctx.state` → значение. */
-  levels?: Record<string, Record<string, unknown>>;
-  /** Состояние локальных уровней с ключом: ключ → имя из `ctx.state` → значение. */
-  local?: Record<string, Record<string, unknown>>;
-}
+import type { AppSnapshot } from './types';
 
 /** `id` элемента `<script>` со снимком по умолчанию: его пишет сервер и ищет клиент. */
 const SNAPSHOT_ID = '__REFORMER_STATE__';
@@ -73,7 +57,7 @@ const pathOf = (keys: readonly (string | number)[]): string => keys.join('.') ||
  *   `null`.
  * @throws TypeError `SNAPSHOT_UNSERIALIZABLE` или `SNAPSHOT_CYCLE`.
  *
- * @group Levels
+ * @group App
  *
  * @example
  * ```typescript
@@ -238,7 +222,7 @@ function decodeEntries(record: Record<string, unknown>): Record<string, unknown>
  * @param encoded - Закодированный снимок, например `JSON.parse` строки от сервера.
  * @returns Снимок или `undefined`, если версия формата не `1`.
  *
- * @group Levels
+ * @group App
  *
  * @example
  * ```typescript
@@ -288,7 +272,7 @@ const escapeAttribute = (value: string): string =>
  * @returns HTML элемента `<script>`.
  * @throws TypeError `SNAPSHOT_UNSERIALIZABLE` или `SNAPSHOT_CYCLE` — см. {@link encodeSnapshot}.
  *
- * @group Levels
+ * @group App
  *
  * @example
  * ```typescript
@@ -327,7 +311,7 @@ export function serializeSnapshot(
  * @param id - `id` элемента; по умолчанию тот же, что у {@link serializeSnapshot}.
  * @returns Снимок или `undefined`.
  *
- * @group Levels
+ * @group App
  *
  * @example
  * ```typescript

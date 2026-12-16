@@ -11,8 +11,9 @@
  */
 
 import { createModel } from '../model/create-model';
-import { clone } from '../model/model-nodes';
+import { cloneForHydration } from '../model/clone-for-hydration';
 import { rootByFacade } from '../model/model-value-proxy';
+import { isReplaying, runReplaying } from '../model/replay';
 import { deferredWritesSettled } from '../model/safe-effect';
 import { createScope, type Store } from '../model/scope';
 import type { Model } from '../model/types';
@@ -30,7 +31,6 @@ import { hydrateLevel, levelReady, settleLevel, snapshotLevel } from '../levels/
 import { reportListenerError } from '../levels/report-error';
 import { tokenOf, type DepsMap } from '../levels/token';
 import { commandTracer } from '../levels/trace';
-import { cloneForHydration, isReplaying, runReplaying } from './replay-hook';
 import type {
   AppEvent,
   AppInspection,
@@ -414,7 +414,7 @@ export function createApp<
       for (const entry of locals) {
         if (entry.snapshotKey !== undefined) put(local, entry.snapshotKey, entry.level);
       }
-      return { v: 1, model: clone(root.peek()), levels, local };
+      return { v: 1, model: cloneForHydration(root.peek()), levels, local };
     },
     hydrate(snapshot: AppSnapshot): void {
       checkSnapshot(snapshot);

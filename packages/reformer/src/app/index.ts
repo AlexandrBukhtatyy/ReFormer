@@ -70,4 +70,3 @@ export type { PersistSignalOptions } from '../levels/persist-signal';
 export { webStorage } from '../levels/storage';
 export type { StorageAdapter } from '../levels/storage';
 export { decodeSnapshot, encodeSnapshot, readSnapshot, serializeSnapshot } from './snapshot-codec';
-export type { AppSnapshot } from './snapshot-codec';

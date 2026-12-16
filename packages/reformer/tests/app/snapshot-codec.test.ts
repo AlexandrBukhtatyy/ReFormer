@@ -15,8 +15,8 @@ import {
   encodeSnapshot,
   readSnapshot,
   serializeSnapshot,
-  type AppSnapshot,
 } from '../../src/app/snapshot-codec';
+import type { AppSnapshot } from '../../src/app/types';
 import * as app from '../../src/app/index';
 
 afterEach(() => {
