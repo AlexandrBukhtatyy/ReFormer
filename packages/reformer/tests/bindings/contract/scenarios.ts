@@ -4,7 +4,8 @@
  * - {@link describeBindingContract} — сценарии одной привязки:
  *   1. смена сигнала лица уровня перерисовывает зонд;
  *   2. локальный уровень компонента подключается после монтирования и снимается с компонентом;
- *   3. приложение стартует после монтирования, готовое приложение привязка не снимает;
+ *   3. приложение стартует после монтирования (в первом кадре оно ещё не запущено), готовое
+ *      приложение привязка не снимает;
  *   4. гидратация без расхождений: первый кадр — по снимку сервера, клиентская часть — после.
  * - {@link describeSharedAppContract} — одно приложение смонтировано несколькими привязками сразу
  *   (хост и ремоуты микрофронтенда): смена сигнала видна всем, размонтирование одной не снимает
@@ -89,7 +90,13 @@ export function describeBindingContract(adapter: BindingAdapter): void {
       const app = createContractApp({ log });
       expect(app.inspect().status).toBe('idle');
 
-      const probe = await adapter.mount(app as unknown as AppState);
+      // Состояние приложения в отрисовке зонда: старт в setup или в рендере провайдера дал бы
+      // запущенное приложение уже в первом кадре.
+      const statuses: string[] = [];
+      const probe = await adapter.mount(app as unknown as AppState, {
+        onRender: () => statuses.push(`${app.inspect().status} ${app.inspect().starts}`),
+      });
+      expect(statuses[0]).toBe('idle 0');
       expect(app.inspect()).toMatchObject({ status: 'running', starts: 1 });
       expect(log).toEqual(['start counter']);
 
