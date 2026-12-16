@@ -395,9 +395,9 @@ describe('createUndo — восстановление', () => {
     expect(history.canRedo.value).toBe(true);
     await flushMicrotasks();
     expect(history.canRedo.value).toBe(true); // новых шагов микротаск не принёс
+    stop(); // правила нет — возврат пишет снимок, и нормализация в нём уже есть
     history.redo();
     expect(model.form.code).toBe('CD');
-    stop();
   });
 
   it('отложенная запись правила после правки — часть её шага, кто бы ни был создан первым', async () => {
@@ -420,6 +420,27 @@ describe('createUndo — восстановление', () => {
       expect(model.form.code).toBe('CD');
       stop();
     }
+  });
+
+  it('восстановление, которое правило нормализует, нормализовано до возврата из undo; возврат цел', async () => {
+    const model = createModel({ form: { code: 'ab' } });
+    let upper = false;
+    const stop = transformValue(model.$.form.code, (code: string) =>
+      upper ? code.toUpperCase() : code
+    );
+    const history = createUndo(model.$.form);
+    model.form.code = 'cd';
+    await flushMicrotasks();
+    upper = true; // настройка сменилась: значения из стека правило теперь нормализует
+
+    expect(history.undo()).toBe(true);
+    expect(model.form.code).toBe('AB'); // уже нормализовано — не на микрозадаче
+    await flushMicrotasks();
+    expect(history.depth.value).toBe(0);
+    expect(history.canRedo.value).toBe(true); // нормализация восстановления — не новый шаг
+    history.redo();
+    expect(model.form.code).toBe('CD');
+    stop();
   });
 
   it('цепочка правил (копия и нормализация копии) — тоже часть шага правки', async () => {
