@@ -213,6 +213,41 @@ describe('tableLevel — снимок', () => {
     level.dispose();
   });
 
+  it('серверный режим: страница и её запрос — в снимке; после гидратации тот же запрос не повторяется', async () => {
+    const server = controlledProvider();
+    const onServer = build(
+      { dataProvider: server.dataProvider, columns: COLUMNS, getRowKey: (u) => u.id, pageSize: 2 },
+      { env: { ssr: true } }
+    );
+    onServer.load();
+    await flushMicrotasks();
+    await server.respond(0, USERS.slice(0, 2), 5);
+    const snapshot = snapshotLevel(onServer);
+    expect(snapshot).toMatchObject({
+      pageIndex: 0,
+      'page.state': { status: 'ready', data: { rows: USERS.slice(0, 2), total: 5 } },
+      'page.request': { key: server.calls[0]!.query, answered: true },
+    });
+    onServer.dispose();
+
+    // Клиент из снимка: страница уже на экране, первый старт её не запрашивает.
+    const client = controlledProvider();
+    const level = build(
+      { dataProvider: client.dataProvider, columns: COLUMNS, getRowKey: (u) => u.id, pageSize: 2 },
+      { snapshot: JSON.parse(JSON.stringify(snapshot)) as Record<string, unknown> }
+    );
+    expect(level.face.rows.value.map((row) => row.key)).toEqual(['1', '2']);
+    expect(level.face.total.value).toBe(5);
+    level.start();
+    await flushMicrotasks();
+    expect(client.calls).toHaveLength(0);
+    // Новый запрос — запрашивается.
+    level.face.nextPage();
+    await flushMicrotasks();
+    expect(client.calls.map((call) => call.query.pagination.pageIndex)).toEqual([1]);
+    level.dispose();
+  });
+
   it('гидратация: множество не массивом строк — значение отвергается', () => {
     const level = build(
       { data: USERS, columns: COLUMNS, getRowKey: (u) => u.id, selection: 'multiple' },
@@ -380,6 +415,26 @@ describe('tableLevel — лицо', () => {
     expect(events.every((e) => e.level === 'reformer/table@1' && e.parent === undefined)).toBe(
       true
     );
+    level.dispose();
+  });
+
+  it('серверный режим: перезагрузка страницы — вложенная команда загрузки page.reload', async () => {
+    const events: CommandEvent[] = [];
+    const { dataProvider, respond } = controlledProvider();
+    const level = build(
+      { dataProvider, columns: COLUMNS },
+      { trace: commandTracer((event) => events.push(event)) }
+    );
+    level.start();
+    await flushMicrotasks();
+    await respond(0, USERS.slice(0, 1), 1);
+    level.face.reload();
+    expect(events.map((event) => [event.phase, event.name, event.parent !== undefined])).toEqual([
+      ['start', 'reload', false],
+      ['start', 'page.reload', true],
+      ['end', 'page.reload', true],
+      ['end', 'reload', false],
+    ]);
     level.dispose();
   });
 

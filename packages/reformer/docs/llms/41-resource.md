@@ -184,6 +184,6 @@ export const ordersLevel = defineLevel({
 
 ## See also
 
-- `45-data-table.md` — серверная таблица поверх `resource()`.
+- `45-data-table.md` — серверная таблица: страница грузится `resourceLevel.setup` в её уровне.
 - `47-custom-level.md` — набор уровня: `defineLevel`, `onLoad`, снимок.
 - `40-app-state-store.md` — стор приложения.

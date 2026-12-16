@@ -10,14 +10,7 @@
  * @module table/create-table
  */
 
-import {
-  batch,
-  computed,
-  signal,
-  untracked,
-  type ReadonlySignal,
-  type Signal,
-} from '@preact/signals-core';
+import { batch, computed, untracked, type ReadonlySignal, type Signal } from '@preact/signals-core';
 import { canReadNodeEnvironment } from '../runtime-environment';
 import { isSignal } from '../signals';
 import { watchField } from '../model/behaviors-value';
@@ -28,7 +21,7 @@ import { shallowEqual } from '../model/scope';
 import type { LevelContext } from '../levels/context';
 import { createLevel, defineLevel, type LevelDef, type LevelSpec } from '../levels/define-level';
 import type { DepsMap, ResolvedDeps } from '../levels/token';
-import { resource } from '../resource/resource';
+import { resourceLevel } from '../resource/resource';
 import type { AsyncStatus } from '../resource/machine';
 import {
   clearedFilter,
@@ -168,8 +161,9 @@ export interface TableLevel extends Omit<
  *   при первом старте. Готовность приложения ждёт ответа.
  * - Привязанная страница за последней на старте становится последней в `ctx.onStart`.
  * - Сортировка, фильтры, страница, размер страницы, выбор и скрытые колонки — состояние для снимка
- *   SSR (`ctx.state`). Состояние, привязанное к полю модели, в снимок уровня не попадает: его
- *   источник — модель.
+ *   SSR (`ctx.state`); в серверном режиме — и загруженная страница с её запросом (`page.state`,
+ *   `page.request`): после гидратации тот же запрос не повторяется. Состояние, привязанное к полю
+ *   модели, в снимок уровня не попадает: его источник — модель.
  * - Правила таблицы гидратацию (`ctx.replaying`) пропускают. Фильтр и страница, записанные в одном
  *   `batch` (восстановление из адреса), страницу не сбрасывают.
  * - Команды лица — команды уровня (`ctx.command`): в приложении их видит трассировка.
@@ -843,8 +837,13 @@ function clientSource<Row, Id extends string>(
 }
 
 /**
- * Серверный режим: страница — ответ провайдера на запрос; поверх `resource()`. Первый запрос —
- * первая загрузка уровня (`ctx.onLoad`): `setup` запросов не шлёт.
+ * Серверный режим: страница — ответ провайдера на запрос; загрузка в контексте уровня таблицы
+ * (`resourceLevel.setup`, имя `page`).
+ *
+ * Загрузка — часть уровня: первый запрос — его первая загрузка (`ctx.onLoad`, `setup` запросов не
+ * шлёт), ответ ждут готовность приложения и `app.settled()`, страница и её запрос — в снимке
+ * таблицы (`page.state`, `page.request`), поэтому после гидратации тот же запрос не повторяется.
+ * Команды загрузки (`page.reload`) видит трассировка, снятие таблицы отменяет запрос.
  */
 function serverSource<Row, Id extends string>(
   ctx: LevelContext<unknown>,
@@ -854,21 +853,13 @@ function serverSource<Row, Id extends string>(
   onKeys: ((entries: readonly Entry<Row>[]) => void) | undefined
 ): Source<Row> {
   const { getRowKey } = options;
-  /** Первая загрузка уровня началась: до неё ресурс выключен. */
-  const loading = signal(false);
-  const page = resource<TablePage<Row>, TableQuery>({
+  const page = resourceLevel.setup<TablePage<Row>, TableQuery>(ctx, {
+    name: 'page',
     key: () => query.value,
     load: (q, { signal: abort }) => options.dataProvider(q, { signal: abort }),
-    enabled: () => loading.value && (options.enabled?.() ?? true),
+    enabled: options.enabled,
     keepPrevious: true, // перезагрузка не размонтирует таблицу: фокус не улетает
   });
-  // Ответ ждут готовность приложения (первая загрузка) и `app.settled()` (идущий запрос). Промис
-  // — после микрозадачи: внутри `batch` запрос ставится в очередь уже после onLoad.
-  ctx.onLoad(() => {
-    loading.value = true;
-    return Promise.resolve().then(() => page.settled());
-  });
-  ctx.settle(() => (page.isFetching.peek() ? page.settled() : undefined));
   const keyOf = (value: Row, index: number): RowKey => {
     if (getRowKey) return String(getRowKey(value));
     onIndexKey?.();
