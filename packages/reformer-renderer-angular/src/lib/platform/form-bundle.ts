@@ -16,12 +16,31 @@ export interface FormBundleLike {
 }
 
 /**
+ * Ключ живой части формы-уровня (`formBundleLevel` из `@reformer/core/app/form`) на её лице.
+ * `Symbol.for` — тот же ключ, что у ядра, без импорта модуля формы-уровня.
+ */
+const FORM_LIVE = Symbol.for('reformer.form.live');
+
+/**
+ * Живая часть сборки: у формы-уровня — её собственный запуск (поведение, синхронизация строк
+ * массивов, живая проверка; со счётчиком запусков), у остальных форм — живая проверка.
+ */
+function startLive(bundle: FormBundleLike): (() => void) | undefined {
+  const live = (bundle as { [FORM_LIVE]?: () => () => void })[FORM_LIVE];
+  return live ? live() : bundle.validation?.controller.start();
+}
+
+/**
  * Собрать форму один раз на компонент и снять её вместе с ним.
  *
  * Вызывать при создании компонента — в инициализаторе поля или в конструкторе. Живая проверка
  * запускается после первой отрисовки (на сервере она не исполняется, и стратегия молчит), при
  * снятии компонента останавливается, а сборка снимается: поведение формы, подписки нод и идущие
  * проверки не переживают компонент.
+ *
+ * Форма-уровень (`() => app.create(formBundleLevel(config))`) до первой отрисовки не подписана
+ * на модель: после неё хук запускает её живую часть — поведение, синхронизацию строк и живую
+ * проверку, — а не армирует проверку сам.
  *
  * @param factory - Фабрика сборки, обычно `() => createForm({…})`. Сборкой владеет компонент,
  *   поэтому фабрика собирает НОВУЮ форму, а не отдаёт чужую, живущую дольше него.
@@ -44,7 +63,7 @@ export function ownFormBundle<B extends FormBundleLike>(factory: () => B): B {
   let stop: (() => void) | undefined;
   let destroyed = false;
   afterNextRender(() => {
-    if (!destroyed) stop = bundle.validation?.controller.start();
+    if (!destroyed) stop = startLive(bundle);
   });
   destroyRef.onDestroy(() => {
     destroyed = true;
