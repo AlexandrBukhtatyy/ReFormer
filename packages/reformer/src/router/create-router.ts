@@ -18,7 +18,7 @@
  * @module router/create-router
  */
 
-import { computed, effect, type Signal } from '@preact/signals-core';
+import { computed, effect, signal, type Signal } from '@preact/signals-core';
 import { watchField } from '../model/behaviors-value';
 import { runReplaying } from '../model/replay';
 import { flushDeferredWrites, runOutsideEffect } from '../model/safe-effect';
@@ -167,8 +167,15 @@ function setupRouter(
   /** Адрес уже сменила история: поля, ещё не записанные в адрес, ему уступают. */
   let moving = false;
   /** Состояние входа известно: восстановление сессии кончилось (или уровня входа нет). */
-  let authKnown = !auth;
-  void auth?.ready.then(() => (authKnown = true));
+  const authKnown = signal(!auth);
+  void auth?.ready.then(() => (authKnown.value = true));
+  /**
+   * Права известны: первые загрузки хозяина кончились (`ctx.ready`), и права, которые свой
+   * уровень грузит в `onLoad` (ответ сервера → `permissions.set`), пришли. Без уровня прав — сразу.
+   */
+  const rightsKnown = signal(!permissions);
+  let rightsLoaded!: () => void;
+  const rights = new Promise<void>((resolve) => (rightsLoaded = resolve));
 
   /** Пока идёт ожидание — `pending`. */
   const wait = async <T>(promise: PromiseLike<T>): Promise<T> => {
@@ -215,19 +222,19 @@ function setupRouter(
     });
   };
 
-  /** Куда защита отправляет переход к адресу; `null` — пропускает. */
-  const deny = (target: RouterLocation): string | null => {
+  /**
+   * Куда защита отправляет переход к адресу; `null` — пропускает. Без входа — на вход с `next`.
+   * Без права — на `forbidden`, но только когда права известны (`known`): пустые до загрузки
+   * права ещё ничего не запрещают.
+   */
+  const deny = (target: RouterLocation, known: boolean): string | null => {
     const meta = findRoute(table, target.pathname)?.route.meta;
     if (!meta || target.pathname === login) return null;
-    const signedIn = !auth || auth.isAuthenticated.value;
-    if (
-      (meta.auth && !signedIn) ||
-      (meta.can && permissions && !permissions.can(meta.can[0], meta.can[1]))
-    ) {
-      if (!signedIn) return `${login}?next=${encodeURIComponent(fullPath(target))}`;
-      return target.pathname === forbidden ? null : forbidden;
+    const allowed = !meta.can || !permissions || permissions.can(meta.can[0], meta.can[1]);
+    if ((meta.auth || !allowed) && auth && !auth.isAuthenticated.value) {
+      return `${login}?next=${encodeURIComponent(fullPath(target))}`;
     }
-    return null;
+    return allowed || !known || target.pathname === forbidden ? null : forbidden;
   };
 
   /** Спросить блокировки: `blocked` или `superseded` — переход остановлен. */
@@ -253,11 +260,10 @@ function setupRouter(
       const stopped = blockers.size ? await ask(target, id) : undefined;
       if (stopped) return stopped;
       const meta = findRoute(table, target.pathname)?.route.meta;
-      if (!authKnown && (meta?.auth || meta?.can)) {
-        await wait(auth!.ready);
-        if (id !== seq) return 'superseded';
-      }
-      const to = deny(target);
+      if (!authKnown.peek() && (meta?.auth || meta?.can)) await wait(auth!.ready);
+      if (!rightsKnown.peek() && meta?.can) await wait(rights);
+      if (id !== seq) return 'superseded';
+      const to = deny(target, rightsKnown.peek());
       commit(to ? parsePath(to) : target, navigateOptions.replace ? 'replace' : 'push', to);
       return to ? 'redirected' : 'ok';
     }
@@ -350,6 +356,12 @@ function setupRouter(
     return ownedByScope(() => void blockers.delete(blocker));
   };
 
+  // Сервер: защита не переходит — redirect выводится из адреса, входа и прав. Сервер читает его
+  // после app.ready и settled, когда пришли и права, которые грузит свой уровень.
+  const redirected = env.ssr
+    ? computed(() => (authKnown.value ? deny(address.view.value, true) : null))
+    : redirect.view;
+
   /** Лицо с базовым путём: у самого маршрутизатора база пустая. */
   const view = (base: string, routes: readonly CompiledRoute[], prefix: string): RouterState => {
     const inside = (path: string): boolean => !base || path === base || path.startsWith(`${base}/`);
@@ -373,7 +385,7 @@ function setupRouter(
       query,
       match,
       pending,
-      redirect: redirect.view,
+      redirect: redirected,
       notFound: computed(() => inside(pathname.value) && !match.value),
       navigate: (to, navigateOptions) => navigate(resolve(to), navigateOptions),
       back,
@@ -416,25 +428,32 @@ function setupRouter(
     };
   };
 
-  // Сервер: защита не переходит, а выставляет redirect — когда состояние входа станет известно.
-  ctx.onLoad(() => {
-    if (!env.ssr) return;
-    const decide = (): void => redirect.set(deny(address.view.peek()));
-    return authKnown ? decide() : auth!.ready.then(decide);
-  });
+  // Права известны, когда кончились первые загрузки хозяина. Промис не возвращается: готовность
+  // хозяина ждёт и эту загрузку.
+  ctx.onLoad(
+    () =>
+      void ctx.ready.then(() => {
+        rightsKnown.value = true;
+        rightsLoaded();
+      })
+  );
   ctx.onStart(() => {
     // Адрес мог смениться между сборкой и стартом: сверить — под флагом, без сброса правил.
     const now = adapter.location();
     if (fullPath(now) !== fullPath(address.view.peek())) commit(now, undefined, null);
     const unlisten = adapter.listen(onPop);
-    // Защита текущего адреса: при старте (как только станет известно, вошёл ли пользователь), при
-    // выходе и смене прав. Пока идут восстановление или вход, исход неизвестен — ждать его.
-    // Переход — вне эффекта: запись адреса будит правила уровней.
+    // Защита текущего адреса: при старте (как только станет известно, вошёл ли пользователь, и
+    // придут права), при выходе и смене прав. Пока идут восстановление или вход, исход неизвестен
+    // — ждать его. Переход — вне эффекта: запись адреса будит правила уровней.
     const unguard = effect(() => {
       const status = auth?.status.value;
-      if (status !== 'restoring' && status !== 'authenticating' && deny(address.view.value)) {
+      if (
+        status !== 'restoring' &&
+        status !== 'authenticating' &&
+        deny(address.view.value, rightsKnown.value)
+      ) {
         runOutsideEffect(() => {
-          const to = deny(address.view.peek());
+          const to = deny(address.view.peek(), rightsKnown.peek());
           if (to) commit(parsePath(to), 'replace', to);
         });
       }
@@ -462,8 +481,10 @@ function setupRouter(
  *   передать `navigate` как есть.
  * - **Защита** — `meta.auth` (без входа — на `login` с `next`) и `meta.can: [action, subject]` (без
  *   права — на `forbidden`, а без входа — на вход). Навигация к защищённому маршруту ждёт
- *   `auth.ready`. На сервере защита выставляет `redirect`, на клиенте после старта следит за входом
- *   и правами. Права на клиенте — интерфейс, а не защита: данные закрывает сервер.
+ *   `auth.ready`, к маршруту с `meta.can` — ещё и первых загрузок приложения (`app.ready`): права
+ *   с сервера грузит свой уровень в `onLoad`. На сервере защита выставляет `redirect` (читать после
+ *   `app.ready` и `settled`), на клиенте после старта следит за входом и правами. Права на клиенте
+ *   — интерфейс, а не защита: данные закрывает сервер.
  * - **`block`** останавливает переходы, «назад» браузера тоже: запись возвращается, пока
  *   блокировка решает. Снимается с областью, в которой поставлена, или возвращённой функцией.
  * - **`bindQuery(name, поле, кодек, { default })`** связывает поле модели с параметром адреса в

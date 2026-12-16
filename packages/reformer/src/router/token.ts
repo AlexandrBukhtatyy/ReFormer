@@ -59,7 +59,12 @@ export interface RouteMeta {
    * известно (`auth.ready`).
    */
   readonly auth?: boolean;
-  /** Право на маршрут: `[action, subject]` проверяется уровнем прав (`permissions.can`). */
+  /**
+   * Право на маршрут: `[action, subject]` проверяется уровнем прав (`permissions.can`). Без права
+   * защита уводит на `forbidden`, когда кончились первые загрузки приложения (`app.ready`): права,
+   * которые свой уровень грузит в `onLoad`, к этому времени пришли. До того страница не
+   * закрывается, а навигация к маршруту ждёт загрузок.
+   */
   readonly can?: readonly [action: string, subject: string];
   /** Свои поля приложения: заголовок, раскладка. */
   readonly [field: string]: unknown;
@@ -307,7 +312,9 @@ export interface RouterState<Name extends string = string> {
   /**
    * Адрес, на который защита маршрута отправила текущий переход (вход с `next`); `null` — не
    * отправляла. На сервере защита не переходит, а выставляет `redirect`: ответ — 302 на него.
-   * Адрес — от корня сайта; у вида ({@link RouterState.scope}) сигнал общий с хостом.
+   * Там он выводится из адреса, входа и прав, когда вход известен, — читайте его после
+   * `app.ready` и `settled()`. Адрес — от корня сайта; у вида ({@link RouterState.scope}) сигнал
+   * общий с хостом.
    */
   readonly redirect: ReadonlySignal<string | null>;
   /**

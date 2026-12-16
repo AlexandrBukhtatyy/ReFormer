@@ -11,9 +11,11 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app/create-app';
 import { authLevel } from '../../src/auth/create-auth';
-import type { AuthResult, AuthTransport } from '../../src/auth/token';
+import { AuthToken, type AuthResult, type AuthTransport } from '../../src/auth/token';
+import { defineLevel } from '../../src/levels/define-level';
 import { arrayOf } from '../../src/model/model-nodes';
 import { permissionsLevel } from '../../src/permissions/create-permissions';
+import { PermissionsToken } from '../../src/permissions/token';
 import { codecs } from '../../src/router/codecs';
 import { routerLevel } from '../../src/router/create-router';
 import { memoryHistory } from '../../src/router/history';
@@ -30,6 +32,7 @@ const ROUTES = [
   { name: 'login', path: '/login' },
   { name: 'admin', path: '/admin', meta: { auth: true } },
   { name: 'settings', path: '/settings', meta: { auth: true, can: ['manage', 'Settings'] } },
+  { name: 'reports', path: '/reports', meta: { can: ['read', 'Report'] } },
   { name: 'users', path: '/users' },
 ] as const;
 
@@ -91,6 +94,94 @@ describe('защита маршрута с уровнями входа и пра
     await app.settled();
     expect(app.router.pathname.value).toBe('/');
     app.dispose();
+  });
+});
+
+describe('права с сервера: свой уровень грузит их в onLoad (рецепт уровня прав)', () => {
+  /** Уровень правил-данных: после входа грузит их и записывает командой set. */
+  const aclLevel = defineLevel({
+    id: 'test/acl@1',
+    deps: { auth: AuthToken, permissions: PermissionsToken },
+    setup(ctx) {
+      ctx.onLoad(async ({ signal, hydrated }) => {
+        if (hydrated) return;
+        await ctx.deps.auth.ready;
+        const response = await ctx.deps.auth.fetch('/api/me/permissions', { signal });
+        if (response.ok) ctx.deps.permissions.set(await response.json());
+      });
+      return {};
+    },
+  });
+
+  function aclApp(url: string, ssr: boolean) {
+    const answer = deferred<readonly { action: string; subject: string }[]>();
+    const transport: AuthTransport<User, User> = {
+      restore: async () => ({ session: { accessToken: 'a' }, user: { id: 1, role: 'viewer' } }),
+      login: async (user) => ({ session: { accessToken: `token-${user.id}` }, user }),
+    };
+    const app = createApp({
+      env: {
+        ssr,
+        fetch: async () => new Response(JSON.stringify(await answer.promise)),
+      },
+      levels: () => ({
+        auth: authLevel<User, User>({ transport, channel: null }),
+        permissions: permissionsLevel(),
+        acl: aclLevel(),
+        router: routerLevel({ routes: ROUTES, history: memoryHistory(url) }),
+      }),
+    });
+    return { app, answer };
+  }
+
+  it('клиент: до прихода прав защита не уводит, навигация ждёт их; право есть — страница та же', async () => {
+    const { app, answer } = aclApp('/reports', false);
+    await flushMicrotasks();
+    expect(app.auth.status.value).toBe('authenticated');
+    expect(app.permissions.can('read', 'Report')).toBe(false);
+    expect(app.router.pathname.value).toBe('/reports');
+    const pending = app.router.navigate('/reports?tab=2');
+    expect(app.router.pending.value).toBe(true);
+    answer.resolve([{ action: 'read', subject: 'Report' }]);
+    expect(await pending).toBe('ok');
+    await app.settled();
+    expect(app.permissions.can('read', 'Report')).toBe(true);
+    expect(app.router.location.value.search).toBe('?tab=2');
+    // Права отозвали на странице: защита следит за ними.
+    app.permissions.set([]);
+    await app.settled();
+    expect(app.router.pathname.value).toBe('/');
+    app.dispose();
+  });
+
+  it('клиент: пришли права без права на маршрут — защита уводит на forbidden', async () => {
+    const { app, answer } = aclApp('/reports', false);
+    await flushMicrotasks();
+    expect(app.router.pathname.value).toBe('/reports');
+    answer.resolve([]);
+    await app.settled();
+    expect(app.router.pathname.value).toBe('/');
+    expect(app.router.redirect.value).toBe('/');
+    app.dispose();
+  });
+
+  it('сервер: redirect решается по пришедшим правам — после ready и settled', async () => {
+    const allowed = aclApp('/reports', true);
+    expect(allowed.app.router.redirect.value).toBeNull();
+    allowed.answer.resolve([{ action: 'read', subject: 'Report' }]);
+    await allowed.app.ready;
+    await allowed.app.settled();
+    expect(allowed.app.permissions.can('read', 'Report')).toBe(true);
+    expect(allowed.app.router.redirect.value).toBeNull();
+    allowed.app.dispose();
+
+    const denied = aclApp('/reports', true);
+    denied.answer.resolve([]);
+    await denied.app.ready;
+    await denied.app.settled();
+    expect(denied.app.router.redirect.value).toBe('/');
+    expect(denied.app.router.pathname.value).toBe('/reports');
+    denied.app.dispose();
   });
 });
 
