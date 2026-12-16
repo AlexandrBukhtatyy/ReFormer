@@ -206,6 +206,18 @@ export interface LevelContext<Deps = Record<string, never>> {
   settle(fn: () => PromiseLike<unknown> | undefined): void;
   /** Очистка при снятии уровня. */
   onDispose(fn: () => void): void;
+  /**
+   * Первые загрузки хозяина завершились: в приложении — `app.ready` (загрузки всех его
+   * уровней, в том числе данные, которые свой уровень грузит в `onLoad`), вне приложения —
+   * загрузки самого уровня. Каждое чтение — новый промис, как у `app.ready`; он не отклоняется.
+   *
+   * Так уровень узнаёт, что данные других уровней пришли: маршрутизатор решает о праве на
+   * маршрут, когда пришли права. На клиенте загрузки начинаются со стартом: читайте после него —
+   * в `onLoad`, в `onStart` или в команде. Из `onLoad` его не возвращайте и в `track` не
+   * передавайте (`void ctx.ready.then(…)`): готовность хозяина ждёт и загрузку этого уровня, и
+   * ожидание замкнулось бы на себя.
+   */
+  readonly ready: Promise<void>;
 }
 
 /**
@@ -263,6 +275,8 @@ export interface LevelHost {
    * подключать можно после сборки.
    */
   readonly trace?: CommandTrace;
+  /** Первые загрузки хозяина (`ctx.ready`): `app.ready`. Без него — загрузки самого уровня. */
+  readonly ready?: () => Promise<void>;
 }
 
 /**
@@ -401,6 +415,20 @@ export function writeState(entry: StateEntry, raw: unknown): void {
   if (value === undefined) return;
   if (entry.source instanceof OwnedSignal) entry.source.set(value);
   else entry.source.value = value;
+}
+
+/**
+ * Дождаться промисов загрузок, включая добавленные, пока ждём. Не отклоняется: ошибки загрузок
+ * уровень держит в своём состоянии.
+ *
+ * @internal
+ */
+export async function settleTracked(tracked: readonly PromiseLike<unknown>[]): Promise<void> {
+  let count;
+  do {
+    count = tracked.length;
+    await Promise.allSettled(tracked);
+  } while (count !== tracked.length);
 }
 
 /**
@@ -613,6 +641,9 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
     },
     onDispose(fn) {
       scope.add(fn);
+    },
+    get ready() {
+      return host.ready ? host.ready() : settleTracked(tracked);
     },
   };
 

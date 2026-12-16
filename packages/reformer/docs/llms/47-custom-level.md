@@ -94,6 +94,7 @@ decodeSnapshot(encoded): AppSnapshot | undefined; // обратно; друга�
 | `ctx.track(promise)`                                          | загрузка, начатая вне `onLoad` — вклад в готовность приложения                                           |
 | `ctx.settle(() => promise \| undefined)`                      | идущая работа — вклад в ожидание `settled()`                                                             |
 | `ctx.onDispose(fn)`                                           | очистка при снятии уровня                                                                                |
+| `ctx.ready`                                                   | промис `app.ready`: данные других уровней пришли; ждать после старта, из `onLoad` не возвращать          |
 | `persistSignal(ctx, signal, key, parse, { storage, source })` | хранилище: восстановление в `onStart` командой `restore`, запись изменений, правка из другой вкладки     |
 
 Подробности хелперов:
@@ -327,6 +328,13 @@ profile.dispose(); // отменяет загрузку, если она ещё 
 // ❌ async setup(ctx) { const data = await load(); return { data } } — ошибка ASYNC_SETUP
 // ❌ ctx.onStart(() => ctx.track(load())) — на сервере onStart нет, снимок SSR останется пустым
 // ✅ setup возвращает лицо сразу, загрузка — в ctx.onLoad(({ signal }) => load(signal))
+```
+
+### Готовность приложения внутри своей загрузки
+
+```typescript
+// ❌ ctx.onLoad(() => ctx.ready.then(decide)) — готовность ждёт и эту загрузку: ожидание замкнулось
+// ✅ ctx.onLoad(() => void ctx.ready.then(decide)) — промис не возвращается и не идёт в track
 ```
 
 ### Платформа в onLoad

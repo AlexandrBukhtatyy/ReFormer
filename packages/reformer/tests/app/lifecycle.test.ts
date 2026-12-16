@@ -213,6 +213,31 @@ describe('ready и settled', () => {
     expect(ready).toBe(true);
   });
 
+  it('ctx.ready уровня — готовность приложения: загрузки уровней, стартовавших после него', async () => {
+    const rules = deferred<void>();
+    const log: string[] = [];
+    const waiter = defineLevel({
+      id: 'test/waiter@1',
+      setup(ctx) {
+        ctx.onLoad(() => void ctx.ready.then(() => log.push('ready')));
+        return {};
+      },
+    });
+    const app = createApp({
+      levels: () => ({
+        waiter: waiter(),
+        rules: lifecycleLevel(log, { id: 'test/rules@1', load: () => rules.promise })(),
+      }),
+    });
+    await flushMicrotasks(5);
+    expect(log).not.toContain('ready');
+    rules.resolve();
+    await app.ready;
+    await flushMicrotasks();
+    expect(log.at(-1)).toBe('ready');
+    app.dispose();
+  });
+
   it('на сервере ready ждёт первую загрузку, начатую при сборке', async () => {
     const data = signal<string | null>(null);
     const loader = defineLevel({

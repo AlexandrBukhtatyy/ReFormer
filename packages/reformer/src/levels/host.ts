@@ -10,7 +10,7 @@
  * @module levels/host
  */
 
-import { writeState, type LevelInstance } from './context';
+import { settleTracked, writeState, type LevelInstance } from './context';
 
 /**
  * Состояние уровня для снимка.
@@ -58,13 +58,8 @@ export function hydrateLevel(
  *
  * @internal
  */
-export async function levelReady(level: LevelInstance<unknown>): Promise<void> {
-  let count;
-  do {
-    count = level.tracked.length;
-    await Promise.allSettled(level.tracked);
-  } while (count !== level.tracked.length);
-}
+export const levelReady = (level: LevelInstance<unknown>): Promise<void> =>
+  settleTracked(level.tracked);
 
 /**
  * Идущая работа уровня: вызвать хуки `ctx.settle`.

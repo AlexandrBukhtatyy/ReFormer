@@ -348,7 +348,7 @@ export function createApp<
         : undefined;
     try {
       const make = (): LevelInstance<object> =>
-        buildLevel(checked, { key, deps, env, snapshot, trace });
+        buildLevel(checked, { key, deps, env, snapshot, trace, ready: whenReady });
       return withAppLink(link, () => (local ? runWithoutScope(make) : scope.run(make)));
     } catch (error) {
       const code = (error as Partial<LevelError> | null)?.code;

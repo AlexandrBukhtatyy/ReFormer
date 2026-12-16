@@ -848,6 +848,36 @@ describe('ctx.track, ctx.settle, ctx.onDispose', () => {
     expect(ready).toBe(true);
   });
 
+  it('ctx.ready: у хозяина — его готовность, без неё — загрузки самого уровня', async () => {
+    const own = deferred<void>();
+    let context!: LevelContext;
+    const level = build((ctx) => {
+      context = ctx;
+      ctx.onLoad(() => own.promise);
+      return {};
+    });
+    level.start();
+    let ready = false;
+    void context.ready.then(() => (ready = true));
+    await settle();
+    expect(ready).toBe(false);
+    own.resolve();
+    await settle();
+    expect(ready).toBe(true);
+
+    const host = vi.fn(() => Promise.resolve());
+    let hosted!: LevelContext;
+    build(
+      (ctx) => {
+        hosted = ctx;
+        return {};
+      },
+      { ready: host }
+    );
+    await hosted.ready;
+    expect(host).toHaveBeenCalledTimes(1);
+  });
+
   it('settle — промисы хуков, undefined пропускается', () => {
     const busy = Promise.resolve();
     const level = build((ctx) => {
