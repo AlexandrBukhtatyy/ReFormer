@@ -23,6 +23,7 @@ tests/
 ├── meta/             # мета-тесты: it.fails и метки дефектов типов — за открытыми задачами beads
 ├── model/            # сабпат @reformer/core/model против собранного dist
 ├── perf/             # бенчи времени (*.bench.ts): npm run bench, в npm test не входят
+├── persist/          # сохранение в хранилище          → src/persist/
 ├── types/            # сквозные compile-time проверки (*.type-test.ts)
 └── test-utils/       # общие помощники — см. test-utils/README.md
 ```

@@ -33,6 +33,7 @@ import * as theme from '../../src/theme/index';
 import * as language from '../../src/language/index';
 import * as table from '../../src/table/index';
 import * as app from '../../src/app/index';
+import * as persistEntry from '../../src/persist/index';
 import * as behaviors from '../../src/form/behaviors/index';
 import * as validation from '../../src/form/validation/index';
 import * as validators from '../../src/form/validators/index';
@@ -91,6 +92,11 @@ const ENTRIES: Readonly<Record<string, Entry>> = {
     source: 'src/app/index.ts',
     module: app,
     load: () => import('../../src/app/index'),
+  },
+  './persist': {
+    source: 'src/persist/index.ts',
+    module: persistEntry,
+    load: () => import('../../src/persist/index'),
   },
   './behaviors': {
     source: 'src/form/behaviors/index.ts',

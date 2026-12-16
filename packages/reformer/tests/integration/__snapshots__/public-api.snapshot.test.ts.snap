@@ -335,6 +335,16 @@ exports[`public API — входы сабпатов > PA-02 · ./model — им�
 }
 `;
 
+exports[`public API — входы сабпатов > PA-02 · ./persist — имена и виды экспортов 1`] = `
+{
+  "PersistOptions": "тип",
+  "Persistence": "тип",
+  "StorageAdapter": "тип",
+  "persist": "функция",
+  "webStorage": "функция",
+}
+`;
+
 exports[`public API — входы сабпатов > PA-02 · ./react — имена и виды экспортов 1`] = `
 {
   "ArrayControlState": "тип",
@@ -654,6 +664,6 @@ exports[`public API — входы сабпатов > PA-03: одно имя в 
   "syncFields": "./model ./behaviors — разные значения",
   "transformValue": "./model ./behaviors — разные значения",
   "unmarkDerived": ". ./model — одно значение",
-  "webStorage": "./theme ./language ./app — одно значение",
+  "webStorage": "./theme ./language ./app ./persist — одно значение",
 }
 `;

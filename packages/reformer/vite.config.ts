@@ -55,6 +55,9 @@ export default defineConfig({
         // chunk `levels-*` (одна копия строителя уровня). Хранилище (persistSignal) и трассировка
         // команд — отдельные модули: их грузят только уровни с хранилищем и контейнер приложения.
         app: resolve(__dirname, 'src/app/index.ts'),
+        // Сохранение состояния в хранилище (persist): стоит на связи с хранилищем набора уровня и
+        // его общем хабе — тот же чанк хранилища, что у темы и языка (одна копия хаба).
+        persist: resolve(__dirname, 'src/persist/index.ts'),
         // Декларативный контракт схемы поведения. Импортирует примитивы из index → общий chunk
         // (единый реестр сигнал→нода и единый ambient-сток).
         behaviors: resolve(__dirname, 'src/form/behaviors/index.ts'),
@@ -122,10 +125,21 @@ export default defineConfig({
         // фасадом над всей моделью.
         //
         // Общий чанк набора уровня (src/levels: определение, контекст, токены, окружение) получает
-        // префикс `levels-` по той же причине: его лимит в size-limit ищется по имени.
+        // префикс `levels-` по той же причине: его лимит в size-limit ищется по имени. persist
+        // берёт из набора контекст и окружение, но не определение уровня, и сборщик выносит их в
+        // свой чанк — он тоже часть набора и тоже `levels-`.
         chunkFileNames(chunk) {
-          if (chunk.moduleIds.some((id) => /[\\/]src[\\/]levels[\\/]define-level\.ts$/.test(id))) {
+          if (
+            chunk.moduleIds.some((id) =>
+              /[\\/]src[\\/]levels[\\/](define-level|context)\.ts$/.test(id)
+            )
+          ) {
             return 'levels-[hash].js';
+          }
+          // Чанк хранилища (общий хаб и связь с ключом) — `storage-`: его делят тема, язык,
+          // контейнер и persist, а лимиты size-limit ищут его по имени.
+          if (chunk.moduleIds.some((id) => /[\\/]src[\\/]levels[\\/]storage\.ts$/.test(id))) {
+            return 'storage-[hash].js';
           }
           const modelOnly =
             chunk.moduleIds.length > 0 &&

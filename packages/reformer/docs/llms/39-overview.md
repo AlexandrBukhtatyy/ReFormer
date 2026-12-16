@@ -29,8 +29,9 @@
 `resource` (`41-resource.md`), тема, язык и таблица (`43-ui-theme.md`, `44-ui-language.md`,
 `45-data-table.md`), правила между ними — `defineBehavior` (`46-cross-level-rules.md`). Свой
 уровень — `defineLevel` из `@reformer/core/app` (`47-custom-level.md`), приложение из модели и
-уровней с зависимостями, стартом и снимком SSR — `createApp` (`48-app.md`). Форма собирается над
-частью этой модели: `createForm({ model: app.user })`.
+уровней с зависимостями, стартом и снимком SSR — `createApp` (`48-app.md`). Настройки и черновики
+помнит `persist` из `@reformer/core/persist` (`53-persist.md`). Форма собирается над частью этой
+модели: `createForm({ model: app.user })`.
 
 ## Installation
 

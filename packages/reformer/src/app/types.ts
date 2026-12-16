@@ -278,7 +278,9 @@ export interface AppOptions<M extends object, L extends AppLevels> {
   readonly levels?: (model: Model<ModelValueOf<M>>) => L;
   /**
    * Правила между уровнями: вызываются после уровней, в области приложения. Контекст — как у
-   * `setup` уровня с ключом `app`: `ctx.onStart`, `ctx.command`, `persistSignal(ctx, …)`.
+   * `setup` уровня с ключом `app`: `ctx.onStart`, `ctx.command`, `persistSignal(ctx, …)`;
+   * `persist(model.$.settings, { key })` из `@reformer/core/persist` здесь берёт хранилище
+   * окружения и восстанавливает значение при старте на клиенте.
    */
   readonly rules?: (app: AppFaces<ModelValueOf<M>, L>, ctx: LevelContext) => void;
   /**

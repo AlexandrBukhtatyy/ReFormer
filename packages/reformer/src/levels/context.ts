@@ -23,7 +23,9 @@
  * контейнер.
  *
  * Сохранение в хранилище — не хелпер контекста, а функция `persistSignal(ctx, …)` из своего
- * модуля (`levels/persist-signal`): общий код всех уровней не тянет за собой хранилище.
+ * модуля (`levels/persist-signal`): общий код всех уровней не тянет за собой хранилище. Хелперам,
+ * которые зовут без контекста (`persist`), строитель отдаёт контекст уровня, `setup` которого
+ * выполняется сейчас, — {@link activeLevel}.
  *
  * @module levels/context
  */
@@ -298,6 +300,21 @@ export interface LevelInstance<F> {
   dispose(): void;
 }
 
+/** Контекст уровня, `setup` которого выполняется сейчас; вложенная сборка восстанавливает внешний. */
+let current: LevelContext<unknown> | undefined;
+
+/**
+ * Контекст уровня, `setup` которого выполняется сейчас (и правил приложения: они собираются как
+ * уровень с ключом `app`), — для хелперов, которые зовут без контекста. `persist` в `setup` и в
+ * `rules` берёт из него окружение (хранилище, сервер) и жизненный цикл: восстановление — при
+ * старте, снятие — с уровнем. Вне `setup` — `undefined`.
+ *
+ * @returns Контекст или `undefined`.
+ *
+ * @internal
+ */
+export const activeLevel = (): LevelContext<unknown> | undefined => current;
+
 /**
  * Ошибка набора уровня и приложения.
  *
@@ -571,7 +588,13 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
     // Лицо присваивается внутри: о промисе из setup сообщает своя ошибка (ASYNC_SETUP), а не
     // общая ошибка scope.run.
     scope.run(() => {
-      face = def.setup(context as never, spec.options(deps) as never) as F;
+      const outer = current;
+      current = context as LevelContext<unknown>;
+      try {
+        face = def.setup(context as never, spec.options(deps) as never) as F;
+      } finally {
+        current = outer;
+      }
     });
   } catch (error) {
     scope.dispose();
