@@ -32,7 +32,8 @@ export function isContainerHandle(value: object): boolean {
 /**
  * Создан ли объект модели другой копией ядра: фасад модели или массива, контейнерная ручка `$`
  * (в том числе поля `nullable`) или сигнал листа с меткой, которых нет в реестрах этой копии. Для
- * всего остального — `false`.
+ * всего остального — `false`. Метки сверяются со значениями протокола (у листа — узел-объект):
+ * объект, который отвечает на любой ключ (прокси-заглушка), объектом модели не считается.
  *
  * @param value - Проверяемый объект.
  * @returns `true` — объект модели другой копии ядра.
@@ -42,6 +43,6 @@ export function isContainerHandle(value: object): boolean {
 export function isForeignModelObject(value: object): boolean {
   if ((value as { [MODEL_MARK]?: unknown })[MODEL_MARK] === true) return !isModelFacade(value);
   if (isContainerHandle(value)) return containerNodeOf(value) === undefined;
-  const leaf = leafNodeOf(value);
-  return leaf !== undefined && !(leaf instanceof ModelLeafNode);
+  const leaf = leafNodeOf(value) as unknown;
+  return typeof leaf === 'object' && leaf !== null && !(leaf instanceof ModelLeafNode);
 }

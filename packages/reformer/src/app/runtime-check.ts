@@ -44,11 +44,15 @@ export function markOwn(value: object, kind: 'app' | 'level'): void {
   own.add(value);
 }
 
-/** Что из другой копии ядра: приложение, лицо уровня, модель; `undefined` — своё или не ядро. */
+/**
+ * Что из другой копии ядра: приложение, лицо уровня, модель; `undefined` — своё или не ядро.
+ * Метка сверяется со значениями протокола: объект, который отвечает на любой ключ (прокси-заглушка
+ * в опциях), меткой не считается.
+ */
 function foreignKind(value: unknown): 'app' | 'level' | 'model' | undefined {
   if (value === null || typeof value !== 'object') return undefined;
-  const kind = (value as { [MARK]?: 'app' | 'level' })[MARK];
-  if (kind !== undefined) return own.has(value) ? undefined : kind;
+  const kind = (value as { [MARK]?: unknown })[MARK];
+  if (kind === 'app' || kind === 'level') return own.has(value) ? undefined : kind;
   return isForeignModelObject(value) ? 'model' : undefined;
 }
 

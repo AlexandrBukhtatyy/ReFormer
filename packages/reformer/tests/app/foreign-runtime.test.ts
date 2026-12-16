@@ -10,8 +10,8 @@
  * Вторая копия здесь настоящая: `vi.resetModules()` и повторный импорт модулей ядра, а если пакет
  * собран — ещё и `dist` (отдельный граф модулей). Штамп второй копии — в общем слоте, который
  * читает и `checkRuntime()` guard'а реестра форм. Устаревший `dist` — собранный до меток
- * рантайма — проверку пропускает с причиной в имени теста, а не падает: его объекты меток не несут,
- * и их не отличить от своих.
+ * рантайма или с прежними метками приложения — проверку пропускает с причиной в имени теста, а не
+ * падает: его объекты не несут меток, которые граница узнаёт, и их не отличить от своих.
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -157,6 +157,21 @@ describe('FOREIGN_RUNTIME — app.create и привязки', () => {
     );
   });
 
+  it('объект, который отвечает на любой ключ (прокси-заглушка), — не объект ядра', () => {
+    // Заглушка отвечает и на символы меток: признак чужого — только значения протокола.
+    const stubs = [
+      new Proxy({}, { get: () => () => undefined }),
+      new Proxy({}, { get: () => 'stub' }),
+      new Proxy({}, { get: () => null }),
+    ];
+    for (const stub of stubs) {
+      expect(() => assertOwnRuntime(stub, 'useLevel')).not.toThrow();
+      const app = createApp({ levels: () => ({ bound: boundLevel({ client: stub }) }) });
+      expect(app.bound.options.client).toBe(stub);
+      app.dispose();
+    }
+  });
+
   it('замороженное лицо не метится — и не считается чужим', () => {
     const frozen = Object.freeze({ value: 1 });
     markOwn(frozen, 'level');
@@ -190,6 +205,12 @@ const distApp = resolve(__dirname, '../../dist/app.js');
 /** Метки рантайма, по которым граница узнаёт объекты другой копии: приложение, фасад, лист. */
 const RUNTIME_MARKS = ['reformer.app', 'reformer.model', 'reformer.model-leaf'];
 
+/**
+ * Метка лица уровня прежней сборки: тогда у приложения и лица были отдельные метки со значением
+ * `true`, а теперь метка одна, и её значение — что это.
+ */
+const EARLIER_FACE_MARK = 'reformer.app-level';
+
 /** Текст модуля `dist` и его статических импортов из `dist` (чанки). */
 function bundleText(entry: string): string {
   const seen = new Set<string>();
@@ -219,9 +240,12 @@ function distSkipReason(): string | undefined {
   if (!existsSync(distModel) || !existsSync(distApp)) return 'dist не собран';
   const text = bundleText(distApp) + bundleText(distModel);
   const missing = RUNTIME_MARKS.filter((mark) => !hasMark(text, mark));
-  return missing.length === 0
-    ? undefined
-    : `dist собран до меток рантайма (${missing.join(', ')}) — пересоберите пакет`;
+  if (missing.length > 0) {
+    return `dist собран до меток рантайма (${missing.join(', ')}) — пересоберите пакет`;
+  }
+  return hasMark(text, EARLIER_FACE_MARK)
+    ? 'dist собран с прежними метками приложения — пересоберите пакет'
+    : undefined;
 }
 
 const skipDist = distSkipReason();
