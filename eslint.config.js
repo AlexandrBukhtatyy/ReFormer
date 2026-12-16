@@ -104,10 +104,21 @@ const BRIDGE_MESSAGE =
   '/app, /i18n…), а не относительным импортом: иначе в dist мост делит чанк с рантаймом, и ремоут ' +
   'микрофронтенда вшивает вторую копию ядра. Относительно — только типы (import type) и ' +
   'platforms/environment.';
+/**
+ * Корень `@reformer/core` — форма целиком: мост его не импортирует, иначе ремоут без форм выносил
+ * бы общим модулем и её (страж по dist — tests/model/subpath-single-runtime.test.ts). Типы можно.
+ */
+const NO_CORE_ROOT = {
+  name: '@reformer/core',
+  allowTypeImports: true,
+  message:
+    'Мост не импортирует корень @reformer/core (форму целиком): значения — из узких входов ' +
+    '(@reformer/core/model, /app, /render…), гард ноды — по её метке вида.',
+};
 const BRIDGES = {
-  react: { paths: [], patterns: [NO_VUE, NO_ANGULAR] },
-  vue: { paths: NO_REACT_PATHS, patterns: [NO_ANGULAR] },
-  angular: { paths: NO_REACT_PATHS, patterns: [NO_VUE] },
+  react: { paths: [NO_CORE_ROOT], patterns: [NO_VUE, NO_ANGULAR] },
+  vue: { paths: [NO_CORE_ROOT, ...NO_REACT_PATHS], patterns: [NO_ANGULAR] },
+  angular: { paths: [NO_CORE_ROOT, ...NO_REACT_PATHS], patterns: [NO_VUE] },
 };
 const BRIDGE_TESTS = ['**/*.test.ts', '**/*.test.tsx', '**/*.type-test.ts'];
 /** Глубина каталога внутри моста → сколько `../` выводят из него. */

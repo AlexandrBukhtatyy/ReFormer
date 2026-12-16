@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import type { FormArray, FormControl, ValidationIssue } from '../../../form/types/index';
-import { isFormArray } from '@reformer/core';
 import { useLocalized } from '../i18n/hooks';
 import type { FieldControlState, ArrayControlState } from './types';
 import {
@@ -9,6 +8,18 @@ import {
   type SignalConfig,
   type ExtractSignalValues,
 } from './useSignalSubscription';
+
+/**
+ * Метка вида ноды формы — та же, что у гардов ядра (`isFormArray`), и общая для копий рантайма
+ * (`Symbol.for`). Мост сверяет её сам: гард живёт в корне `@reformer/core` — форме целиком, и ради
+ * одной проверки мост тянул бы корень, а ремоуту микрофронтенда пришлось бы выносить его общим
+ * модулем, даже если формы у него нет.
+ */
+const NODE_KIND = Symbol.for('@reformer/core/form-node-kind');
+
+/** Массив под-форм — по метке вида, как `isFormArray`. */
+const isArrayNode = (control: object): control is FormArray<object> =>
+  (control as Record<symbol, unknown>)[NODE_KIND] === 'array';
 
 /**
  * Снимок с другими `componentProps` (раскрытыми по локали). Остальные поля читаются из исходного
@@ -419,7 +430,7 @@ export function useFormControl(
   /* eslint-disable react-hooks/rules-of-hooks */
   const state = !control
     ? useEmptyControl()
-    : isFormArray(control)
+    : isArrayNode(control)
       ? useArrayControl(control)
       : useFieldControl(control);
   /* eslint-enable react-hooks/rules-of-hooks */

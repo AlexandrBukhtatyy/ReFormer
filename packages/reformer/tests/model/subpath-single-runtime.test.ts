@@ -219,5 +219,18 @@ const shown = (file: string): string => file.slice(file.lastIndexOf('dist')).spl
       // Контроль: мост React берёт рантайм голым спецификатором (модель, локализация, привязка поля).
       expect([...used]).toEqual(expect.arrayContaining(['./model', './i18n', './render']));
     });
+
+    it('мосты не импортируют корень @reformer/core: корень — форма целиком', () => {
+      // Ремоут выносит общим модулем ровно те входы, которые импортирует мост. Корень потянул бы
+      // форму целиком и в ремоут без форм.
+      const root: string[] = [];
+      for (const subpath of BRIDGES) {
+        const file = entries.get(subpath);
+        if (file !== undefined && existsSync(file) && closure(file).bare.has('@reformer/core')) {
+          root.push(subpath);
+        }
+      }
+      expect(root).toEqual([]);
+    });
   }
 );
