@@ -137,6 +137,25 @@ describe("coalesce: 'command' — шаг на команду", () => {
     app.dispose();
   });
 
+  it('запись сразу после вызова асинхронной команды, в том же такте, — уже не её шаг', async () => {
+    const app = docApp();
+    const gate = deferred<string>();
+    const loading = app.doc.load(gate.promise);
+    app.model.doc.body = 'Руками';
+    app.doc.rename('Отчёт'); // и следующая команда того же такта — свой шаг
+
+    expect(app.doc.history.depth.value).toBe(3);
+    gate.resolve('С сервера');
+    await loading;
+    expect(app.doc.history.depth.value).toBe(4);
+    app.doc.history.undo();
+    app.doc.history.undo();
+    expect(app.model.get().doc).toEqual({ title: 'Загрузка', body: 'Руками' });
+    app.doc.history.undo();
+    expect(app.model.get().doc).toEqual({ title: 'Загрузка', body: '' });
+    app.dispose();
+  });
+
   it('команда, бросившая исключение, закрывает свой шаг', () => {
     const app = docApp();
     expect(() => app.doc.fail()).toThrow('команда');

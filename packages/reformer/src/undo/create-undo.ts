@@ -18,7 +18,7 @@
  */
 
 import { batch, computed, effect, type ReadonlySignal, type Signal } from '@preact/signals-core';
-import { appLinkOf } from '../levels/app-link';
+import { activeCommandId, appLinkOf } from '../levels/app-link';
 import type { CommandEvent } from '../levels/trace';
 import { containerNodeOf } from '../model/model-signals-proxy';
 import { OwnedSignal } from '../model/owned-signal';
@@ -35,7 +35,8 @@ import { isSignal } from '../signals';
  * - `'command'` — записи одной внешней команды уровня приложения (`ctx.command`) — один шаг, даже
  *   если их несколько в одном тике; вне команд — как `'tick'`. Шаг команды — её синхронная часть:
  *   записи после `await` внутри асинхронной команды идут своими шагами, как и вложенная команда,
- *   вызванная после `await`, не получает родителя. Нужно приложение: `app` в опциях либо отмена,
+ *   вызванная после `await`, не получает родителя; запись сразу после вызова асинхронной команды,
+ *   в том же тике, — уже не её шаг. Нужно приложение: `app` в опциях либо отмена,
  *   созданная в `setup` или `onStart` уровня, в правилах или плагине приложения.
  * - число — окно в миллисекундах: запись позже предыдущей меньше чем на окно сливается с ней
  *   (набор текста). Время — по часам окружения приложения (`env.clock`), без приложения —
@@ -237,8 +238,14 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
   /** Ключ окна по времени и время последней записи в нём. */
   let windowKey: object | undefined;
   let lastAt = 0;
-  /** Внешняя команда, синхронная часть которой выполняется сейчас. */
+  /**
+   * Внешняя команда приложения, начатая последней: её ключ действует, пока идёт синхронная часть
+   * команд ({@link activeCommandId}). Конец синхронной части асинхронной команды событием не
+   * отмечен — запись сразу после её вызова, в том же такте, уже не её.
+   */
   let command: number | undefined;
+  /** Команда закончилась (`end`, `error`), а её записи внутри внешнего `batch` ещё учитываются. */
+  let closing = false;
   /** Ключ идущей транзакции. */
   let transactionKey: object | undefined;
   /** Отмена не снята: снятая не отменяет и не возвращает. */
@@ -258,7 +265,9 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
       lastAt = now;
       return windowKey;
     }
-    return command ?? writeSpan();
+    return command !== undefined && (closing || activeCommandId() !== undefined)
+      ? command
+      : writeSpan();
   };
 
   /** Поддерево сменило значение: записать прежнее шагом либо слить с вершиной. */
@@ -334,14 +343,11 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
           if (event.type !== 'command') return;
           const { id, parent, phase } = event as CommandEvent;
           if (parent !== undefined) return;
+          // Записи до начала команды — с прежним ключом, записи до её конца — с её собственным.
+          closing = phase !== 'start';
           catchUp();
-          if (phase === 'start') {
-            command = id;
-            // Синхронная часть закончилась: у асинхронной команды `end` придёт позже.
-            queueMicrotask(() => {
-              if (command === id) command = undefined;
-            });
-          } else if (command === id) command = undefined;
+          closing = false;
+          command = phase === 'start' ? id : undefined;
         })
       : undefined;
 

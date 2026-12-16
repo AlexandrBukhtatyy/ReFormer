@@ -9,6 +9,7 @@
  * @module levels/trace
  */
 
+import { activeCommandId, enterCommand } from './app-link';
 import type { CommandCall, CommandTrace } from './context';
 import { isThenable } from './thenable';
 
@@ -45,8 +46,6 @@ export interface CommandEvent {
 
 /** Номер последнего вызова команды в рантайме. */
 let commandCount = 0;
-/** Номер команды, синхронная часть которой выполняется сейчас: родитель вложенных. */
-let activeCommand: number | undefined;
 
 /**
  * Трассировка команд со стоком событий — то, что контейнер приложения передаёт строителю уровня
@@ -70,19 +69,21 @@ let activeCommand: number | undefined;
 export function commandTracer(send: (event: CommandEvent) => void): CommandTrace {
   return <R>(call: CommandCall, run: () => R): R => {
     const id = ++commandCount;
-    const parent = activeCommand;
+    // Выполняемую команду ведёт модуль связи: по ней инструменты (отмена) узнают конец синхронной
+    // части асинхронной команды, которого событие не отмечает.
+    const parent = activeCommandId();
     const event = { type: 'command', id, parent, ...call } as const;
     send({ ...event, phase: 'start' });
-    activeCommand = id;
+    enterCommand(id);
     let result: R;
     try {
       result = run();
     } catch (error) {
-      activeCommand = parent;
+      enterCommand(parent);
       send({ ...event, phase: 'error', error });
       throw error;
     }
-    activeCommand = parent;
+    enterCommand(parent);
     if (!isThenable(result)) {
       send({ ...event, phase: 'end' });
       return result;
