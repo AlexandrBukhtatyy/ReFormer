@@ -7,8 +7,8 @@
  *   сдвинутых строк: вставка в конец длинного массива не обходит все его строки.
  *
  * Сложность проверяется счётом, а не временем: число пересчётов пути и идентичность массива узлов
- * от машины не зависят. Замер времени — грубая страховка с порогом в разы выше ожидаемого, она ловит
- * только возврат квадратичной стоимости.
+ * от машины не зависят. Время операций меряет бенч `tests/perf/array-cost.bench.ts` (`npm run bench`):
+ * под покрытием и на медленном раннере порог времени падал бы случайно.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -169,45 +169,5 @@ describe('массив модели — пути пересчитываются 
 
     expect(rebase).toHaveBeenCalledTimes(2);
     expectPathsInPlace(model);
-  });
-});
-
-describe('массив модели — время операций (страховка от квадратичной стоимости)', () => {
-  // Замер на рабочей машине в разработке: 50 000 push — около 0.35 с (с копией массива на каждый
-  // push было около 7 с), 1 000 insertAt у конца массива из 20 000 строк — около 0.3 с (с пересчётом
-  // путей всех строк — около 4.5 с). Порог — с запасом на медленный раннер под покрытием.
-  const PUSHES = 50_000;
-  const ROWS = 20_000;
-  const INSERTS = 1_000;
-  const BUDGET_MS = 2_500;
-
-  const elapsed = (run: () => void): number => {
-    const start = performance.now();
-    run();
-    return performance.now() - start;
-  };
-
-  it(`${PUSHES} push укладываются в бюджет`, () => {
-    const { model } = arrayModel(0);
-
-    const time = elapsed(() => {
-      for (let index = 0; index < PUSHES; index++) model.items.push({ id: index, title: '' });
-    });
-
-    expect(model.items.length).toBe(PUSHES);
-    expect(time).toBeLessThan(BUDGET_MS);
-  });
-
-  it(`${INSERTS} insertAt у конца массива из ${ROWS} строк укладываются в бюджет`, () => {
-    const { model } = arrayModel(ROWS);
-
-    const time = elapsed(() => {
-      for (let index = 0; index < INSERTS; index++) {
-        model.items.insertAt(model.items.length - 1, { id: ROWS + index, title: '' });
-      }
-    });
-
-    expect(model.items.length).toBe(ROWS + INSERTS);
-    expect(time).toBeLessThan(BUDGET_MS);
   });
 });
