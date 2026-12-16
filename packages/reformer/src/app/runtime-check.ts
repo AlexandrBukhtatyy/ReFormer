@@ -59,11 +59,27 @@ function foreignKind(value: unknown): 'app' | 'level' | 'model' | undefined {
 /**
  * Проверить, что приложение, лицо уровня или объект модели создан этой копией ядра.
  *
+ * Граница рантайма для привязок фреймворков и мостов микрофронтенда: провайдер получает
+ * приложение хоста, а ремоут, по ошибке вшивший свою копию ядра, работал бы с ним молча и неверно.
+ * Проверка у границы превращает это в ошибку `FOREIGN_RUNTIME` с подсказкой. Привязки ядра
+ * (`AppProvider`, `useLevel`) зовут её сами; своя привязка или своя точка монтирования зовёт её
+ * тем же способом.
+ *
  * @param value - Проверяемое значение; не объект ядра — проходит.
  * @param where - Где получено значение: в сообщении об ошибке.
  * @throws LevelError `FOREIGN_RUNTIME` — значение создано другой копией ядра.
  *
- * @internal
+ * @example
+ * ```typescript
+ * import { assertOwnRuntime, type AppState } from '@reformer/core/app';
+ *
+ * export function mount(element: HTMLElement, { app }: { app: AppState }) {
+ *   assertOwnRuntime(app, 'billing: mount'); // ремоут со своей копией ядра — FOREIGN_RUNTIME
+ *   return render(element, app);
+ * }
+ * ```
+ *
+ * @group App
  */
 export function assertOwnRuntime(value: unknown, where: string): void {
   const kind = foreignKind(value);

@@ -237,9 +237,12 @@ export function ownedByScope(stop: () => void): () => void {
 /**
  * Выполнить `fn` без текущей области и без владельца: созданное внутри никому не принадлежит. Так
  * выполняется колбэк `scope.effect` — его повторные запуски идут вне `run`, и первый не должен
- * отличаться от них.
+ * отличаться от них. Так же собирается локальный уровень в две фазы (`app.prepare`): до
+ * подключения его не держит ни одна область.
+ *
+ * @internal
  */
-function runWithoutScope<R>(fn: () => R): R {
+export function runWithoutScope<R>(fn: () => R): R {
   return withActive(undefined, undefined, fn);
 }
 

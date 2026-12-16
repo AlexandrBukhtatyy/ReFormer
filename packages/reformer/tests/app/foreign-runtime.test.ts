@@ -19,6 +19,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createApp } from '../../src/app/create-app';
+import { assertOwnRuntime as publicCheck } from '../../src/app/index';
 import { assertOwnRuntime, markOwn } from '../../src/app/runtime-check';
 import { defineLevel } from '../../src/levels/define-level';
 import { createModel } from '../../src/model/create-model';
@@ -155,6 +156,8 @@ describe('FOREIGN_RUNTIME — app.create и привязки', () => {
     expect(() => assertOwnRuntime(foreignApp, 'AppProvider')).toThrow(
       /FOREIGN_RUNTIME: AppProvider: приложение из другой копии/
     );
+    // Своей привязке и точке монтирования проверку отдаёт вход @reformer/core/app.
+    expect(publicCheck).toBe(assertOwnRuntime);
   });
 
   it('объект, который отвечает на любой ключ (прокси-заглушка), — не объект ядра', () => {

@@ -138,6 +138,10 @@ export interface LevelContext<Deps = Record<string, never>> {
    * эта: команда, вызванная после `await` внутри другой, родителя не получает — без `AsyncContext`
    * контекст вызова через `await` не переносится. Вне приложения команда — просто вызов.
    *
+   * Команда помечена: привязки фреймворков (`useLevel`) отдают её как есть и не подписывают на неё
+   * компонент, а функцию лица, объявленную без `ctx.command` (`t`, `can`), считают чтением всего
+   * лица.
+   *
    * @param name - Имя команды в трассе.
    * @param fn - Тело команды.
    * @param options - `batch: true` — выполнить в `batch`.
@@ -379,6 +383,12 @@ export interface StateEntry {
 }
 
 /**
+ * Метка команды уровня ({@link LevelContext.command}) — общая для копий ядра (`Symbol.for`):
+ * привязки фреймворков узнают по ней команды лица и не подписывают на них компонент.
+ */
+const COMMAND_MARK = Symbol.for('reformer.command');
+
+/**
  * Записать значение из снимка: `undefined` после `parse` — значение не годится.
  *
  * @internal
@@ -559,12 +569,17 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
       states.set(name, entry);
     },
     command(name, fn, options) {
-      const call = (args: Parameters<typeof fn>) => within(() => fn(...args));
-      const run = options?.batch ? (args: Parameters<typeof fn>) => batch(() => call(args)) : call;
-      return (...args) => {
+      const invoke = (args: Parameters<typeof fn>) => within(() => fn(...args));
+      const run = options?.batch
+        ? (args: Parameters<typeof fn>) => batch(() => invoke(args))
+        : invoke;
+      const call = (...args: Parameters<typeof fn>): ReturnType<typeof fn> => {
         const trace = host.trace;
         return trace ? trace({ level: key, name, args }, () => run(args)) : run(args);
       };
+      // Метка команды: привязки фреймворков отдают команды как есть, а чтение другой функции
+      // лица (`t`, `can`) подписывает компонент на лицо целиком.
+      return Object.defineProperty(call, COMMAND_MARK, { value: true });
     },
     target(target, read, fallback) {
       context.onStart(() => {

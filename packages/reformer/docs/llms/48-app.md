@@ -50,6 +50,11 @@
   микрофронтенда в области приложения. Зависимости — только из уровней приложения. Запущенное
   приложение сразу стартует его. В снимок (раздел `local`) попадает только с `key`. Снимается
   своим `dispose()` и вместе с приложением.
+- **Локальный уровень в две фазы** — `app.prepare(spec, { key })` для привязок фреймворков, у
+  которых компонент собирается в рендере, а монтируется позже. `prepare` выполняет только чистый
+  `setup`: уровня нет в обзоре, снимке и событиях, он не стартует и никем не удерживается —
+  экземпляр, выброшенный двойным рендером `StrictMode`, уходит сборщику мусора. `attach()` после
+  монтирования подключает его, как `create`. На сервере уровень подключается сразу.
 - **Плагины** — `{ name, setup(app, on) }`: подключаются до первой загрузки и старта и получают
   события — команды уровней, локальные уровни, гидратацию, дочерние приложения и их события.
 - **Дочернее приложение** — `createApp({ parent })`: микрофронтенд со своим приложением.
@@ -78,6 +83,7 @@ app.snapshot({ for?: 'ssr' | 'devtools' }): AppSnapshot;
 app.hydrate(snapshot: AppSnapshot): void;
 app.start(): () => void;                      // остановка; повторный вызов ничего не делает
 app.create(spec, { key? }): F & { dispose(): void };
+app.prepare(spec, { key? }): { face: F & { dispose(): void }; attach(): void }; // в две фазы
 app.get(token): F | undefined;                // лицо уровня по токену: своё, затем родителя
 app.inspect(): AppInspection;                 // status, starts, ssr, hydrated, levels[], children[]
 app.dispose(): void;
@@ -97,6 +103,7 @@ readSnapshot(id?): AppSnapshot | undefined;            // клиент: проч
 encodeSnapshot(snapshot): unknown;                     // свой транспорт: для JSON.stringify
 decodeSnapshot(encoded): AppSnapshot | undefined;      // undefined — другая версия формата
 interface Register {}                         // тип приложения для useApp(): declare module
+assertOwnRuntime(value, where): void;         // граница рантайма: объект другой копии — FOREIGN_RUNTIME
 ```
 
 Ошибки сборки — `Error` с кодом (`error.code`). Собранное до ошибки снимается в обратном порядке.
@@ -156,8 +163,9 @@ interface Register {}                         // тип приложения д�
 модулем: Module Federation (`shared: { singleton: true }`), import map или `externals`. Две копии
 ядра не видят реестров друг друга, и всё ломается молча, поэтому граница ловит чужие объекты явно:
 `createApp` (модель, родитель, объекты модели и лица уровней в опциях), `app.create` (опции
-уровня) и привязки фреймворков бросают `FOREIGN_RUNTIME`. Копии на странице показывает
-`checkRuntime()` из `@reformer/form-registry/guard`.
+уровня) и привязки фреймворков бросают `FOREIGN_RUNTIME`. Своя точка монтирования ремоута
+проверяет приложение хоста тем же способом — `assertOwnRuntime(app, 'billing: mount')`. Копии на
+странице показывает `checkRuntime()` из `@reformer/form-registry/guard`.
 
 **Модель хоста не растёт.** Ремоут не встраивает поддерево в модель хоста: у каждого микрофронтенда
 своя модель, модель хоста держит только общее.

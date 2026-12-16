@@ -7,8 +7,10 @@
  *   между уровнями, зависимости по ключу токена (ошибки `MISSING_DEP`, `AMBIGUOUS_DEP`,
  *   `DUPLICATE_ID`, `CYCLE`, `RESERVED_KEY`, `ASYNC_SETUP`, `LEVEL_SETUP_FAILED`), общий
  *   жизненный цикл, снимок (`app.snapshot`) и гидратация (`initialState`, `app.hydrate`),
- *   локальные уровни (`app.create`), обзор (`app.inspect`), лицо по токену (`app.get`) и плагины
- *   с событиями команд (`AppPlugin`, `AppEvent`).
+ *   локальные уровни (`app.create`, в две фазы — `app.prepare`), обзор (`app.inspect`), лицо по
+ *   токену (`app.get`) и плагины с событиями команд (`AppPlugin`, `AppEvent`).
+ * - `assertOwnRuntime(value, where)` — граница рантайма для своих привязок и точек монтирования
+ *   микрофронтенда: объект другой копии ядра — `FOREIGN_RUNTIME`.
  * - `Register` — тип приложения для привязок фреймворков: `declare module '@reformer/core/app'`;
  *   `RegisteredApp` — тип из регистрации.
  *
@@ -55,6 +57,7 @@ export type {
   AppState,
   LevelFaces,
   ModelValueOf,
+  PreparedLevel,
   Register,
   RegisteredApp,
 } from './types';
@@ -70,3 +73,4 @@ export type { PersistSignalOptions } from '../levels/persist-signal';
 export { webStorage } from '../levels/storage';
 export type { StorageAdapter } from '../levels/storage';
 export { decodeSnapshot, encodeSnapshot, readSnapshot, serializeSnapshot } from './snapshot-codec';
+export { assertOwnRuntime } from './runtime-check';

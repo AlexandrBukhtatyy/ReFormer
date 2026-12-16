@@ -9759,7 +9759,9 @@ decodeSnapshot(encoded): AppSnapshot | undefined; // обратно; друга�
 - **`ctx.command`** в приложении идёт через трассировку: события `start`, `end`, `error` с номером
   вызова и родителем. У асинхронной команды `end` и `error` приходят по итогу её промиса. Родитель —
   внешняя команда, в синхронной части которой вызвана эта: команда после `await` родителя не
-  получает (без `AsyncContext` контекст вызова через `await` не переносится).
+  получает (без `AsyncContext` контекст вызова через `await` не переносится). Команда помечена:
+  привязки фреймворков (`useLevel`) отдают её как есть, а функцию лица без `ctx.command` (`t`,
+  `can`) считают чтением всего лица — компонент перерисуется при любой смене его сигналов.
 - **`ctx.onLoad`** получает `{ signal, hydrated }`. `hydrated` — уровень собран со снимком: его
   состояние уже из снимка, и загружать ли ещё раз, решает уровень (ресурс с данными из снимка тот
   же ключ не грузит). С `createLevel(spec, { env: { ssr: true } })` выполняется только `onLoad`.
@@ -10073,6 +10075,11 @@ profile.dispose(); // отменяет загрузку, если она ещё 
   микрофронтенда в области приложения. Зависимости — только из уровней приложения. Запущенное
   приложение сразу стартует его. В снимок (раздел `local`) попадает только с `key`. Снимается
   своим `dispose()` и вместе с приложением.
+- **Локальный уровень в две фазы** — `app.prepare(spec, { key })` для привязок фреймворков, у
+  которых компонент собирается в рендере, а монтируется позже. `prepare` выполняет только чистый
+  `setup`: уровня нет в обзоре, снимке и событиях, он не стартует и никем не удерживается —
+  экземпляр, выброшенный двойным рендером `StrictMode`, уходит сборщику мусора. `attach()` после
+  монтирования подключает его, как `create`. На сервере уровень подключается сразу.
 - **Плагины** — `{ name, setup(app, on) }`: подключаются до первой загрузки и старта и получают
   события — команды уровней, локальные уровни, гидратацию, дочерние приложения и их события.
 - **Дочернее приложение** — `createApp({ parent })`: микрофронтенд со своим приложением.
@@ -10101,6 +10108,7 @@ app.snapshot({ for?: 'ssr' | 'devtools' }): AppSnapshot;
 app.hydrate(snapshot: AppSnapshot): void;
 app.start(): () => void;                      // остановка; повторный вызов ничего не делает
 app.create(spec, { key? }): F & { dispose(): void };
+app.prepare(spec, { key? }): { face: F & { dispose(): void }; attach(): void }; // в две фазы
 app.get(token): F | undefined;                // лицо уровня по токену: своё, затем родителя
 app.inspect(): AppInspection;                 // status, starts, ssr, hydrated, levels[], children[]
 app.dispose(): void;
@@ -10120,6 +10128,7 @@ readSnapshot(id?): AppSnapshot | undefined;            // клиент: проч
 encodeSnapshot(snapshot): unknown;                     // свой транспорт: для JSON.stringify
 decodeSnapshot(encoded): AppSnapshot | undefined;      // undefined — другая версия формата
 interface Register {}                         // тип приложения для useApp(): declare module
+assertOwnRuntime(value, where): void;         // граница рантайма: объект другой копии — FOREIGN_RUNTIME
 ```
 
 Ошибки сборки — `Error` с кодом (`error.code`). Собранное до ошибки снимается в обратном порядке.
@@ -10179,8 +10188,9 @@ interface Register {}                         // тип приложения д�
 модулем: Module Federation (`shared: { singleton: true }`), import map или `externals`. Две копии
 ядра не видят реестров друг друга, и всё ломается молча, поэтому граница ловит чужие объекты явно:
 `createApp` (модель, родитель, объекты модели и лица уровней в опциях), `app.create` (опции
-уровня) и привязки фреймворков бросают `FOREIGN_RUNTIME`. Копии на странице показывает
-`checkRuntime()` из `@reformer/form-registry/guard`.
+уровня) и привязки фреймворков бросают `FOREIGN_RUNTIME`. Своя точка монтирования ремоута
+проверяет приложение хоста тем же способом — `assertOwnRuntime(app, 'billing: mount')`. Копии на
+странице показывает `checkRuntime()` из `@reformer/form-registry/guard`.
 
 **Модель хоста не растёт.** Ремоут не встраивает поддерево в модель хоста: у каждого микрофронтенда
 своя модель, модель хоста держит только общее.
@@ -11101,6 +11111,35 @@ export interface AppApi {
    */
   create<F extends object>(spec: LevelSpec<F>, options?: { readonly key?: string }): Store<F>;
   /**
+   * Локальный уровень в две фазы — для привязок фреймворков, у которых компонент собирается в
+   * рендере, а монтируется позже (`useAppLevel` в React).
+   *
+   * - `prepare` выполняет чистый `setup`: уровень собран, но приложение о нём не знает — его нет в
+   *   обзоре, снимке и событиях, он не стартует. Неподключённый экземпляр, который выбросил
+   *   фреймворк (двойной рендер `StrictMode`), ничего не держит и уходит сборщику мусора.
+   * - `attach()` после монтирования подключает его, как `create`: в обзор, снимок (с `key`) и
+   *   события; запущенное приложение сразу стартует его. Повторный вызов ничего не делает.
+   * - `face.dispose()` снимает уровень — и подключённый, и нет.
+   *
+   * На сервере эффектов нет, поэтому там уровень подключается сразу и начинает первую загрузку.
+   * С `key`, пока приложение не запускалось, состояние берётся из `initialState`.
+   *
+   * @param spec - Спецификация уровня.
+   * @param options - `key` — ключ в снимке.
+   * @returns Лицо уровня и подключение к приложению.
+   *
+   * @example
+   * ```typescript
+   * const prepared = app.prepare(filtersLevel(), { key: 'filters' }); // в рендере: только setup
+   * prepared.attach(); // после монтирования: в приложении, onStart — если оно запущено
+   * prepared.face.dispose(); // при размонтировании
+   * ```
+   */
+  prepare<F extends object>(
+    spec: LevelSpec<F>,
+    options?: { readonly key?: string }
+  ): PreparedLevel<F>;
+  /**
    * Лицо уровня приложения по токену: определению или абстрактному токену (`provides`). Нет у
    * приложения — ищется у родителя (`parent`).
    *
@@ -11815,6 +11854,40 @@ const byPair: ArrayRowKey<Rate> = (rate) => `${rate.from}:${rate.to}`;
 ```
 
 _Source: src/model/types.ts_
+
+### assertOwnRuntime
+
+**Kind:** `function`
+
+Проверить, что приложение, лицо уровня или объект модели создан этой копией ядра.
+
+Граница рантайма для привязок фреймворков и мостов микрофронтенда: провайдер получает
+приложение хоста, а ремоут, по ошибке вшивший свою копию ядра, работал бы с ним молча и неверно.
+Проверка у границы превращает это в ошибку `FOREIGN_RUNTIME` с подсказкой. Привязки ядра
+(`AppProvider`, `useLevel`) зовут её сами; своя привязка или своя точка монтирования зовёт её
+тем же способом.
+
+**Signature:**
+```typescript
+export function assertOwnRuntime(value: unknown, where: string): void
+```
+
+**Parameters:**
+- `value` — - Проверяемое значение; не объект ядра — проходит.
+- `where` — - Где получено значение: в сообщении об ошибке.
+
+**Examples:**
+
+```typescript
+import { assertOwnRuntime, type AppState } from '@reformer/core/app';
+
+export function mount(element: HTMLElement, { app }: { app: AppState }) {
+  assertOwnRuntime(app, 'billing: mount'); // ремоут со своей копией ядра — FOREIGN_RUNTIME
+  return render(element, app);
+}
+```
+
+_Source: src/app/runtime-check.ts_
 
 ### AsyncResourceAction
 
@@ -17161,6 +17234,10 @@ export interface LevelContext<Deps = Record<string, never>> {
    * эта: команда, вызванная после `await` внутри другой, родителя не получает — без `AsyncContext`
    * контекст вызова через `await` не переносится. Вне приложения команда — просто вызов.
    *
+   * Команда помечена: привязки фреймворков (`useLevel`) отдают её как есть и не подписывают на неё
+   * компонент, а функцию лица, объявленную без `ctx.command` (`t`, `can`), считают чтением всего
+   * лица.
+   *
    * @param name - Имя команды в трассе.
    * @param fn - Тело команды.
    * @param options - `batch: true` — выполнить в `batch`.
@@ -19668,6 +19745,27 @@ export interface PhoneValidatorOptions extends RuleOptions {
 ```
 
 _Source: src/form/validators/phone.ts_
+
+### PreparedLevel
+
+**Kind:** `interface`
+
+Локальный уровень, собранный, но ещё не подключённый к приложению ({@link AppApi.prepare}).
+
+**Signature:**
+```typescript
+export interface PreparedLevel<F extends object> {
+  /** Лицо уровня с `dispose()`: снимает уровень, подключённый или нет. */
+  readonly face: Store<F>;
+  /**
+   * Подключить уровень к приложению: в обзор, снимок (с `key`) и события плагинов; запущенное
+   * приложение сразу стартует его. Повторный вызов и вызов после снятия ничего не делают.
+   */
+  attach(): void;
+}
+```
+
+_Source: src/app/types.ts_
 
 ### primaryIssue
 

@@ -5,7 +5,8 @@
  * - Модель выводится из начального объекта и из готовой модели; `levels` получает ту же модель.
  * - Лица уровней — поля приложения с типом лица; чужого ключа нет.
  * - `with` типизирует лица зависимостей опций, `rules` получает модель и лица уровней.
- * - `app.get(token)` — лицо токена или `undefined`, `app.create(spec)` — лицо со снятием.
+ * - `app.get(token)` — лицо токена или `undefined`, `app.create(spec)` — лицо со снятием,
+ *   `app.prepare(spec)` — то же лицо и подключение.
  * - `RegisteredApp` — тип из регистрации, без неё — общий `AppState`.
  * - Конкретное приложение годится там, где ждут `AppState` (плагины, привязки).
  * - Родитель — любое приложение; `settled` принимает только `timeout`; события детей типизированы.
@@ -25,6 +26,7 @@ import type {
   AppSnapshot,
   AppState,
   LevelFaces,
+  PreparedLevel,
   RegisteredApp,
 } from '../../src/app/types';
 import { defineLevel } from '../../src/levels/define-level';
@@ -105,6 +107,11 @@ export function appTypeChecks(snapshot: AppSnapshot): void {
   expectTypeOf(app.get(counterLevel)?.count).toEqualTypeOf<ReadonlySignal<number> | undefined>();
   const local = app.create(reportLevel({ title: () => 'x' }), { key: 'report' });
   expectTypeOf(local).toEqualTypeOf<Store<{ title: ReadonlySignal<string> }>>();
+  // В две фазы: лицо то же, подключение — без аргументов.
+  const prepared = app.prepare(reportLevel({ title: () => 'x' }));
+  expectTypeOf(prepared).toEqualTypeOf<PreparedLevel<{ title: ReadonlySignal<string> }>>();
+  expectTypeOf(prepared.face).toEqualTypeOf<typeof local>();
+  expectTypeOf(prepared.attach).toEqualTypeOf<() => void>();
   // @ts-expect-error — снимок: v — 1
   app.hydrate({ v: 2 });
 

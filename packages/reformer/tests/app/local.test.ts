@@ -7,6 +7,9 @@
  * снимок локальный уровень попадает только с ключом; пока приложение со снимком не запускалось,
  * уровень с ключом читает состояние из снимка. Снимается своим `dispose()` и вместе с
  * приложением.
+ *
+ * `app.prepare` — тот же уровень в две фазы, для привязок фреймворков: сборка в рендере ничего не
+ * подключает и не запускает, подключение (`attach`) — после монтирования.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +19,7 @@ import type { AppEvent } from '../../src/app/types';
 import type { LevelContext } from '../../src/levels/context';
 import { defineLevel } from '../../src/levels/define-level';
 import { defineToken } from '../../src/levels/token';
+import { createScope } from '../../src/model/scope';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -269,5 +273,177 @@ describe('app.create — снимок', () => {
     expect(anonymous.query.value).toBe('own');
     app.hydrate({ v: 1 });
     expect(users.query.value).toBe('rewound');
+  });
+});
+
+describe('app.prepare — локальный уровень в две фазы', () => {
+  /** Приложение с журналом событий плагина. */
+  function appWithEvents(options: { start?: 'manual'; ssr?: boolean } = {}) {
+    const events: AppEvent[] = [];
+    const app = createApp({
+      levels: () => ({ locale: localeLevel() }),
+      plugins: [{ name: 'log', setup: (_app, on) => on((event) => void events.push(event)) }],
+      start: options.start,
+      env: { ssr: options.ssr ?? false },
+    });
+    return { app, events };
+  }
+
+  it('сборка без подключения: только setup — ни обзора, ни событий, ни старта, ни снимка', () => {
+    const log: string[] = [];
+    const { app, events } = appWithEvents();
+    const prepared = app.prepare(pageLevel(log)({ title: 'draft' }), { key: 'page' });
+    expect(log).toEqual(['setup page ru']);
+    expect(prepared.face.query.value).toBe('draft');
+    expect(app.inspect().levels.map((level) => level.key)).toEqual(['locale']);
+    expect(app.snapshot().local).toEqual({});
+    expect(events).toEqual([]);
+  });
+
+  it('attach в запущенном приложении — как create: обзор, событие, onStart; повтор — ничего', () => {
+    const log: string[] = [];
+    const { app, events } = appWithEvents();
+    const prepared = app.prepare(pageLevel(log)(), { key: 'page' });
+    prepared.attach();
+    prepared.attach();
+    expect(log).toEqual(['setup page ru', 'start page', 'load page']);
+    expect(events).toEqual([{ type: 'level', key: 'page', phase: 'created' }]);
+    expect(app.inspect().levels.map((level) => level.key)).toEqual(['locale', 'page']);
+    expect(app.snapshot().local).toEqual({ page: { query: '' } });
+  });
+
+  it('до подключения уровень не держит ни приложение, ни область, в которой его собрали', () => {
+    const log: string[] = [];
+    const app = createApp({ levels: () => ({ locale: localeLevel() }) });
+    const outer = createScope();
+    outer.run(() => app.prepare(pageLevel(log)()));
+    outer.dispose();
+    app.dispose();
+    // Неподключённый экземпляр (выброшенный двойным рендером StrictMode) никто не снимает: снимать
+    // в нём нечего, и сборщик мусора забирает его целиком.
+    expect(log).toEqual(['setup test/page@1 ru']);
+  });
+
+  it('attach до старта — уровень ждёт старта приложения вместе с остальными', () => {
+    const log: string[] = [];
+    const { app } = appWithEvents({ start: 'manual' });
+    const prepared = app.prepare(pageLevel(log)());
+    prepared.attach();
+    expect(log).toEqual(['setup test/page@1 ru']);
+    const stop = app.start();
+    expect(log.slice(1)).toEqual(['start test/page@1', 'load test/page@1']);
+    stop();
+  });
+
+  it('снятие до attach — только уровень: событий нет, attach после снятия ничего не делает', () => {
+    const log: string[] = [];
+    const { app, events } = appWithEvents();
+    const prepared = app.prepare(pageLevel(log)(), { key: 'page' });
+    prepared.face.dispose();
+    expect(log).toEqual(['setup page ru', 'own dispose page', 'dispose page']);
+    prepared.attach();
+    expect(log).toHaveLength(3);
+    expect(events).toEqual([]);
+    expect(app.inspect().levels).toHaveLength(1);
+  });
+
+  it('снятие после attach — как у create: событие disposed, уровень уходит из обзора', () => {
+    const log: string[] = [];
+    const { app, events } = appWithEvents();
+    const prepared = app.prepare(pageLevel(log)(), { key: 'page' });
+    prepared.attach();
+    prepared.face.dispose();
+    expect(log.slice(-3)).toEqual(['own dispose page', 'stop page', 'dispose page']);
+    expect(events.at(-1)).toEqual({ type: 'level', key: 'page', phase: 'disposed' });
+    expect(app.inspect().levels.map((level) => level.key)).toEqual(['locale']);
+  });
+
+  it('на сервере — подключён сразу и грузится, attach ничего не добавляет', () => {
+    const log: string[] = [];
+    const { app, events } = appWithEvents({ ssr: true });
+    const prepared = app.prepare(pageLevel(log)(), { key: 'page' });
+    expect(log).toEqual(['setup page ru', 'load page']);
+    expect(events).toEqual([{ type: 'level', key: 'page', phase: 'created' }]);
+    prepared.attach();
+    expect(events).toHaveLength(1);
+    expect(app.snapshot().local).toEqual({ page: { query: '' } });
+  });
+
+  it('с ключом до старта — состояние из initialState, как у create', () => {
+    const app = createApp({
+      levels: () => ({ locale: localeLevel() }),
+      initialState: { v: 1, local: { page: { query: 'server' } } },
+    });
+    const prepared = app.prepare(pageLevel([])(), { key: 'page' });
+    expect(prepared.face.query.value).toBe('server');
+  });
+
+  it('снятое приложение: prepare — ошибка, attach подготовленного — ничего', () => {
+    const log: string[] = [];
+    const app = createApp({ levels: () => ({ locale: localeLevel() }) });
+    const prepared = app.prepare(pageLevel(log)());
+    app.dispose();
+    prepared.attach();
+    expect(log).toEqual(['setup test/page@1 ru']);
+    expect(() => app.prepare(pageLevel(log)())).toThrow('приложение снято');
+  });
+
+  it('onStart бросил при attach — уровень снят, событие disposed, ошибка всплывает', () => {
+    const { app, events } = appWithEvents();
+    const failing = defineLevel({
+      id: 'test/failing@1',
+      setup(ctx) {
+        ctx.onStart(() => {
+          throw new Error('старт');
+        });
+        return {};
+      },
+    });
+    const prepared = app.prepare(failing());
+    expect(() => prepared.attach()).toThrow('старт');
+    expect(events.map((event) => event.type === 'level' && event.phase)).toEqual([
+      'created',
+      'disposed',
+    ]);
+    expect(app.inspect().levels.map((level) => level.key)).toEqual(['locale']);
+  });
+
+  it('замороженное лицо в production — исходный TypeError, собранный уровень снят', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const disposed = vi.fn();
+    const frozen = defineLevel({
+      id: 'test/frozen@1',
+      setup(ctx) {
+        ctx.onDispose(disposed);
+        return Object.freeze({});
+      },
+    });
+    const app = createApp();
+    expect(() => app.prepare(frozen())).toThrow(TypeError);
+    expect(disposed).toHaveBeenCalledTimes(1);
+    expect(app.inspect().levels).toEqual([]);
+  });
+});
+
+describe('команды уровня — метка для привязок фреймворков', () => {
+  it('ctx.command помечает функцию: Symbol.for(reformer.command); прочие функции лица — нет', () => {
+    const counter = defineLevel({
+      id: 'test/counter@1',
+      setup(ctx) {
+        const count = signal(0);
+        return {
+          count,
+          add: ctx.command('add', () => ++count.value),
+          twice: () => count.value * 2,
+        };
+      },
+    });
+    const app = createApp({ levels: () => ({ counter: counter() }) });
+    const mark = Symbol.for('reformer.command');
+    expect((app.counter.add as unknown as Record<symbol, unknown>)[mark]).toBe(true);
+    expect(mark in app.counter.twice).toBe(false);
+    // Метка не меняет вызов и не перечисляется.
+    expect(app.counter.add()).toBe(1);
+    expect(Object.keys(app.counter.add)).toEqual([]);
   });
 });

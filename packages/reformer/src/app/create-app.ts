@@ -19,7 +19,7 @@ import { cloneForHydration } from '../model/clone-for-hydration';
 import { rootByFacade } from '../model/model-value-proxy';
 import { runReplaying } from '../model/replay';
 import { deferredWritesSettled } from '../model/safe-effect';
-import { createScope, type Scope, type Store } from '../model/scope';
+import { createScope, runWithoutScope, type Scope, type Store } from '../model/scope';
 import type { Model } from '../model/types';
 import { canReadNodeEnvironment } from '../runtime-environment';
 import { buildLevel, levelError, type LevelError, type LevelInstance } from '../levels/context';
@@ -41,6 +41,7 @@ import type {
   AppSnapshot,
   AppState,
   ModelValueOf,
+  PreparedLevel,
 } from './types';
 
 /** Ключ правил приложения: в трассе команд, в снимке и в `ctx.key` правил. */
@@ -316,16 +317,18 @@ export function createApp<
   }
 
   /**
-   * Собрать уровень в области приложения: опции уровня проверяются на объекты другой копии ядра;
-   * бросивший `setup` — `LEVEL_SETUP_FAILED`. Пока приложение не запускалось, уровень с местом
-   * в снимке берёт оттуда своё состояние.
+   * Собрать уровень в области приложения (локальный — вне всякой области: до подключения его не
+   * держит никто, подключение регистрирует снятие само): опции уровня проверяются на объекты
+   * другой копии ядра; бросивший `setup` — `LEVEL_SETUP_FAILED`. Пока приложение не запускалось,
+   * уровень с местом в снимке берёт оттуда своё состояние.
    */
   const build = (
     key: string,
     where: string,
     spec: LevelSpec,
     deps: Readonly<Record<string, unknown>>,
-    slot?: Slot
+    slot?: Slot,
+    local?: boolean
   ): LevelInstance<object> => {
     const checked: LevelSpec = {
       ...spec,
@@ -333,9 +336,9 @@ export function createApp<
     };
     const snapshot = hydrating && slot ? (initial![slot[0]]?.[slot[1]] ?? NONE) : undefined;
     try {
-      return withAppLink(link, () =>
-        scope.run(() => buildLevel(checked, { key, deps, env, snapshot, trace }))
-      );
+      const make = (): LevelInstance<object> =>
+        buildLevel(checked, { key, deps, env, snapshot, trace });
+      return withAppLink(link, () => (local ? runWithoutScope(make) : scope.run(make)));
     } catch (error) {
       const code = (error as Partial<LevelError> | null)?.code;
       if (code === 'ASYNC_SETUP' || code === 'FOREIGN_RUNTIME') throw error;
@@ -603,6 +606,14 @@ export function createApp<
       spec: LevelSpec<F>,
       createOptions: { readonly key?: string } = {}
     ): Store<F> {
+      const prepared = app.prepare(spec, createOptions);
+      prepared.attach();
+      return prepared.face;
+    },
+    prepare<F extends object>(
+      spec: LevelSpec<F>,
+      prepareOptions: { readonly key?: string } = {}
+    ): PreparedLevel<F> {
       if (scope.disposed) {
         let message = 'app.create';
         if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
@@ -610,15 +621,16 @@ export function createApp<
         }
         throw new Error(`[@reformer/core] ${message}`);
       }
-      const snapshotKey = createOptions.key;
+      const snapshotKey = prepareOptions.key;
       const key = snapshotKey ?? spec.def.id;
       const slot: Slot | undefined = snapshotKey === undefined ? undefined : ['local', snapshotKey];
       const links = linksOf(key, spec, true);
-      const level = build(key, `app.create(${key})`, spec, facesOf(links), slot);
+      const level = build(key, `app.create(${key})`, spec, facesOf(links), slot, true);
       const entry: Entry = { key, slot, spec, level, deps: links, local: true };
-      locals.add(entry);
+      let detach = (): void => {};
       const teardown = (): void => {
-        if (!locals.delete(entry)) return;
+        // Не подключённый уровень приложение не знает: снять только его.
+        if (!locals.delete(entry)) return level.dispose();
         detach();
         stops.delete(level);
         try {
@@ -627,18 +639,30 @@ export function createApp<
           emit({ type: 'level', key, phase: 'disposed' });
         }
       };
-      const detach = scope.add(teardown);
-      emit({ type: 'level', key, phase: 'created' });
+      let face: Store<F>;
       try {
-        const face = attachDispose(level.face as F, teardown);
+        face = attachDispose(level.face as F, teardown);
         markOwn(face, 'level');
-        if (env.ssr) level.load();
-        else if (starts > 0) withAppLink(link, () => stops.set(level, level.start()));
-        return face;
       } catch (error) {
-        teardown();
+        level.dispose();
         throw error;
       }
+      const attach = (): void => {
+        if (locals.has(entry) || level.scope.disposed || scope.disposed) return;
+        locals.add(entry);
+        detach = scope.add(teardown);
+        emit({ type: 'level', key, phase: 'created' });
+        try {
+          if (env.ssr) level.load();
+          else if (starts > 0) withAppLink(link, () => stops.set(level, level.start()));
+        } catch (error) {
+          teardown();
+          throw error;
+        }
+      };
+      // На сервере эффектов нет: уровень сразу в приложении и начинает первую загрузку.
+      if (env.ssr) attach();
+      return { face, attach };
     },
     get<F extends object>(token: { readonly id: string }): F | undefined {
       const link = providerOf('app.get', token.id, { optional: token }, false);
