@@ -160,6 +160,14 @@ function setupRouter(
   const appliers = new Set<() => void>();
   /** Привязки, чьё поле сменилось в этом такте: их значения уйдут в адрес одной записью. */
   const changed = new Set<Binding>();
+  /**
+   * Снятие привязок. Снятый маршрутизатор снимает и их: привязка вне области (у одиночного
+   * маршрутизатора) иначе писала бы поле в адрес страницы и после снятия.
+   */
+  const unbinds = new Set<() => void>();
+  ctx.onDispose(() => {
+    for (const unbind of [...unbinds]) unbind();
+  });
   /** Номер последней навигации: прежняя, дождавшись, узнаёт, что её вытеснили. */
   let seq = 0;
   /** Сколько следующих событий истории — свои откаты и повторы «назад»: их пропустить. */
@@ -344,11 +352,14 @@ function setupRouter(
     const stop = watchField(field, () => {
       if (!env.ssr && changed.add(binding).size === 1) runOutsideEffect(flush);
     });
-    return ownedByScope(() => {
+    const unbind = (): void => {
       stop();
       appliers.delete(apply);
       changed.delete(binding);
-    });
+      unbinds.delete(unbind);
+    };
+    unbinds.add(unbind);
+    return ownedByScope(unbind);
   };
 
   const block = (blocker: NavigationBlocker): (() => void) => {

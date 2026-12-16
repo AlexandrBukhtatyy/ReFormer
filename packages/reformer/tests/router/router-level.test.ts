@@ -609,6 +609,24 @@ describe('bindQuery', () => {
     router.dispose();
   });
 
+  it('снятый маршрутизатор снимает привязки: поле, записанное до и после снятия, в адрес не идёт', async () => {
+    const { router, history } = setup('/users');
+    const page = signal(0);
+    const size = signal(10);
+    router.bindQuery('page', page, codecs.int, { default: 0 });
+    const scope = createScope();
+    scope.run(() => router.bindQuery('size', size, codecs.int, { default: 10 }));
+    page.value = 4;
+    router.dispose();
+    size.value = 20;
+    await flushMicrotasks();
+    expect(path(history.location())).toBe('/users');
+    scope.dispose();
+    page.value = 5;
+    await flushMicrotasks();
+    expect(path(history.location())).toBe('/users');
+  });
+
   it('поле модели приложения: rules привязывают, гидратация адрес не пишет', async () => {
     const make = (url: string, initialState?: AppSnapshot) =>
       createApp({
