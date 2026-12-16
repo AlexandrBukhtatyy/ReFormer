@@ -16,8 +16,16 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { StrictMode, createElement, startTransition, useState, type ReactNode } from 'react';
-import { renderToString } from 'react-dom/server';
+import {
+  StrictMode,
+  Suspense,
+  createElement,
+  startTransition,
+  use,
+  useState,
+  type ReactNode,
+} from 'react';
+import { renderToReadableStream, renderToString } from 'react-dom/server';
 import { computed, signal } from '@preact/signals-core';
 import { createApp } from '../../src/app/create-app';
 import type { AppState } from '../../src/app/types';
@@ -355,5 +363,36 @@ describe('useAppLevel — локальный уровень компонента
     expect(app.snapshot().local).toEqual({ page: { query: 'ssr' } });
     app.dispose();
     expect(log.at(-1)).toBe('dispose');
+  });
+
+  it('потоковый рендер: повтор приостановленного компонента не собирает уровень с ключом заново', async () => {
+    const log: string[] = [];
+    const app = createApp({ env: { ssr: true } });
+    let resolve!: () => void;
+    const data = new Promise<void>((done) => (resolve = done));
+    const Page = () => {
+      // Первый проход приостанавливается после сборки уровня; повтор начинает компонент с нуля.
+      const page = useAppLevel(pageLevel(log)({ title: 'ssr' }), { key: 'page' });
+      use(data);
+      return createElement('b', null, useLevel(page).query);
+    };
+    const stream = await renderToReadableStream(
+      createElement(
+        AppProvider,
+        { app },
+        createElement(Suspense, { fallback: null }, createElement(Page))
+      )
+    );
+    resolve();
+    await stream.allReady;
+    let html = '';
+    const decoder = new TextDecoder();
+    for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) {
+      html += decoder.decode(chunk, { stream: true });
+    }
+    expect(html).toContain('<b>ssr</b>');
+    expect(log).toEqual(['setup ssr', 'load']);
+    expect(app.inspect().levels.filter((level) => level.local)).toHaveLength(1);
+    app.dispose();
   });
 });

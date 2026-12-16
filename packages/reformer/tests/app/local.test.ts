@@ -6,7 +6,8 @@
  * стартует новый локальный уровень (первая загрузка и `onStart`), сервер — сразу загружает. В
  * снимок локальный уровень попадает только с ключом; пока приложение со снимком не запускалось,
  * уровень с ключом читает состояние из снимка, а после старта — пока ключ снимка не взял
- * подключённый уровень. Снимается своим `dispose()` и вместе с приложением.
+ * подключённый уровень. На сервере занятый ключ отдаёт подключённый уровень того же определения.
+ * Снимается своим `dispose()` и вместе с приложением.
  *
  * `app.prepare` — тот же уровень в две фазы, для привязок фреймворков: сборка в рендере ничего не
  * подключает и не запускает, подключение (`attach`) — после монтирования.
@@ -390,6 +391,35 @@ describe('app.prepare — локальный уровень в две фазы',
     expect(app.snapshot().local).toEqual({ page: { query: '' } });
   });
 
+  it('на сервере занятый ключ того же определения — подключённый уровень, без новой загрузки', () => {
+    const log: string[] = [];
+    const { app, events } = appWithEvents({ ssr: true });
+    // Потоковый рендер повторяет приостановленный компонент с нуля: prepare с тем же ключом.
+    const first = app.prepare(pageLevel(log)(), { key: 'page' });
+    const retry = app.prepare(pageLevel(log)(), { key: 'page' });
+    expect(retry.face).toBe(first.face);
+    retry.attach();
+    expect(log).toEqual(['setup page ru', 'load page']);
+    expect(events).toHaveLength(1);
+    // create — так же; другой ключ, уровень без ключа и другое определение — свои экземпляры.
+    expect(app.create(pageLevel(log)(), { key: 'page' })).toBe(first.face);
+    const other = defineLevel({ id: 'test/other@1', setup: () => ({}) });
+    expect(app.create(other(), { key: 'page' })).not.toBe(first.face);
+    app.create(pageLevel(log)(), { key: 'second' });
+    app.create(pageLevel(log)());
+    app.create(pageLevel(log)());
+    expect(log.filter((line) => line.startsWith('load'))).toEqual([
+      'load page',
+      'load second',
+      'load test/page@1',
+      'load test/page@1',
+    ]);
+    // Снятый уровень ключ освобождает: следующий собирается заново.
+    first.face.dispose();
+    expect(app.prepare(pageLevel(log)(), { key: 'page' }).face).not.toBe(first.face);
+    expect(log.at(-1)).toBe('load page');
+  });
+
   it('с ключом до старта — состояние из initialState, как у create', () => {
     const app = createApp({
       levels: () => ({ locale: localeLevel() }),
@@ -406,7 +436,7 @@ describe('app.prepare — локальный уровень в две фазы',
     app.dispose();
     prepared.attach();
     expect(log).toEqual(['setup test/page@1 ru']);
-    expect(() => app.prepare(pageLevel(log)())).toThrow('приложение снято');
+    expect(() => app.prepare(pageLevel(log)())).toThrow('app.prepare: приложение снято');
   });
 
   it('onStart бросил при attach — уровень снят, событие disposed, ошибка всплывает', () => {

@@ -540,6 +540,79 @@ export function createApp<
   /** Ключ уровня в обзоре: уровень предка — с префиксом `../` на каждый шаг вверх. */
   const shown = (link: Link | undefined): string | undefined =>
     link === undefined ? undefined : '../'.repeat(link.depth) + link.key;
+  /**
+   * Локальный уровень в две фазы: `app.prepare` — только сборка, `app.create` — сборка и сразу
+   * подключение.
+   *
+   * @param where - Вызванный метод — для сообщений об ошибках.
+   */
+  const prepareLocal = <F extends object>(
+    where: string,
+    spec: LevelSpec<F>,
+    snapshotKey: string | undefined
+  ): PreparedLevel<F> => {
+    if (scope.disposed) {
+      let message = where;
+      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+        message += ': приложение снято';
+      }
+      throw new Error(`[@reformer/core] ${message}`);
+    }
+    if (env.ssr && snapshotKey !== undefined) {
+      // На сервере ключ — одно место в снимке. Потоковый рендер повторяет приостановленный
+      // (`Suspense`) компонент с нуля, и его уровень с этим ключом уже подключён и грузится:
+      // второй экземпляр загрузил бы данные ещё раз.
+      for (const entry of locals) {
+        if (entry.slot?.[1] === snapshotKey && entry.spec.def.id === spec.def.id) {
+          return { face: entry.level.face as Store<F>, attach: () => {} };
+        }
+      }
+    }
+    const key = snapshotKey ?? spec.def.id;
+    const slot: Slot | undefined = snapshotKey === undefined ? undefined : ['local', snapshotKey];
+    const links = linksOf(key, spec, true);
+    const level = build(key, `${where}(${key})`, spec, facesOf(links), slot, true);
+    const entry: Entry = { key, slot, spec, level, deps: links, local: true };
+    // Задаётся подключением: снятие зовёт его только у подключённого уровня.
+    let detach!: () => void;
+    const teardown = (): void => {
+      // Не подключённый уровень приложение не знает: снять только его.
+      if (!locals.delete(entry)) return level.dispose();
+      detach();
+      stops.delete(level);
+      try {
+        level.dispose();
+      } finally {
+        emit({ type: 'level', key, phase: 'disposed' });
+      }
+    };
+    let face: Store<F>;
+    try {
+      face = attachDispose(level.face as F, teardown);
+      markOwn(face, 'level');
+    } catch (error) {
+      level.dispose();
+      throw error;
+    }
+    const attach = (): void => {
+      if (locals.has(entry) || level.scope.disposed || scope.disposed) return;
+      locals.add(entry);
+      // Состояние сервера по ключу берёт один уровень: следующий с тем же ключом — уже свой.
+      if (snapshotKey !== undefined) unclaimed.delete(snapshotKey);
+      detach = scope.add(teardown);
+      emit({ type: 'level', key, phase: 'created' });
+      try {
+        if (env.ssr) level.load();
+        else if (starts > 0) withAppLink(link, () => stops.set(level, level.start()));
+      } catch (error) {
+        teardown();
+        throw error;
+      }
+    };
+    // На сервере эффектов нет: уровень сразу в приложении и начинает первую загрузку.
+    if (env.ssr) attach();
+    return { face, attach };
+  };
   /** Затихнуть: загрузки, отложенные записи модели и хуки `settle` — до предела раундов. */
   const quiet = async (): Promise<void> => {
     for (let round = 0; round < SETTLE_ROUNDS; round++) {
@@ -617,7 +690,7 @@ export function createApp<
       spec: LevelSpec<F>,
       createOptions: { readonly key?: string } = {}
     ): Store<F> {
-      const prepared = app.prepare(spec, createOptions);
+      const prepared = prepareLocal('app.create', spec, createOptions.key);
       prepared.attach();
       return prepared.face;
     },
@@ -625,58 +698,7 @@ export function createApp<
       spec: LevelSpec<F>,
       prepareOptions: { readonly key?: string } = {}
     ): PreparedLevel<F> {
-      if (scope.disposed) {
-        let message = 'app.create';
-        if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
-          message += ': приложение снято';
-        }
-        throw new Error(`[@reformer/core] ${message}`);
-      }
-      const snapshotKey = prepareOptions.key;
-      const key = snapshotKey ?? spec.def.id;
-      const slot: Slot | undefined = snapshotKey === undefined ? undefined : ['local', snapshotKey];
-      const links = linksOf(key, spec, true);
-      const level = build(key, `app.create(${key})`, spec, facesOf(links), slot, true);
-      const entry: Entry = { key, slot, spec, level, deps: links, local: true };
-      // Задаётся подключением: снятие зовёт его только у подключённого уровня.
-      let detach!: () => void;
-      const teardown = (): void => {
-        // Не подключённый уровень приложение не знает: снять только его.
-        if (!locals.delete(entry)) return level.dispose();
-        detach();
-        stops.delete(level);
-        try {
-          level.dispose();
-        } finally {
-          emit({ type: 'level', key, phase: 'disposed' });
-        }
-      };
-      let face: Store<F>;
-      try {
-        face = attachDispose(level.face as F, teardown);
-        markOwn(face, 'level');
-      } catch (error) {
-        level.dispose();
-        throw error;
-      }
-      const attach = (): void => {
-        if (locals.has(entry) || level.scope.disposed || scope.disposed) return;
-        locals.add(entry);
-        // Состояние сервера по ключу берёт один уровень: следующий с тем же ключом — уже свой.
-        if (snapshotKey !== undefined) unclaimed.delete(snapshotKey);
-        detach = scope.add(teardown);
-        emit({ type: 'level', key, phase: 'created' });
-        try {
-          if (env.ssr) level.load();
-          else if (starts > 0) withAppLink(link, () => stops.set(level, level.start()));
-        } catch (error) {
-          teardown();
-          throw error;
-        }
-      };
-      // На сервере эффектов нет: уровень сразу в приложении и начинает первую загрузку.
-      if (env.ssr) attach();
-      return { face, attach };
+      return prepareLocal('app.prepare', spec, prepareOptions.key);
     },
     get<F extends object>(token: { readonly id: string }): F | undefined {
       const link = providerOf('app.get', token.id, { optional: token }, false);
