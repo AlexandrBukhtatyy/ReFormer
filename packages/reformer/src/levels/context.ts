@@ -24,8 +24,8 @@
  *
  * Сохранение в хранилище — не хелпер контекста, а функция `persistSignal(ctx, …)` из своего
  * модуля (`levels/persist-signal`): общий код всех уровней не тянет за собой хранилище. Хелперам,
- * которые зовут без контекста (`persist`), строитель отдаёт контекст уровня, `setup` которого
- * выполняется сейчас, — {@link activeLevel}.
+ * которые зовут без контекста (`persist`), строитель отдаёт контекст уровня, код которого
+ * выполняется сейчас (`setup`, `onStart`, `onLoad`, команда), — {@link activeLevel}.
  *
  * @module levels/context
  */
@@ -300,14 +300,15 @@ export interface LevelInstance<F> {
   dispose(): void;
 }
 
-/** Контекст уровня, `setup` которого выполняется сейчас; вложенная сборка восстанавливает внешний. */
+/** Контекст уровня, код которого выполняется сейчас; вложенный вызов восстанавливает внешний. */
 let current: LevelContext<unknown> | undefined;
 
 /**
- * Контекст уровня, `setup` которого выполняется сейчас (и правил приложения: они собираются как
- * уровень с ключом `app`), — для хелперов, которые зовут без контекста. `persist` в `setup` и в
- * `rules` берёт из него окружение (хранилище, сервер) и жизненный цикл: восстановление — при
- * старте, снятие — с уровнем. Вне `setup` — `undefined`.
+ * Контекст уровня, код которого выполняется сейчас: `setup`, `onStart`, `onLoad` или команда (и
+ * правил приложения: они собираются как уровень с ключом `app`), — для хелперов, которые зовут без
+ * контекста. `persist` берёт из него окружение (хранилище, сервер) и жизненный цикл:
+ * восстановление — при старте (уровень уже запущен — сразу), снятие — с уровнем. В колбэках
+ * реакций (`watchField`, `effect`) и после `await` — `undefined`.
  *
  * @returns Контекст или `undefined`.
  *
@@ -448,12 +449,22 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
   /** Первая загрузка уже запущена: её область (реакции и отмена) и то, что получает `onLoad`. */
   let loading: { readonly scope: Scope; readonly load: LevelLoad } | undefined;
 
+  /** Выполнить `fn` с контекстом уровня как текущим ({@link activeLevel}). */
+  const within = <R>(fn: () => R): R => {
+    const outer = current;
+    current = context as LevelContext<unknown>;
+    try {
+      return fn();
+    } finally {
+      current = outer;
+    }
+  };
   /** Выполнить `onStart` в области запуска; очистку — в неё же. */
   const runStart = (fn: () => void | (() => void)): void => {
     const active = startScope as Scope;
     startDepth++;
     try {
-      const cleanup = active.run(fn);
+      const cleanup = active.run(() => within(fn));
       if (typeof cleanup === 'function') active.add(cleanup);
     } finally {
       startDepth--;
@@ -464,7 +475,7 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
     const active = loading as NonNullable<typeof loading>;
     let result: PromiseLike<unknown> | void = undefined;
     // Промис выносится из области: scope.run в режиме разработки отвергает асинхронный колбэк.
-    active.scope.run(() => void (result = fn(active.load)));
+    active.scope.run(() => void (result = within(() => fn(active.load))));
     if (isThenable(result)) tracked.push(result);
   };
   const load = (): void => {
@@ -543,9 +554,8 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
       states.set(name, entry);
     },
     command(name, fn, options) {
-      const run = options?.batch
-        ? (args: Parameters<typeof fn>) => batch(() => fn(...args))
-        : (args: Parameters<typeof fn>) => fn(...args);
+      const call = (args: Parameters<typeof fn>) => within(() => fn(...args));
+      const run = options?.batch ? (args: Parameters<typeof fn>) => batch(() => call(args)) : call;
       return (...args) => {
         const trace = host.trace;
         return trace ? trace({ level: key, name, args }, () => run(args)) : run(args);
@@ -588,13 +598,7 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
     // Лицо присваивается внутри: о промисе из setup сообщает своя ошибка (ASYNC_SETUP), а не
     // общая ошибка scope.run.
     scope.run(() => {
-      const outer = current;
-      current = context as LevelContext<unknown>;
-      try {
-        face = def.setup(context as never, spec.options(deps) as never) as F;
-      } finally {
-        current = outer;
-      }
+      face = within(() => def.setup(context as never, spec.options(deps) as never) as F);
     });
   } catch (error) {
     scope.dispose();

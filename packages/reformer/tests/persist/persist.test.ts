@@ -753,6 +753,143 @@ describe('persist — в приложении', () => {
   });
 });
 
+describe('persist — в onStart, onLoad и команде уровня', () => {
+  it('в onStart: хранилище окружения с префиксом, остановка снимает связь, старт заводит новую', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const storage = memoryStorage({ 'shop:v': envelope('a') });
+    let saved!: Persistence;
+    const valueLevel = defineLevel({
+      id: 'test/start-persist@1',
+      setup(ctx) {
+        const v = signal('');
+        ctx.onStart(() => {
+          saved = persist(v, { key: 'v' });
+        });
+        return { v };
+      },
+    });
+    const app = createApp({
+      levels: () => ({ ui: valueLevel() }),
+      env: { storage },
+      storageKey: 'shop',
+      start: 'manual',
+    });
+    const stop = app.start();
+    expect(storage.get).toHaveBeenCalledWith('shop:v');
+    expect(app.ui.v.value).toBe('a');
+    expect(saved.restored.value).toBe(true);
+    app.ui.v.value = 'b';
+    expect(storage.data.get('shop:v')).toEqual(envelope('b'));
+    expect(localStorage.length).toBe(0); // не webStorage() и не ключ без префикса
+
+    stop();
+    app.ui.v.value = 'c';
+    expect(storage.writes).toEqual([envelope('b')]); // остановка сняла связь
+    app.start(); // onStart заново: новая связь, ключ прежней освобождён
+    expect(app.ui.v.value).toBe('b');
+    expect(warn).not.toHaveBeenCalled();
+    app.dispose();
+  });
+
+  it('в onStart: env.storage: null — ничего не помнить, а не webStorage()', async () => {
+    let saved!: Persistence;
+    const valueLevel = defineLevel({
+      id: 'test/start-null@1',
+      setup(ctx) {
+        const v = signal('a');
+        ctx.onStart(() => {
+          saved = persist(v, { key: 'v' });
+        });
+        return { v };
+      },
+    });
+    localStorage.setItem('v', JSON.stringify(envelope('из localStorage')));
+    const app = createApp({ levels: () => ({ ui: valueLevel() }) });
+    await saved.ready;
+    expect(saved.restored.value).toBe(true);
+    expect(app.ui.v.value).toBe('a');
+    app.ui.v.value = 'b';
+    expect(JSON.parse(localStorage.getItem('v')!)).toEqual(envelope('из localStorage'));
+    app.dispose();
+  });
+
+  it('в команде: до старта — восстановление при старте, после — сразу; снятие — с уровнем', () => {
+    const storage = memoryStorage({ 'shop:v': envelope('a'), 'shop:w': envelope('x') });
+    const valueLevel = defineLevel({
+      id: 'test/command-persist@1',
+      setup(ctx) {
+        const v = signal('');
+        const w = signal('');
+        return {
+          v,
+          w,
+          rememberV: ctx.command('rememberV', () => persist(v, { key: 'v' })),
+          rememberW: ctx.command('rememberW', () => persist(w, { key: 'w' })),
+        };
+      },
+    });
+    const app = createApp({
+      levels: () => ({ ui: valueLevel() }),
+      env: { storage },
+      storageKey: 'shop',
+      start: 'manual',
+    });
+    const early = app.ui.rememberV();
+    expect(storage.get).not.toHaveBeenCalled();
+    expect(early.restored.value).toBe(false);
+    app.start();
+    expect(app.ui.v.value).toBe('a');
+    expect(early.restored.value).toBe(true);
+
+    const late = app.ui.rememberW();
+    expect(storage.get).toHaveBeenCalledWith('shop:w');
+    expect(app.ui.w.value).toBe('x');
+    expect(late.restored.value).toBe(true);
+    app.ui.w.value = 'y';
+    expect(storage.data.get('shop:w')).toEqual(envelope('y'));
+
+    app.dispose();
+    app.ui.v.value = 'b';
+    app.ui.w.value = 'z';
+    expect(storage.writes).toEqual([envelope('y')]);
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('в onLoad: на клиенте — хранилище окружения, на сервере — ничего', async () => {
+    const make = () =>
+      defineLevel({
+        id: 'test/load-persist@1',
+        setup(ctx) {
+          const v = signal('');
+          const box: { saved?: Persistence } = {};
+          ctx.onLoad(() => {
+            box.saved = persist(v, { key: 'v' });
+          });
+          return { v, box };
+        },
+      });
+    const client = memoryStorage({ v: envelope('a') });
+    const app = createApp({ levels: () => ({ ui: make()() }), env: { storage: client } });
+    expect(app.ui.v.value).toBe('a');
+    app.ui.v.value = 'b';
+    expect(client.data.get('v')).toEqual(envelope('b'));
+    app.dispose();
+
+    const server = memoryStorage({ v: envelope('a') });
+    const ssr = createApp({
+      levels: () => ({ ui: make()() }),
+      env: { ssr: true, storage: server },
+    });
+    await ssr.ready;
+    await ssr.ui.box.saved!.ready;
+    ssr.ui.v.value = 'b';
+    expect(server.get).not.toHaveBeenCalled();
+    expect(server.set).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+    ssr.dispose();
+  });
+});
+
 describe('persist — коллизия ключей (режим разработки)', () => {
   it('два живых persist с одним ключом над одним localStorage — предупреждение', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
