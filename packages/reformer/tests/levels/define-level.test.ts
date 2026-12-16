@@ -8,9 +8,11 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { computed } from '@preact/signals-core';
+import { computed, signal } from '@preact/signals-core';
 import { createScope, createStore } from '../../src/model/scope';
+import { runReplaying } from '../../src/model/replay';
 import { createLevel, defineLevel } from '../../src/levels/define-level';
+import { persistSignal } from '../../src/levels/persist-signal';
 import { defineToken, optional, tokenOf } from '../../src/levels/token';
 import { resolveEnv } from '../../src/levels/env';
 
@@ -249,6 +251,35 @@ describe('createLevel — уровень вне приложения', () => {
     order.length = 0;
     createLevel(level(), { env: { ssr: true } }).dispose();
     expect(order).toEqual(['load']);
+  });
+
+  it('ctx.replaying — флаг воспроизведения модели: запись снимка видна и вне приложения', () => {
+    const writes: string[] = [];
+    const storage = {
+      get: () => undefined,
+      set: (_key: string, value: unknown) => void writes.push(String(value)),
+    };
+    const colorLevel = defineLevel({
+      id: 'test/color@1',
+      setup(ctx) {
+        const color = signal('red');
+        persistSignal(ctx, color, 'color', (raw) => (typeof raw === 'string' ? raw : undefined));
+        return { color, replaying: () => ctx.replaying };
+      },
+    });
+    const level = createLevel(colorLevel(), { env: { storage } });
+    expect(level.replaying()).toBe(false);
+
+    // Гидратация пишет снимок под флагом: уровень видит его и не записывает значение в хранилище.
+    runReplaying(() => {
+      expect(level.replaying()).toBe(true);
+      level.color.value = 'blue';
+    });
+    expect(level.replaying()).toBe(false);
+    expect(writes).toEqual([]);
+    level.color.value = 'green';
+    expect(writes).toEqual(['green']);
+    level.dispose();
   });
 });
 

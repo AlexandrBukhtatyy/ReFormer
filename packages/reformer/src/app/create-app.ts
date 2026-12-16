@@ -17,7 +17,7 @@
 import { createModel } from '../model/create-model';
 import { cloneForHydration } from '../model/clone-for-hydration';
 import { rootByFacade } from '../model/model-value-proxy';
-import { isReplaying, runReplaying } from '../model/replay';
+import { runReplaying } from '../model/replay';
 import { deferredWritesSettled } from '../model/safe-effect';
 import { createScope, type Scope, type Store } from '../model/scope';
 import type { Model } from '../model/types';
@@ -367,7 +367,7 @@ export function createApp<
     key: string,
     deps: Readonly<Record<string, unknown>>,
     snapshot: Readonly<Record<string, unknown>> | undefined
-  ): LevelHost => ({ key, deps, env, snapshot, replaying: isReplaying, trace });
+  ): LevelHost => ({ key, deps, env, snapshot, trace });
 
   /**
    * Собрать уровень в области приложения: опции уровня проверяются на объекты другой копии ядра;

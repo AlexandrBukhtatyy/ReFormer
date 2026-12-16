@@ -37,6 +37,7 @@ import {
   type Signal,
 } from '@preact/signals-core';
 import { OwnedSignal } from '../model/owned-signal';
+import { isReplaying } from '../model/replay';
 import { createScope, type Scope } from '../model/scope';
 import { canReadNodeEnvironment } from '../runtime-environment';
 import type { LevelSpec } from './define-level';
@@ -64,7 +65,10 @@ export interface LevelContext<Deps = Record<string, never>> {
   readonly deps: Deps;
   /** Окружение: сервер или клиент, хранилище, часы, сеть, документ. */
   readonly env: AppEnv;
-  /** Идёт гидратация (перемотка в devtools): правила уровня пропускают реакцию на неё. */
+  /**
+   * Идёт гидратация (перемотка в devtools): правила уровня пропускают реакцию на неё. Это флаг
+   * воспроизведения модели — и в приложении, и у уровня вне приложения (`createLevel`).
+   */
   readonly replaying: boolean;
   /**
    * Состояние уровня, которое можно привязать к полю модели.
@@ -246,7 +250,7 @@ export interface LevelHost {
   readonly env: AppEnv;
   /** Значения `ctx.state` из снимка: записываются при объявлении, до эффектов уровня. */
   readonly snapshot?: Readonly<Record<string, unknown>>;
-  /** Идёт ли гидратация. */
+  /** Идёт ли гидратация. По умолчанию — флаг воспроизведения модели (`runReplaying`). */
   readonly replaying?: () => boolean;
   /**
    * Трассировка команд (`commandTracer` из `levels/trace`). Читается при каждом вызове команды:
@@ -472,7 +476,7 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
     deps,
     env,
     get replaying() {
-      return host.replaying?.() ?? false;
+      return (host.replaying ?? isReplaying)();
     },
     bind(binding, initial, options) {
       if (binding) bound.set(binding, binding.peek());
