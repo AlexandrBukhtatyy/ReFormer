@@ -544,22 +544,23 @@ describe('запись в снятую строку — предупрежден
   });
 });
 
-describe('форма над ключевым массивом модели', () => {
-  const createUsersForm = () =>
-    createForm<Shape>({
-      model: keyed(anna(), boris(), vera()),
-      schema: (model) => ({
-        children: [
-          {
-            model: model.$.users,
-            item: (row: FormModel<User>) => ({
-              children: [{ model: row.$.name, component: InputStub }],
-            }),
-          },
-        ],
-      }),
-    });
+/** Форма над массивом `users` модели: поле имени в каждой строке. */
+const createUsersForm = (model = keyed(anna(), boris(), vera())) =>
+  createForm<Shape>({
+    model,
+    schema: (form) => ({
+      children: [
+        {
+          model: form.$.users,
+          item: (row: FormModel<User>) => ({
+            children: [{ model: row.$.name, component: InputStub }],
+          }),
+        },
+      ],
+    }),
+  });
 
+describe('форма над ключевым массивом модели', () => {
   it('строки формы с тем же ключом сохраняют ноды, touched, замечания и ключ строки', () => {
     const { model, form } = createUsersForm();
     try {
@@ -594,5 +595,75 @@ describe('форма над ключевым массивом модели', () 
     } finally {
       disposeForm(form);
     }
+  });
+});
+
+describe('точка отсчёта строк — captureInitial переснимает и строки', () => {
+  // Гидратация, опрос, восстановление: запись массива целиком и новая точка отсчёта.
+  const load = (model: ReturnType<typeof keyed>): void => {
+    model.$.users.value = [{ id: 1, name: 'Аня' }, boris()];
+    model.captureInitial();
+  };
+
+  it.each([
+    ['с ключом', keyed],
+    ['без ключа', plain],
+  ])('%s: сброс поля строки, под-модели строки и модели — к загруженному', (_, create) => {
+    const { model, form } = createUsersForm(create(anna(), boris()));
+    try {
+      load(model);
+      const name = form.users.at(0)!.name;
+
+      name.setValue('правка');
+      expect([model.isDirty(), model.users.at(0).isDirty()]).toEqual([true, true]);
+      name.reset();
+      expect(name.value.value).toBe('Аня');
+
+      name.setValue('правка');
+      model.users.at(0).reset();
+      expect(model.users.at(0).name).toBe('Аня');
+
+      name.setValue('правка');
+      model.reset();
+      expect(model.get().users).toEqual([{ id: 1, name: 'Аня' }, boris()]);
+      expect([model.isDirty(), model.users.at(0).isDirty()]).toEqual([false, false]);
+    } finally {
+      disposeForm(form);
+    }
+  });
+
+  it('строка, которую не переписывали, сбрасывается к последнему captureInitial', () => {
+    const model = plain(anna(), boris());
+    model.users.at(1).name = 'Боря';
+    model.captureInitial();
+
+    model.users.at(1).name = 'правка';
+    model.users.at(1).reset();
+
+    expect(model.users.at(1).name).toBe('Боря');
+    expect(model.isDirty()).toBe(false);
+  });
+
+  it('строки вложенного массива тоже получают новую точку отсчёта', () => {
+    interface Tag {
+      id: number;
+      label: string;
+    }
+    const blankTag = (): Tag => ({ id: 0, label: '' });
+    const model = createModel({
+      groups: arrayOf(() => ({ id: 0, tags: arrayOf(blankTag, [], { key: 'id' }) }), [], {
+        key: 'id',
+      }),
+    });
+    model.$.groups.value = [{ id: 1, tags: [{ id: 10, label: 'старый' }] }];
+    const tag = model.groups.at(0).tags.at(0);
+
+    model.$.groups.value = [{ id: 1, tags: [{ id: 10, label: 'новый' }] }];
+    model.captureInitial();
+    tag.label = 'правка';
+    tag.reset();
+
+    expect(model.groups.at(0).tags.at(0)).toBe(tag);
+    expect(tag.label).toBe('новый');
   });
 });

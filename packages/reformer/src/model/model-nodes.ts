@@ -1080,7 +1080,14 @@ export class ModelArrayNode {
   resetToInitial(): void {
     if (!this.derived()) this.assign(clone(this.initial));
   }
+  /**
+   * Новая точка отсчёта массива и его строк. Снимок строк переснимается тоже: строка, которую
+   * запись с ключом оставила прежним узлом, или строка, которую не переписывали, держит снимок
+   * своей сборки, и её сброс (поле формы строки, под-модель строки) возвращал бы значение до
+   * загрузки, а не то, к которому возвращает `model.reset()`.
+   */
   captureInitial(): void {
+    for (const node of this.items.peek()) node.captureInitial();
     // Путь — для сообщения о цикле: лист строки пишут целиком, и объект в нём бывает циклическим.
     this.initial = clone(this.peek(), this.path);
   }
