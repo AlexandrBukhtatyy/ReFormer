@@ -22,6 +22,7 @@ import {
 import { markDerived, unmarkDerived } from '../../model/derived-registry';
 import { abortRun } from '../../model/abort';
 import { deferredWrites } from '../../model/safe-effect';
+import { isReplaying } from '../../model/replay';
 import { availabilityWrites, enableWhen as coreEnableWhen, type AvailabilityTarget } from './node';
 import type { NodeScope } from '../signal-node-registry';
 import { assertInsideSchema, getNodes, onDispose, effect } from './context';
@@ -92,7 +93,8 @@ export function computeFrom<R>(
  *
  * Группы разной формы копируются как `set` группы модели: поля цели, которых нет в значении,
  * остаются прежними; в dev об этом одно предупреждение на оператор. Значение цели целиком
- * собирает `transform`.
+ * собирает `transform`. На запись гидратации приложения копирование не отвечает: снимок уже
+ * согласован.
  */
 export function copyFrom<T>(
   source: ReadonlySignal<T> | object,
@@ -118,7 +120,8 @@ export function copyFrom<T>(
   effect(() => {
     readGroup(src); // подписка на все листья источника
     writes.cancelAll();
-    if (when && !when()) return;
+    // Гидратацию пропускаем после чтения условия: подписка на его сигналы остаётся.
+    if ((when && !when()) || isReplaying()) return;
     writes.schedule(() => {
       if (when && !untracked(when)) return;
       const snapshot = untracked(() => readGroup(src)) as unknown as T;
