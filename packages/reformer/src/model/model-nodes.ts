@@ -66,17 +66,18 @@ const special = new WeakMap<object, NullableMark | true>();
 
 /**
  * Заводились ли пометки `opaque` и `nullable`. Пока нет, сборка узла не читает образец места в
- * шаблоне родительского массива: модель без пометок не вызывает шаблон чаще, чем раньше, и не
- * платит за поиск пометок.
+ * шаблоне родительского массива, а сборка, копия и сравнение значений не ищут пометок: модель без
+ * них не вызывает шаблон чаще, чем раньше, и не платит за поиск в слабой карте на каждый объект.
  */
 let marksInUse = false;
 
 /** Значение помечено {@link opaque}. Примитив — нет: `WeakMap.get` на нём отдаёт `undefined`. */
-const isOpaqueValue = (value: unknown): boolean => special.get(value as object) === true;
+const isOpaqueValue = (value: unknown): boolean =>
+  marksInUse && special.get(value as object) === true;
 
 /** Пометка {@link nullable} или `undefined`. */
 const nullableMarkOf = (value: unknown): NullableMark | undefined => {
-  const mark = special.get(value as object);
+  const mark = marksInUse ? special.get(value as object) : undefined;
   return mark === true ? undefined : mark;
 };
 
@@ -88,7 +89,7 @@ const unmark = (value: unknown): unknown => {
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => {
   if (v === null || typeof v !== 'object') return false;
-  if (Array.isArray(v) || special.has(v)) return false;
+  if (Array.isArray(v) || (marksInUse && special.has(v))) return false;
   if (VALUE_TAGS.has(tagOf(v)) || ArrayBuffer.isView(v)) return false;
   if (typeof Blob !== 'undefined' && v instanceof Blob) return false;
   if (typeof File !== 'undefined' && v instanceof File) return false;
@@ -1850,12 +1851,14 @@ const buildNode: (value: unknown, path: string, shape?: Shape) => ModelNode =
  */
 function makeNode(value: unknown, path: string, shape?: Shape): ModelNode {
   if (typeof value !== 'object') return new ModelLeafNode(value, path);
-  const own = nullableMarkOf(value);
-  if (own) return new ModelNullableNode(own.blank, own.value, path);
-  const pattern = marksInUse ? shape?.() : undefined;
-  const mark = nullableMarkOf(pattern);
-  if (mark) return new ModelNullableNode(mark.blank, value, path);
-  if (isOpaqueValue(value) || isOpaqueValue(pattern)) return new ModelLeafNode(value, path, true);
+  if (marksInUse) {
+    const own = nullableMarkOf(value);
+    if (own) return new ModelNullableNode(own.blank, own.value, path);
+    const pattern = shape?.();
+    const mark = nullableMarkOf(pattern);
+    if (mark) return new ModelNullableNode(mark.blank, value, path);
+    if (isOpaqueValue(value) || isOpaqueValue(pattern)) return new ModelLeafNode(value, path, true);
+  }
   if (Array.isArray(value)) return new ModelArrayNode(value, path, shape);
   if (isPlainObject(value)) {
     if (
