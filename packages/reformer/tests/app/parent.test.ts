@@ -138,6 +138,13 @@ describe('createApp({ parent }) — зависимости', () => {
     const host = createApp();
     host.dispose();
     expect(() => createApp({ parent: host })).toThrow(/parent снят/);
+
+    // В production — коротко: где ошибка.
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(() => createApp({ parent: {} as never })).toThrow(
+      /^\[@reformer\/core\] createApp: parent$/
+    );
+    expect(() => createApp({ parent: host })).toThrow(/^\[@reformer\/core\] createApp: parent$/);
   });
 });
 

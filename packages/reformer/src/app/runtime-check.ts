@@ -46,12 +46,12 @@ export function markOwn(value: object, kind: 'app' | 'level'): void {
 }
 
 /** Что из другой копии ядра: приложение, лицо уровня, модель; `undefined` — своё или не ядро. */
-function foreignKind(value: unknown): string | undefined {
+function foreignKind(value: unknown): 'app' | 'level' | 'model' | undefined {
   if (value === null || typeof value !== 'object') return undefined;
   const marked = value as Record<symbol, unknown>;
-  if (marked[APP_MARK] === true) return own.has(value) ? undefined : 'приложение';
-  if (marked[FACE_MARK] === true) return own.has(value) ? undefined : 'лицо уровня';
-  return isForeignModelObject(value) ? 'модель' : undefined;
+  if (marked[APP_MARK] === true) return own.has(value) ? undefined : 'app';
+  if (marked[FACE_MARK] === true) return own.has(value) ? undefined : 'level';
+  return isForeignModelObject(value) ? 'model' : undefined;
 }
 
 /**
@@ -68,8 +68,9 @@ export function assertOwnRuntime(value: unknown, where: string): void {
   if (kind === undefined) return;
   let message = where;
   if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+    const what = kind === 'app' ? 'приложение' : kind === 'level' ? 'лицо уровня' : 'модель';
     message =
-      `${where}: ${kind} из другой копии @reformer/core на странице. Копии не видят реестров ` +
+      `${where}: ${what} из другой копии @reformer/core на странице. Копии не видят реестров ` +
       'друг друга, и приложение сломалось бы молча. Подключайте ядро и @preact/signals-core ' +
       'общим модулем — Module Federation (shared, singleton), import map или externals; ' +
       'checkRuntime() из @reformer/form-registry/guard покажет копии на странице.';

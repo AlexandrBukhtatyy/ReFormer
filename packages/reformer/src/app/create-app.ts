@@ -113,10 +113,6 @@ interface Entry {
   readonly local: boolean;
 }
 
-/** Режим разработки: сообщения с подсказками и проверки, которых нет в production. */
-const isDevelopment = (): boolean =>
-  /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production';
-
 /**
  * Хранилище приложения → исходное хранилище окружения и полный префикс ключей в нём. По нему
  * дочернее приложение, взявшее хранилище родителя, знает, какие ключи исходного хранилища пишет.
@@ -156,9 +152,47 @@ function appStorage(
   return wrapped;
 }
 
+/**
+ * Учёт ключей исходных хранилищ одного приложения (режим разработки): `claim` занимает ключ и
+ * предупреждает, если его уже занимает другое живое приложение; `release` освобождает занятые.
+ */
+function storageClaims(): {
+  claim(root: StorageAdapter, key: string): void;
+  release(): void;
+} {
+  const holder = {};
+  const claimed: Array<readonly [Map<string, object>, string]> = [];
+  const warned = new Set<string>();
+  return {
+    claim(root, key) {
+      let taken = claims.get(root);
+      if (!taken) claims.set(root, (taken = new Map()));
+      const owner = taken.get(key);
+      if (owner === undefined) {
+        taken.set(key, holder);
+        claimed.push([taken, key]);
+      } else if (owner !== holder && !warned.has(key)) {
+        warned.add(key);
+        console.warn(
+          `[@reformer/core] ключ хранилища «${key}» уже занят другим приложением на странице: ` +
+            'приложения помнят разное в одном ключе и перезаписывают друг друга. Дайте им ' +
+            'разные storageKey — ключи станут storageKey:ключ.'
+        );
+      }
+    },
+    release() {
+      for (const [taken, key] of claimed) taken.delete(key);
+    },
+  };
+}
+
 /** Снимок другой версии формата — в режиме разработки ошибка до записи. */
 function checkSnapshot(snapshot: AppSnapshot): void {
-  if (isDevelopment() && snapshot.v !== 1) {
+  if (
+    /* @__PURE__ */ canReadNodeEnvironment() &&
+    process.env.NODE_ENV !== 'production' &&
+    snapshot.v !== 1
+  ) {
     throw new TypeError(
       `[@reformer/core] снимок приложения версии ${String(snapshot.v)}: поддерживается версия 1. ` +
         'Снимок снят другой версией ядра — пересоберите сервер и клиент одной версией.'
@@ -171,9 +205,17 @@ function parentOf(parent: AppApi): AppRecord {
   const record = records.get(parent);
   if (!record) {
     assertOwnRuntime(parent, 'createApp: parent');
-    throw new TypeError('[@reformer/core] createApp: parent — не приложение createApp');
+    let message = 'createApp: parent';
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production')
+      message += ' — не приложение createApp';
+    throw new TypeError(`[@reformer/core] ${message}`);
   }
-  if (record.scope.disposed) throw new Error('[@reformer/core] createApp: parent снят');
+  if (record.scope.disposed) {
+    let message = 'createApp: parent';
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production')
+      message += ' снят: дочернее приложение собирается у живого родителя';
+    throw new Error(`[@reformer/core] ${message}`);
+  }
   return record;
 }
 
@@ -268,32 +310,15 @@ export function createApp<
   const given = options.model as object | undefined;
   if (given && !rootByFacade.has(given)) assertOwnRuntime(given, 'createApp: model');
 
-  /** Ключи хранилища, которые заняло приложение (режим разработки). */
-  const claimed: Array<readonly [Map<string, object>, string]> = [];
-  const holder = {};
-  const warned = new Set<string>();
-  const claim = isDevelopment()
-    ? (root: StorageAdapter, key: string): void => {
-        let keys = claims.get(root);
-        if (!keys) claims.set(root, (keys = new Map()));
-        const owner = keys.get(key);
-        if (owner === undefined) {
-          keys.set(key, holder);
-          claimed.push([keys, key]);
-        } else if (owner !== holder && !warned.has(key)) {
-          warned.add(key);
-          console.warn(
-            `[@reformer/core] ключ хранилища «${key}» уже занят другим приложением на странице: ` +
-              'приложения помнят разное в одном ключе и перезаписывают друг друга. Дайте им ' +
-              'разные storageKey — ключи станут storageKey:ключ.'
-          );
-        }
-      }
-    : undefined;
+  // Учёт ключей хранилища — ветка разработки выражением на месте: production её вырезает.
+  const storageKeys =
+    /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
+      ? storageClaims()
+      : undefined;
   const merged: Partial<AppEnv> = { ...parent?.env, ...options.env };
   const env = resolveEnv({
     ...merged,
-    storage: appStorage(merged.storage, options.storageKey, claim),
+    storage: appStorage(merged.storage, options.storageKey, storageKeys?.claim),
   });
 
   const listeners = new Set<(event: AppEvent) => void>();
@@ -364,7 +389,7 @@ export function createApp<
       const code = (error as Partial<LevelError> | null)?.code;
       if (code === 'ASYNC_SETUP' || code === 'FOREIGN_RUNTIME') throw error;
       let message = key;
-      if (isDevelopment()) {
+      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
         const what =
           key === RULES_KEY ? 'правила приложения (rules) бросили' : `setup уровня «${key}» бросил`;
         message =
@@ -388,7 +413,7 @@ export function createApp<
   for (const key of keys) {
     if (RESERVED.has(key)) {
       let message = key;
-      if (isDevelopment()) {
+      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
         message =
           `ключ уровня «${key}» занят приложением (${[...RESERVED].join(', ')}): лицо уровня ` +
           'стало бы полем приложения с тем же именем. Переименуйте уровень в levels.';
@@ -399,7 +424,7 @@ export function createApp<
     const owner = owners.get(def.id);
     if (owner && owner.def !== def) {
       let message = `${owner.key}, ${key}: ${def.id}`;
-      if (isDevelopment()) {
+      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
         message =
           `уровни «${owner.key}» и «${key}» — разные определения с одним id «${def.id}». ` +
           'Зависимости находятся по id, и такие уровни не различить: дайте определениям ' +
@@ -410,7 +435,11 @@ export function createApp<
     owners.set(def.id, { key, def });
     provide(def.id, key);
     if (def.provides && def.provides.id !== def.id) provide(def.provides.id, key);
-    if (isDevelopment() && def.singleton) {
+    if (
+      /* @__PURE__ */ canReadNodeEnvironment() &&
+      process.env.NODE_ENV !== 'production' &&
+      def.singleton
+    ) {
       // Одиночка страницы у предка с тем же id: два экземпляра делят документ и хранилище.
       for (let at = parent; at; at = at.parent) {
         const shadowed = at.providers
@@ -453,7 +482,7 @@ export function createApp<
     if (found === undefined) {
       if ('optional' in entry) return undefined;
       let message = `${owner} ← ${name}`;
-      if (isDevelopment()) {
+      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
         message =
           `уровню «${owner}» нужна зависимость «${name}» (${id}). Добавьте в levels уровень ` +
           `${id} — определение с этим id или уровень, который его реализует (provides), — ` +
@@ -465,7 +494,7 @@ export function createApp<
     }
     if (found.length > 1) {
       let message = `${owner} ← ${name}: ${found.join(', ')}`;
-      if (isDevelopment()) {
+      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
         message =
           `уровню «${owner}» нужна зависимость «${name}» (${id}), а её дают несколько уровней ` +
           `${record ? 'родительского ' : ''}приложения: ${found.join(', ')}. Зависимость по ` +
@@ -524,7 +553,7 @@ export function createApp<
       }
       const cycle = [...path.slice(path.indexOf(key)), key].join(' → ');
       let message = cycle;
-      if (isDevelopment()) {
+      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
         message =
           `уровни зависят друг от друга по кругу: ${cycle}. Уровень собирается после своих ` +
           'зависимостей — разорвите круг: вынесите общее в отдельный уровень или свяжите уровни ' +
@@ -538,9 +567,7 @@ export function createApp<
 
   const scope = createScope();
   // Ключи хранилища освобождаются со снятием приложения: их может занять следующее.
-  scope.add(() => {
-    for (const [taken, key] of claimed) taken.delete(key);
-  });
+  if (storageKeys) scope.add(storageKeys.release);
   const all = (): LevelInstance<object>[] => [
     ...entries.map((entry) => entry.level),
     ...(rules ? [rules] : []),
