@@ -41,11 +41,12 @@
   },
   {
     "name": "@reformer/core (app: набор уровня)",
-    "path": [
-      "packages/reformer/dist/app.js",
-      "packages/reformer/dist/levels-*.js",
-      "packages/reformer/dist/storage-*.js"
-    ],
+    "path": ["packages/reformer/dist/levels-*.js", "packages/reformer/dist/storage-*.js"],
+    "limit": "3.95 kB"
+  },
+  {
+    "name": "@reformer/core (app: вход — фасад, контейнер и кодек снимка SSR)",
+    "path": "packages/reformer/dist/app.js",
     "limit": "8 kB"
   },
   {
