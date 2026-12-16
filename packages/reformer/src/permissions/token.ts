@@ -109,7 +109,7 @@ export interface PermissionVerdict {
  * @group Permissions
  */
 export interface PermissionSet {
-  /** Правила, в порядке применения. */
+  /** Правила в порядке применения: правила опций уровня, затем правила `set`. */
   readonly rules: ReadonlySignal<readonly PermissionRule[]>;
   /**
    * Разрешено ли действие.
@@ -139,9 +139,13 @@ export interface PermissionSet {
    */
   explain(action: string, subject: PermissionSubject, field?: string): PermissionVerdict;
   /**
-   * Заменить правила (ответ сервера после входа). Команда уровня.
+   * Заменить правила-данные (ответ сервера после входа). Команда уровня.
    *
-   * @param rules - Новые правила.
+   * Правила `set` идут после правил опций уровня и при совпадении решают они; правила опций
+   * остаются. В снимок SSR уходят только правила `set`, поэтому условия `when` (функции) держат в
+   * опциях: правила `set` с условием в снимок не попадут.
+   *
+   * @param rules - Новые правила-данные.
    */
   set(rules: readonly PermissionRule[]): void;
 }

@@ -30,12 +30,15 @@ import {
 } from './token';
 
 /**
- * Правила уровня: список или функция от пользователя.
+ * Правила опций уровня: список или функция от пользователя.
  *
  * Функция — правила по роли: `(user) => (user?.role === 'admin' ? ADMIN : VIEWER)`. Она
  * вызывается внутри `computed`, поэтому правила пересчитываются при смене пользователя (вход,
  * выход) и сигналов, которые она читает. Условие `when` для этого не годится: проверка без объекта
  * (`can('delete', 'Article')`) разрешающее правило с условием не проверяет — оно разрешает.
+ *
+ * Правила опций — код: в снимок SSR они не идут, сервер и клиент строят их одинаково. Поэтому
+ * условия `when` держат здесь, а не в `set`.
  *
  * @typeParam User - Пользователь.
  * @group Permissions
@@ -52,8 +55,9 @@ export type PermissionRules<User = unknown> =
  */
 export interface PermissionsOptions<User = unknown> {
   /**
-   * Правила: список или функция от пользователя ({@link PermissionRules}). По умолчанию — пусто,
-   * то есть всё запрещено. `set` заменяет их целиком, в том числе функцию.
+   * Правила-код: список или функция от пользователя ({@link PermissionRules}). По умолчанию —
+   * пусто, то есть всё запрещено, пока `set` не добавит правил. `set` их не трогает: его
+   * правила-данные идут после них.
    */
   rules?: PermissionRules<User>;
   /**
@@ -107,11 +111,13 @@ const matches = (value: string | readonly string[], wanted: string, wildcard: st
  *   они реактивны.
  * - Пользователь — `auth.user` уровня входа по токену (`optional(AuthToken)`), опция `user` или
  *   `null`.
- * - `set` — команда уровня: в приложении её видит трассировка (devtools).
- * - Снимок SSR: правила-данные (без `when`) уходят в снимок, и клиент гидратируется с ними —
- *   например, правила, загруженные сервером и записанные `set`. Правила с условиями и функция правил
- *   — код: в снимок они не попадают (функцию не перенести в HTML), их сервер и клиент строят
- *   одинаково из опций.
+ * - Правила две части: код из опции `rules` (условия `when`, функция от пользователя) и данные
+ *   `set` (например, загруженные с сервера). Итог — правила опций, затем правила `set`: при
+ *   совпадении решает правило `set`. `set` — команда уровня (её видит трассировка, devtools) и
+ *   заменяет только данные: правила опций остаются.
+ * - Снимок SSR: в снимок идут только правила `set`, и клиент гидратируется с ними, а правила опций
+ *   сервер и клиент строят одинаково — функцию не перенести в HTML. Правило `set` с `when` тоже
+ *   функция: тогда в снимке вместо правил `set` — `null` (в режиме разработки — предупреждение).
  * - Ключ — ключ {@link PermissionsToken}: зависимость по токену (маршрутизатор: `meta.can`) находит
  *   этот уровень, а код уровня в бандл зависимого уровня не попадает.
  *
@@ -152,17 +158,32 @@ export const permissionsLevel = defineLevel<
         : given
           ? () => given.value
           : () => ctx.deps.auth?.user.value ?? null;
-    const source = signal<PermissionRules>(options.rules ?? []);
-    const rules = computed(() => {
-      const value = source.value;
-      return typeof value === 'function' ? value(user()) : value;
-    });
-    // Правила-данные — в снимок: клиент гидратируется с правилами, которые выбрал сервер. Условие
-    // `when` и функция правил — код, в снимок (JSON в HTML) его не перенести: вместо них — `null`,
-    // и клиент остаётся с правилами из опций.
-    ctx.state('rules', source, {
-      serialize: (value) =>
-        typeof value === 'function' || value.some((rule) => rule.when) ? null : value,
+    const code = options.rules ?? [];
+    // Правила `set` — данные: их, и только их, переносит снимок.
+    const data = signal<readonly PermissionRule[]>([]);
+    const rules = computed(() =>
+      (typeof code === 'function' ? code(user()) : code).concat(data.value)
+    );
+    let snapshotWarned = false;
+    // Правила опций — код, его сервер и клиент строят одинаково; в снимок — правила `set`. Условие
+    // `when` в них — функция, в снимок (JSON в HTML) её не перенести: вместо правил — `null`.
+    ctx.state('rules', data, {
+      serialize: (value) => {
+        if (!value.some((rule) => rule.when)) return value;
+        if (
+          !snapshotWarned &&
+          /* @__PURE__ */ canReadNodeEnvironment() &&
+          process.env.NODE_ENV !== 'production'
+        ) {
+          snapshotWarned = true;
+          console.warn(
+            '[@reformer/core/permissions] правила set с условием when не уходят в снимок: ' +
+              'функцию не перенести в HTML, и клиент останется без правил set. Условия задайте ' +
+              'опцией rules уровня, а set оставьте правилам-данным.'
+          );
+        }
+        return null;
+      },
       parse: (raw) => (Array.isArray(raw) ? (raw as readonly PermissionRule[]) : undefined),
     });
 
@@ -209,7 +230,7 @@ export const permissionsLevel = defineLevel<
       cannot: (action, subject, field) => !explain(action, subject, field).allowed,
       explain,
       set: ctx.command('set', (next: readonly PermissionRule[]): void => {
-        source.value = next;
+        data.value = next;
       }),
     };
   },

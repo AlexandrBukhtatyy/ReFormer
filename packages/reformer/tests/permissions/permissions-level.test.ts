@@ -10,9 +10,10 @@
  *   разрешает, запрещающее — не запрещает. Объект без `type` — предупреждение в режиме разработки.
  * - Реактивность: `can` внутри `computed` следит за правилами (`set`, функция правил) и за
  *   пользователем — из уровня входа по токену, из опции-сигнала или опции-функции.
- * - `set` — команда уровня (трассировка приложения).
- * - Снимок SSR: правила-данные уходят в снимок и гидратируются; правила с условиями и функция
- *   правил — код, в снимок не идут (вместо них `null`), сервер и клиент строят их из опций.
+ * - `set` — команда уровня (трассировка приложения): заменяет правила-данные, они идут после
+ *   правил опций, а правила опций остаются.
+ * - Снимок SSR: в снимок идут только правила `set` и гидратируются; правила опций — код, сервер и
+ *   клиент строят их сами. Правила `set` с условием `when` — в снимке `null` и предупреждение.
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -243,13 +244,20 @@ describe('правила — условие when', () => {
 });
 
 describe('реактивность can', () => {
-  it('computed пересчитывается при set: новые правила — новый ответ', () => {
+  it('computed пересчитывается при set: правила set идут после правил опций', () => {
     const permissions = createPermissions({ rules: [{ action: 'read', subject: 'Article' }] });
     const canDelete = computed(() => permissions.can('delete', 'Article'));
     expect(canDelete.value).toBe(false);
     permissions.set([{ action: 'manage', subject: 'all' }]);
     expect(canDelete.value).toBe(true);
-    expect(permissions.rules.value).toEqual([{ action: 'manage', subject: 'all' }]);
+    expect(permissions.rules.value).toEqual([
+      { action: 'read', subject: 'Article' },
+      { action: 'manage', subject: 'all' },
+    ]);
+    // set заменяет только свои правила: правила опций остаются.
+    permissions.set([]);
+    expect(canDelete.value).toBe(false);
+    expect(permissions.rules.value).toEqual([{ action: 'read', subject: 'Article' }]);
     permissions.dispose();
   });
 
@@ -292,11 +300,12 @@ describe('реактивность can', () => {
     expect(canDelete.value).toBe(true);
     user.value = { id: 2, role: 'viewer' };
     expect(canDelete.value).toBe(false);
-    // set заменяет и функцию: правила больше не следят за пользователем.
-    app.permissions.set([{ action: 'delete', subject: 'Article' }]);
+    // set не заменяет функцию: его правила идут после её правил и решают при совпадении, а
+    // функция по-прежнему следит за пользователем.
+    app.permissions.set([{ action: 'delete', subject: 'Article', inverted: true }]);
     user.value = { id: 1, role: 'admin' };
-    expect(app.permissions.can('update', 'Article')).toBe(false);
-    expect(canDelete.value).toBe(true);
+    expect(app.permissions.can('update', 'Article')).toBe(true);
+    expect(canDelete.value).toBe(false);
     app.dispose();
   });
 
@@ -391,7 +400,7 @@ describe('снимок SSR', () => {
     { action: 'delete', subject: 'Article', inverted: true, reason: 'Нельзя' },
   ];
 
-  it('правила-данные от сервера (set) — в снимке, клиент гидратируется с ними', () => {
+  it('правила set от сервера — в снимке, клиент гидратируется с ними', () => {
     const server = createApp({
       levels: () => ({ permissions: permissionsLevel() }),
       env: { ssr: true },
@@ -412,7 +421,7 @@ describe('снимок SSR', () => {
     client.dispose();
   });
 
-  it('правила с условием и функция правил — код: в снимке null, клиент строит их из опций', () => {
+  it('правила опций — код: в снимок не идут, клиент строит их из опций', () => {
     const withCondition = permissionsLevel({
       rules: [{ action: 'update', subject: 'Article', when: own }],
     });
@@ -421,7 +430,7 @@ describe('снимок SSR', () => {
       env: { ssr: true },
     });
     const snapshot = server.snapshot();
-    expect(snapshot.levels).toEqual({ permissions: { rules: null } });
+    expect(snapshot.levels).toEqual({ permissions: { rules: [] } });
     // Функцию не перенести в HTML — и кодек снимка не падает на ней.
     expect(() => serializeSnapshot(snapshot)).not.toThrow();
     server.dispose();
@@ -437,11 +446,73 @@ describe('снимок SSR', () => {
     const byRole = createApp({
       levels: () => ({ permissions: permissionsLevel({ rules: () => data }) }),
     });
-    expect(byRole.snapshot().levels).toEqual({ permissions: { rules: null } });
+    expect(byRole.snapshot().levels).toEqual({ permissions: { rules: [] } });
     byRole.dispose();
   });
 
-  it('живая гидратация (devtools) возвращает прежние правила-данные; не массив — пропуск', () => {
+  it('условия в опциях и правила set с сервера: клиент решает так же, как сервер', async () => {
+    let requests = 0;
+    // Свой уровень грузит правила-данные и записывает их set; после гидратации — не грузит.
+    const aclLevel = defineLevel({
+      id: 'test/acl@1',
+      deps: { permissions: PermissionsToken },
+      setup(ctx) {
+        ctx.onLoad(async ({ hydrated }) => {
+          if (hydrated) return;
+          requests++;
+          const response = await Promise.resolve(JSON.stringify(data));
+          ctx.deps.permissions.set(JSON.parse(response) as PermissionRule[]);
+        });
+        return {};
+      },
+    });
+    const user = signal<User | null>({ id: 7, role: 'editor' });
+    const levels = () => ({
+      session: sessionLevel({ user }),
+      permissions: permissionsLevel({
+        rules: [{ action: 'update', subject: 'Article', when: own }],
+      }),
+      acl: aclLevel(),
+    });
+    const server = createApp({ levels, env: { ssr: true } });
+    await server.ready;
+    expect(requests).toBe(1);
+    const snapshot = server.snapshot();
+    expect(snapshot.levels).toEqual({ permissions: { rules: data } });
+    const state = decodeSnapshot(JSON.parse(JSON.stringify(encodeSnapshot(snapshot))));
+    const answers = (app: typeof server) => [
+      app.permissions.can('read', 'Article'),
+      app.permissions.can('update', article(7)),
+      app.permissions.can('update', article(8)),
+      app.permissions.explain('delete', 'Article').reason,
+    ];
+    const onServer = answers(server);
+    expect(onServer).toEqual([true, true, false, 'Нельзя']);
+    server.dispose();
+
+    const client = createApp({ levels, initialState: state });
+    const stop = client.start();
+    await client.ready;
+    expect(requests).toBe(1);
+    expect(answers(client)).toEqual(onServer);
+    expect(client.permissions.rules.value).toHaveLength(3);
+    stop();
+    client.dispose();
+  });
+
+  it('правила set с условием: в снимке null, предупреждение — один раз на уровень', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = createApp({ levels: () => ({ permissions: permissionsLevel() }) });
+    app.permissions.set([{ action: 'update', subject: 'Article', when: own }]);
+    expect(app.snapshot().levels).toEqual({ permissions: { rules: null } });
+    expect(app.snapshot({ for: 'devtools' }).levels).toEqual({ permissions: { rules: null } });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain('опцией rules');
+    warn.mockRestore();
+    app.dispose();
+  });
+
+  it('живая гидратация (devtools) возвращает прежние правила set; не массив — пропуск', () => {
     const app = createApp({
       levels: () => ({ permissions: permissionsLevel({ rules: data }) }),
     });
@@ -452,6 +523,27 @@ describe('снимок SSR', () => {
     expect(app.permissions.can('delete', 'Article')).toBe(false);
     app.hydrate({ v: 1, levels: { permissions: { rules: 'испорчено' } } });
     expect(app.permissions.rules.value).toEqual(data);
+    app.dispose();
+  });
+
+  it('живая гидратация с условиями в опциях: правила set — те, что были до перемотки', () => {
+    const app = createApp({
+      levels: () => ({
+        permissions: permissionsLevel({
+          user: () => ({ id: 7, role: 'editor' }) as User,
+          rules: [{ action: 'update', subject: 'Article', when: own }],
+        }),
+      }),
+    });
+    app.permissions.set([{ action: 'delete', subject: 'Article' }]);
+    const before = app.snapshot({ for: 'devtools' });
+    app.permissions.set([{ action: 'manage', subject: 'all' }]);
+    expect(app.permissions.can('update', 'Comment')).toBe(true);
+    app.hydrate(before);
+    expect(app.permissions.can('update', 'Comment')).toBe(false);
+    expect(app.permissions.can('delete', 'Article')).toBe(true);
+    expect(app.permissions.can('update', article(7))).toBe(true);
+    expect(app.permissions.can('update', article(8))).toBe(false);
     app.dispose();
   });
 });

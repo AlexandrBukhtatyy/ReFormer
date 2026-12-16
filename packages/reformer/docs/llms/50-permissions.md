@@ -40,19 +40,26 @@
 - **Правила по роли — функцией от пользователя.** `rules: (user) => …` вызывается внутри `computed`
   и пересчитывается при входе и выходе. Роль в `when` не годится: проверка без объекта такое
   правило не проверяет и разрешает.
-- **`set(rules)`** — команда уровня (её видит трассировка, devtools): заменяет правила целиком, в
-  том числе функцию правил — после `set` правила за пользователем не следят.
-- **Снимок SSR.** Правила-данные (без `when`) уходят в снимок, и клиент гидратируется с ними —
-  например, правила, которые сервер загрузил и записал `set`. Правила с условиями и функция
-  правил — код: функцию не перенести в HTML, поэтому в снимке вместо них `null`, а сервер и клиент
-  строят их одинаково из опций. Пользователь едет снимком уровня входа, поэтому функция правил на
-  клиенте даёт те же правила, что на сервере.
+- **Код и данные.** Правила уровня — две части. Опция `rules` — код: условия `when` и функция
+  от пользователя. Команда `set(rules)` — данные, например правила, загруженные с сервера. Итог
+  (`rules` лица) — правила опций, затем правила `set`: при совпадении решает правило `set`.
+- **`set(rules)`** — команда уровня (её видит трассировка, devtools): заменяет только
+  правила-данные, правила опций и функция правил остаются и следят за пользователем. `set([])`
+  убирает данные.
+- **Снимок SSR.** В снимок идут только правила `set`, и клиент гидратируется с ними. Правила опций
+  сервер и клиент строят одинаково: функцию не перенести в HTML, а пользователь едет снимком
+  уровня входа, поэтому функция правил на клиенте даёт те же правила, что на сервере. Правило
+  `set` с `when` — тоже функция: тогда в снимке вместо правил `set` — `null`, клиент остаётся без
+  них, а в режиме разработки — предупреждение. Поэтому условия — в опции `rules`, в `set` — данные.
+- **Перемотка в devtools** возвращает правила `set` того момента (тот же снимок): правила опций —
+  код и не меняются. Правила `set` с `when` перемотка не возвращает — в снимке `null`.
 
 ## API Reference
 
 ```typescript
 createPermissions<User>({
-  rules?: readonly PermissionRule[] | ((user: User | null) => readonly PermissionRule[]), // []
+  // правила-код: [] по умолчанию; в снимок не идут
+  rules?: readonly PermissionRule[] | ((user: User | null) => readonly PermissionRule[]),
   user?: ReadonlySignal<User | null> | (() => User | null), // не задан — auth.user или null
 }): PermissionSet & { dispose(): void };
 
@@ -70,11 +77,11 @@ interface PermissionRule<Value, User> {
 }
 
 interface PermissionSet {
-  rules: ReadonlySignal<readonly PermissionRule[]>;
+  rules: ReadonlySignal<readonly PermissionRule[]>; // правила опций, затем правила set
   can(action, subject: string | { type, value }, field?): boolean;
   cannot(action, subject, field?): boolean;
   explain(action, subject, field?): { allowed: boolean; rule: PermissionRule | null; reason?: string };
-  set(rules: readonly PermissionRule[]): void; // команда
+  set(rules: readonly PermissionRule[]): void; // команда: заменяет правила-данные, они — в снимке
 }
 ```
 
@@ -150,9 +157,9 @@ function DeleteButton({ article }: { article: Article }) {
 ### Правила с сервера
 
 ```typescript
-import { defineLevel } from '@reformer/core/app';
+import { createApp, defineLevel } from '@reformer/core/app';
 import { AuthToken } from '@reformer/core/auth';
-import { PermissionsToken } from '@reformer/core/permissions';
+import { permissionsLevel, PermissionsToken } from '@reformer/core/permissions';
 
 // Свой уровень грузит правила-данные после входа и записывает их командой set.
 const aclLevel = defineLevel({
@@ -160,7 +167,7 @@ const aclLevel = defineLevel({
   deps: { auth: AuthToken, permissions: PermissionsToken },
   setup(ctx) {
     ctx.onLoad(async ({ signal, hydrated }) => {
-      // После гидратации правила уже из снимка сервера: повторно не грузим.
+      // После гидратации правила set уже из снимка сервера: повторно не грузим.
       if (hydrated) return;
       await ctx.deps.auth.ready;
       const response = await ctx.deps.auth.fetch('/api/me/permissions', { signal });
@@ -169,10 +176,40 @@ const aclLevel = defineLevel({
     return {};
   },
 });
+
+export const app = createApp({
+  levels: () => ({
+    auth: authLevel({ transport }),
+    // Условия над объектом — код: в опции rules. Сервер и клиент строят их сами.
+    permissions: permissionsLevel({
+      rules: [
+        {
+          action: ['update', 'delete'],
+          subject: 'Article',
+          when: (article: Article, who: User | null) => article.authorId === who?.id,
+        },
+      ],
+    }),
+    acl: aclLevel(),
+  }),
+});
 ```
 
-Правила из JSON — данные без `when`: они уходят в снимок SSR, и клиент начинает с ними. Условия над
-объектом с сервера не приходят (функцию не передать JSON) — их держит код приложения в `rules`.
+- Правила из JSON — данные без `when`: `set` кладёт их после правил опций, они уходят в снимок
+  SSR, и клиент начинает с ними — `hydrated` в `onLoad` говорит, что грузить не нужно.
+- `set` заменяет только правила-данные: условия из опций остаются. Сводить их в `set` вручную
+  (`set([...условные, ...загруженные])`) не нужно и вредно: правило с `when` не перенести в
+  снимок, и клиент остался бы без загруженных правил.
+- Правила `set` решают поверх правил опций: запрет с сервера сильнее разрешения из кода. Нужен
+  обратный порядок — исключение из кода поверх загруженных правил, — держите загруженные правила
+  в сигнале своего уровня (`ctx.state` — в снимок) и сводите их функцией правил в нужном порядке:
+
+```typescript
+// Уровень acl отдаёт загруженные правила сигналом rules (лицо по своему токену AclToken).
+permissionsLevel.with({ acl: AclToken }, ({ acl }) => ({
+  rules: (user: User | null) => [...acl.rules.value, ...exceptionsFor(user)],
+}));
+```
 
 ### Зависимость другого уровня по токену
 
@@ -279,7 +316,17 @@ const withAuth = createLevel(permissionsLevel({ rules: rulesFor }), { deps: { au
 
 ```typescript
 // ❌ app.permissions.rules.value.push(rule) — сигнал не узнает о правке, проверки не пересчитаются
-// ✅ app.permissions.set([...app.permissions.rules.value, rule])
+// ✅ app.permissions.set([...loaded, rule]) — новый список правил-данных. rules.value — итог вместе
+//    с правилами опций: переданный в set, он задвоил бы их и унёс условия when в правила set
+```
+
+### Условия в set
+
+```typescript
+// ❌ permissions.set([...conditional, ...loaded]) — правило с when не перенести в снимок SSR: в
+//    снимке null, и клиент после гидратации остаётся без загруженных правил
+// ✅ permissionsLevel({ rules: conditional }) и permissions.set(loaded) — условия в опциях,
+//    данные в set
 ```
 
 ### Права на клиенте как защита
