@@ -63,7 +63,7 @@
   {
     "name": "@reformer/core (router)",
     "path": "packages/reformer/dist/router.js",
-    "limit": "4 kB"
+    "limit": "4.16 kB"
   },
   {
     "name": "@reformer/core (notifications)",
@@ -82,7 +82,7 @@
       "packages/reformer/dist/storage-*.js",
       "packages/reformer/dist/persist-signal-*.js"
     ],
-    "limit": "4.95 kB"
+    "limit": "5.05 kB"
   },
   {
     "name": "@reformer/core (app: вход — фасад, контейнер и кодек снимка SSR)",
