@@ -36,6 +36,7 @@ import { reportListenerError } from '../levels/report-error';
 import type { StorageAdapter } from '../levels/storage';
 import { tokenOf, type DepsMap } from '../levels/token';
 import { commandTracer } from '../levels/trace';
+import { assertOwnRuntime, checkOptionsRuntime, markOwn } from './runtime-check';
 import type {
   AppApi,
   AppEvent,
@@ -169,6 +170,7 @@ function checkSnapshot(snapshot: AppSnapshot): void {
 function parentOf(parent: AppApi): AppRecord {
   const record = records.get(parent);
   if (!record) {
+    assertOwnRuntime(parent, 'createApp: parent');
     throw new TypeError('[@reformer/core] createApp: parent — не приложение createApp');
   }
   if (record.scope.disposed) throw new Error('[@reformer/core] createApp: parent снят');
@@ -197,8 +199,9 @@ function parentOf(parent: AppApi): AppRecord {
  *   (незаданные поля), зависимости — свои, затем родителя; уровни родителя ребёнок не снимает.
  *
  * Ошибки сборки — с кодом (`error.code`): `MISSING_DEP`, `AMBIGUOUS_DEP`, `DUPLICATE_ID`, `CYCLE`,
- * `RESERVED_KEY`, `ASYNC_SETUP`, `LEVEL_SETUP_FAILED` (исходная ошибка — в `cause`). Собранное до
- * ошибки снимается в обратном порядке.
+ * `RESERVED_KEY`, `ASYNC_SETUP`, `LEVEL_SETUP_FAILED` (исходная ошибка — в `cause`),
+ * `FOREIGN_RUNTIME` (модель, родитель или объект в опциях уровня — из другой копии ядра). Собранное
+ * до ошибки снимается в обратном порядке.
  *
  * @typeParam M - Начальный объект модели или готовая модель.
  * @typeParam L - Уровни приложения.
@@ -262,6 +265,7 @@ export function createApp<
   if (initial) checkSnapshot(initial);
   const parent = options.parent === undefined ? undefined : parentOf(options.parent);
   const given = options.model as object | undefined;
+  if (given && !rootByFacade.has(given)) assertOwnRuntime(given, 'createApp: model');
 
   /** Ключи хранилища, которые заняло приложение (режим разработки). */
   const claimed: Array<readonly [Map<string, object>, string]> = [];
@@ -339,12 +343,25 @@ export function createApp<
     snapshot: Readonly<Record<string, unknown>> | undefined
   ): LevelHost => ({ key, deps, env, snapshot, replaying: isReplaying, trace });
 
-  /** Собрать уровень в области приложения; бросивший `setup` — `LEVEL_SETUP_FAILED`. */
-  const build = (key: string, spec: LevelSpec, levelHost: LevelHost): LevelInstance<object> => {
+  /**
+   * Собрать уровень в области приложения: опции уровня проверяются на объекты другой копии ядра;
+   * бросивший `setup` — `LEVEL_SETUP_FAILED`.
+   */
+  const build = (
+    key: string,
+    where: string,
+    spec: LevelSpec,
+    levelHost: LevelHost
+  ): LevelInstance<object> => {
+    const checked: LevelSpec = {
+      ...spec,
+      options: (deps) => checkOptionsRuntime(spec.options(deps), where),
+    };
     try {
-      return scope.run(() => buildLevel(spec, levelHost));
+      return scope.run(() => buildLevel(checked, levelHost));
     } catch (error) {
-      if ((error as Partial<LevelError> | null)?.code === 'ASYNC_SETUP') throw error;
+      const code = (error as Partial<LevelError> | null)?.code;
+      if (code === 'ASYNC_SETUP' || code === 'FOREIGN_RUNTIME') throw error;
       let message = key;
       if (isDevelopment()) {
         const what =
@@ -620,6 +637,7 @@ export function createApp<
       const links = linksOf(key, spec, true);
       const level = build(
         key,
+        `app.create(${key})`,
         spec,
         host(
           key,
@@ -645,6 +663,7 @@ export function createApp<
       emit({ type: 'level', key, phase: 'created' });
       try {
         const face = attachDispose(level.face as F, teardown);
+        markOwn(face, 'level');
         if (env.ssr) level.load();
         else if (starts > 0) stops.set(level, level.start());
         return face;
@@ -691,12 +710,15 @@ export function createApp<
       const spec = specs[key]!;
       const level = build(
         key,
+        `levels.${key}`,
         spec,
         host(key, facesOf(edges[key]!), initial ? (initial.levels?.[key] ?? NONE) : undefined)
       );
+      markOwn(level.face, 'level');
       (app as Record<string, unknown>)[key] = level.face;
       entries.push({ key, spec, level, deps: edges[key]!, local: false });
     }
+    markOwn(app, 'app');
     Object.freeze(app);
     const setupRules = options.rules;
     if (setupRules) {
@@ -709,6 +731,7 @@ export function createApp<
         options: () => undefined,
       } as unknown as LevelSpec;
       rules = build(
+        RULES_KEY,
         RULES_KEY,
         spec,
         host(RULES_KEY, {}, initial ? (initial.levels?.[RULES_KEY] ?? NONE) : undefined)

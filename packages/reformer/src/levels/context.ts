@@ -300,6 +300,7 @@ export interface LevelInstance<F> {
  * - `MISSING_DEP` — обязательной зависимости нет; сообщение подсказывает, что добавить.
  * - `AMBIGUOUS_DEP` — токен зависимости дают несколько уровней приложения.
  * - `DUPLICATE_ID` — два разных определения с одним `id` в одном приложении.
+ * - `FOREIGN_RUNTIME` — приложение, модель или лицо уровня созданы другой копией ядра на странице.
  * - `CYCLE` — уровни зависят друг от друга по кругу; сообщение показывает путь.
  * - `RESERVED_KEY` — ключ уровня занят полем приложения (`model`, `start`, `dispose`…).
  * - `ASYNC_SETUP` — `setup` вернул промис.
@@ -311,6 +312,7 @@ export type LevelErrorCode =
   | 'MISSING_DEP'
   | 'AMBIGUOUS_DEP'
   | 'DUPLICATE_ID'
+  | 'FOREIGN_RUNTIME'
   | 'CYCLE'
   | 'RESERVED_KEY'
   | 'ASYNC_SETUP'

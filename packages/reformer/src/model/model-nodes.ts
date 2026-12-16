@@ -460,7 +460,8 @@ class PathCell {
   }
 }
 
-class ModelLeafNode {
+/** Лист модели. Экспорт — для проверки рантайма (`model/foreign-model`). @internal */
+export class ModelLeafNode {
   readonly kind = 'leaf' as const;
   readonly signal: PathAwareSignal<unknown>;
   /** Слот ноды формы последней сборки над узлом — его ведёт реестр форм. @internal */

@@ -52,6 +52,14 @@ function nodeValue(node: ModelNode | undefined): unknown {
   return node.read(); // лист — реактивное чтение (подписка в effect/computed)
 }
 
+/**
+ * Метка фасада модели — под-модели и массива: `Symbol.for`, поэтому её видит и другая копия ядра.
+ * Фасад с меткой, которого нет в реестрах этой копии, создан другой копией (`model/foreign-model`).
+ *
+ * @internal
+ */
+export const MODEL_MARK: unique symbol = Symbol.for('reformer.model') as never;
+
 // Кэш фасадов массивов → стабильная идентичность (`model.items === model.items`). На неё опираются
 // узел массива формы (ключ эффекта синхронизации), рендерер (зависимость хуков) и привязка по
 // идентичности — без кэша каждое обращение к массиву отдавало бы новый прокси.
@@ -80,6 +88,7 @@ function arrayValueProxy(arr: ModelArrayNode): any {
       arr.items.value.forEach((n, i) => fn(nodeValue(n), i)),
     toArray: () => arr.peek(),
     toJSON: () => arr.peek(),
+    [MODEL_MARK]: true,
     [Symbol.iterator]: function* () {
       const list = arr.items.value;
       for (let i = 0; i < list.length; i++) yield nodeValue(list[i]);
@@ -188,7 +197,7 @@ export function makeFormModel(group: ModelGroupNode): any {
       get: (_t, key) => {
         // Путь группы читаем и на под-модели (не enumerable — см. ownKeys ниже).
         if (key === '__path') return group.path;
-        if (typeof key !== 'string') return undefined;
+        if (typeof key !== 'string') return key === MODEL_MARK || undefined;
         // Поле главнее одноимённого метода API и затеняет его; в dev о таком поле предупреждает
         // создание группы (см. `isReservedFieldName` в model-nodes).
         const child = group.children.get(key);

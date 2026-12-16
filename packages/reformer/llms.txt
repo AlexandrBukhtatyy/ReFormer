@@ -10399,7 +10399,8 @@ export interface AppOptions<M extends object, L extends AppLevels> {
    * сначала в своих уровнях, затем у родителя; уровни родителя ребёнок не снимает, а снятие
    * родителя снимает и ребёнка. Родитель видит ребёнка в `inspect().children`, его плагины —
    * события ребёнка (`child`). Свой уровень-одиночка страницы (тема, язык) с `id` уровня
-   * родителя затеняет его — в режиме разработки с предупреждением.
+   * родителя затеняет его — в режиме разработки с предупреждением. Приложение другой копии ядра —
+   * `FOREIGN_RUNTIME`.
    */
   readonly parent?: AppApi;
 }
@@ -11646,8 +11647,9 @@ _Source: src/runtime-token.ts_
   (незаданные поля), зависимости — свои, затем родителя; уровни родителя ребёнок не снимает.
 
 Ошибки сборки — с кодом (`error.code`): `MISSING_DEP`, `AMBIGUOUS_DEP`, `DUPLICATE_ID`, `CYCLE`,
-`RESERVED_KEY`, `ASYNC_SETUP`, `LEVEL_SETUP_FAILED` (исходная ошибка — в `cause`). Собранное до
-ошибки снимается в обратном порядке.
+`RESERVED_KEY`, `ASYNC_SETUP`, `LEVEL_SETUP_FAILED` (исходная ошибка — в `cause`),
+`FOREIGN_RUNTIME` (модель, родитель или объект в опциях уровня — из другой копии ядра). Собранное
+до ошибки снимается в обратном порядке.
 
 **Signature:**
 ```typescript
@@ -16084,6 +16086,7 @@ _Source: src/levels/context.ts_
 - `MISSING_DEP` — обязательной зависимости нет; сообщение подсказывает, что добавить.
 - `AMBIGUOUS_DEP` — токен зависимости дают несколько уровней приложения.
 - `DUPLICATE_ID` — два разных определения с одним `id` в одном приложении.
+- `FOREIGN_RUNTIME` — приложение, модель или лицо уровня созданы другой копией ядра на странице.
 - `CYCLE` — уровни зависят друг от друга по кругу; сообщение показывает путь.
 - `RESERVED_KEY` — ключ уровня занят полем приложения (`model`, `start`, `dispose`…).
 - `ASYNC_SETUP` — `setup` вернул промис.
@@ -16095,6 +16098,7 @@ export type LevelErrorCode =
   | 'MISSING_DEP'
   | 'AMBIGUOUS_DEP'
   | 'DUPLICATE_ID'
+  | 'FOREIGN_RUNTIME'
   | 'CYCLE'
   | 'RESERVED_KEY'
   | 'ASYNC_SETUP'

@@ -1,0 +1,206 @@
+/**
+ * Контейнер приложения — граница рантайма: объекты другой копии ядра (`FOREIGN_RUNTIME`).
+ *
+ * Две копии ядра на странице (микрофронтенд без общего модуля) не видят реестров друг друга, и
+ * приложение молча ломается: модель другой копии становится значением новой модели, приложение —
+ * обычным объектом, поле — сигналом без узла. Поэтому `createApp` (модель, родитель, опции
+ * уровней), `app.create` (опции уровня) и проверка для привязок фреймворков бросают
+ * `FOREIGN_RUNTIME`: метка `Symbol.for` у объекта есть, а в реестре этой копии его нет.
+ *
+ * Вторая копия здесь настоящая: `vi.resetModules()` и повторный импорт модулей ядра, а если пакет
+ * собран — ещё и `dist` (отдельный граф модулей). Штамп второй копии — в общем слоте, который
+ * читает и `checkRuntime()` guard'а реестра форм.
+ */
+
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createApp } from '../../src/app/create-app';
+import { assertOwnRuntime, markOwn } from '../../src/app/runtime-check';
+import { defineLevel } from '../../src/levels/define-level';
+import { createModel } from '../../src/model/create-model';
+import { checkRuntime, stampRuntime } from '../../src/runtime-realm';
+import { CORE_RUNTIME_TOKEN } from '../../src/runtime-token';
+import { forgetRuntimeStamps, runtimeRealm } from '../test-utils/runtime-realm';
+
+/** Вторая копия ядра: модули загружены заново. */
+interface SecondCopy {
+  readonly app: typeof import('../../src/app/index');
+  readonly model: typeof import('../../src/model/index');
+}
+let copy: SecondCopy;
+
+beforeAll(async () => {
+  vi.resetModules();
+  copy = {
+    app: await import('../../src/app/index'),
+    model: await import('../../src/model/index'),
+  };
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+afterAll(() => {
+  // Слот штампов общий для процесса: следующий файл начинает с одной копии.
+  forgetRuntimeStamps();
+  stampRuntime('@reformer/core', CORE_RUNTIME_TOKEN);
+});
+
+/** Уровень, опции которого — ручки и фасады модели. */
+const boundLevel = defineLevel({
+  id: 'test/bound@1',
+  setup: (_ctx, options: Record<string, unknown>) => ({ options }),
+});
+
+/** Модель второй копии ядра со всеми видами объектов: группа, массив, лист. */
+const foreignModel = () =>
+  copy.model.createModel({ user: { name: 'Ann' }, tags: ['a'], page: 0 }) as unknown as {
+    user: object;
+    tags: object;
+    $: { page: object; user: object; tags: object };
+  };
+
+describe('FOREIGN_RUNTIME — createApp', () => {
+  it('модель другой копии ядра — ошибка, а не новая модель над её фасадом', () => {
+    expect(() => createApp({ model: foreignModel() })).toThrow(
+      /FOREIGN_RUNTIME: createApp: model: модель из другой копии @reformer\/core/
+    );
+    // Своя модель — как есть.
+    const own = createModel({ page: 1 });
+    expect(createApp({ model: own }).model).toBe(own);
+  });
+
+  it('родитель из другой копии ядра — ошибка', () => {
+    const foreignApp = copy.app.createApp({ start: 'manual' });
+    expect(() => createApp({ parent: foreignApp as never })).toThrow(
+      /FOREIGN_RUNTIME: createApp: parent: приложение из другой копии/
+    );
+    // И наоборот: вторая копия не принимает приложение этой.
+    const own = createApp({ start: 'manual' });
+    expect(() => copy.app.createApp({ parent: own as never })).toThrow(/FOREIGN_RUNTIME/);
+  });
+
+  it('ручка, фасад или лист модели другой копии в опциях уровня — ошибка с путём опции', () => {
+    const model = foreignModel();
+    const cases: Array<[Record<string, unknown>, RegExp]> = [
+      [{ page: model.$.page }, /levels\.bound\.page: модель/],
+      [{ user: model.$.user }, /levels\.bound\.user: модель/],
+      [{ tags: model.$.tags }, /levels\.bound\.tags: модель/],
+      [{ profile: model.user }, /levels\.bound\.profile: модель/],
+      [{ list: model.tags }, /levels\.bound\.list: модель/],
+      [{ state: { pageIndex: model.$.page } }, /levels\.bound\.state\.pageIndex: модель/],
+    ];
+    for (const [options, message] of cases) {
+      expect(() => createApp({ levels: () => ({ bound: boundLevel(options) }) })).toThrow(message);
+    }
+    // Своя модель, данные в массивах и чужое глубже второго уровня — без проверки.
+    const own = createModel({ page: 0, user: { name: '' } });
+    const app = createApp({
+      levels: () => ({
+        bound: boundLevel({
+          page: own.$.page,
+          user: own.user,
+          rows: [model.$.page],
+          deep: { nested: { handle: model.$.page } },
+        }),
+      }),
+    });
+    expect(app.bound.options.page).toBe(own.$.page);
+  });
+
+  it('лицо уровня или приложение другой копии в опциях — ошибка; ошибка не оборачивается', () => {
+    const foreignApp = copy.app.createApp({
+      levels: () => ({ bound: copy.app.defineLevel({ id: 'x@1', setup: () => ({}) })() }),
+    }) as unknown as { bound: object };
+    // Ошибка опций — сама FOREIGN_RUNTIME, а не LEVEL_SETUP_FAILED с ней в cause.
+    expect(() =>
+      createApp({ levels: () => ({ bound: boundLevel({ face: foreignApp.bound }) }) })
+    ).toThrow(/^\[@reformer\/core\] FOREIGN_RUNTIME: levels\.bound\.face: лицо уровня из другой/);
+    expect(() => createApp({ levels: () => ({ bound: boundLevel({ app: foreignApp }) }) })).toThrow(
+      /levels\.bound\.app: приложение из другой копии/
+    );
+  });
+});
+
+describe('FOREIGN_RUNTIME — app.create и привязки', () => {
+  it('app.create: опции с объектом другой копии — ошибка, уровень не собран', () => {
+    const app = createApp();
+    expect(() => app.create(boundLevel({ page: foreignModel().$.page }), { key: 'page' })).toThrow(
+      /FOREIGN_RUNTIME: app\.create\(page\)\.page: модель/
+    );
+    expect(app.inspect().levels).toEqual([]);
+    // Своё лицо — проходит.
+    const face = app.create(boundLevel({}));
+    expect(() => assertOwnRuntime(face, 'useLevel')).not.toThrow();
+  });
+
+  it('проверка для привязок: своё приложение и не объекты ядра проходят, чужое — ошибка', () => {
+    const own = createApp({ start: 'manual' });
+    expect(() => assertOwnRuntime(own, 'AppProvider')).not.toThrow();
+    for (const value of [undefined, null, 1, 'app', {}, [], () => {}]) {
+      expect(() => assertOwnRuntime(value, 'AppProvider')).not.toThrow();
+    }
+    const foreignApp = copy.app.createApp({ start: 'manual' });
+    expect(() => assertOwnRuntime(foreignApp, 'AppProvider')).toThrow(
+      /FOREIGN_RUNTIME: AppProvider: приложение из другой копии/
+    );
+  });
+
+  it('замороженное лицо не метится — и не считается чужим', () => {
+    const frozen = Object.freeze({ value: 1 });
+    markOwn(frozen, 'level');
+    expect(() => assertOwnRuntime(frozen, 'useLevel')).not.toThrow();
+  });
+
+  it('в production — короткое сообщение: код и место', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(() => createApp({ model: foreignModel() })).toThrow(
+      /^\[@reformer\/core\] FOREIGN_RUNTIME: createApp: model$/
+    );
+  });
+});
+
+describe('штамп второй копии', () => {
+  it('вторая копия поставила свой штамп в общий слот — дубль видит checkRuntime()', () => {
+    // Слот `Symbol.for('reformer.runtime.v1')` — протокол, общий с guard'ом реестра форм: его
+    // checkRuntime() читает тот же слот (совместимость со штампом ядра проверяет тест guard'а).
+    expect(runtimeRealm()?.runtimes.get('@reformer/core')?.size).toBe(2);
+    const check = checkRuntime();
+    expect(check.ok).toBe(false);
+    expect(check.duplicates).toEqual([
+      expect.objectContaining({ pkg: '@reformer/core', copies: 2 }),
+    ]);
+  });
+});
+
+const distModel = resolve(__dirname, '../../dist/model.js');
+const distApp = resolve(__dirname, '../../dist/app.js');
+
+(existsSync(distModel) && existsSync(distApp) ? describe : describe.skip)(
+  'FOREIGN_RUNTIME — собранный dist как вторая копия',
+  () => {
+    it('модель и приложение из dist для исходников — другая копия ядра', async () => {
+      const dist = {
+        model: (await import(/* @vite-ignore */ pathToFileURL(distModel).href)) as {
+          createModel(value: object): { $: { page: object } };
+        },
+        app: (await import(/* @vite-ignore */ pathToFileURL(distApp).href)) as {
+          createApp(options: object): object;
+        },
+      };
+      expect(() => createApp({ model: dist.model.createModel({ page: 0 }) })).toThrow(
+        /FOREIGN_RUNTIME/
+      );
+      const model = dist.model.createModel({ page: 0 });
+      expect(() =>
+        createApp({ levels: () => ({ bound: boundLevel({ page: model.$.page }) }) })
+      ).toThrow(/FOREIGN_RUNTIME/);
+      expect(() => createApp({ parent: dist.app.createApp({ start: 'manual' }) as never })).toThrow(
+        /FOREIGN_RUNTIME/
+      );
+    });
+  }
+);
