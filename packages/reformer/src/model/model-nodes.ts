@@ -1617,12 +1617,14 @@ function holds(node: ModelNode, value: unknown): boolean {
 /**
  * Записать в узел значение той же формы ({@link sameShape}). Лист пишется, только если значение
  * отличается ({@link ModelLeafNode.holds}): равная дата или копия списка подписчиков не будит.
- * Производные поля не затираются — ими владеет поведение, как и при записи группы. Вложенный
- * массив и поле `nullable` пишут значение сами.
+ * Производные поля не затираются — ими владеет поведение, как и при записи группы; производный
+ * вложенный массив ({@link ModelArrayNode.derived}) — тоже. Вложенный массив и поле `nullable`
+ * пишут значение сами.
  */
 function writeInto(node: ModelNode, value: unknown): void {
-  if (node.kind === 'array') node.assign(value);
-  else if (node.kind === 'nullable') node.write(value, undefined);
+  if (node.kind === 'array') {
+    if (!node.derived()) node.assign(value);
+  } else if (node.kind === 'nullable') node.write(value, undefined);
   else if (node.kind === 'group') {
     for (const [key, child] of node.children) {
       writeInto(child, (value as Record<string, unknown>)[key]);

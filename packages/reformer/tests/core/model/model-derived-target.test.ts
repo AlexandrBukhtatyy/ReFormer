@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  arrayOf,
   computeFrom,
   createModel,
   createScope,
@@ -145,5 +146,23 @@ describe('производный массив — запись данных ег
     model.patch({ items: ['из снимка'] });
 
     expect(model.get().items).toEqual(['из снимка']);
+  });
+
+  it('производный массив строки ключевого массива: сверка по ключу его не пишет', () => {
+    const model = createModel({
+      rows: arrayOf(null, [{ id: 1, title: 'a', tags: ['x'] }], { key: 'id' }),
+    });
+    const tags = model.$.rows[0]!.tags;
+    markDerived(tags);
+
+    model.patch({ rows: [{ id: 1, title: 'b', tags: ['из данных'] }] });
+    const derived = { title: model.rows.at(0)!.title, tags: model.get().rows[0]!.tags };
+    unmarkDerived(tags);
+    model.patch({ rows: [{ id: 1, title: 'c', tags: ['из данных'] }] });
+
+    expect({ derived, afterUnmark: model.get().rows[0]!.tags }).toEqual({
+      derived: { title: 'b', tags: ['x'] },
+      afterUnmark: ['из данных'],
+    });
   });
 });
