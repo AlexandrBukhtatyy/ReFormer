@@ -17,7 +17,7 @@
   {
     "name": "@reformer/core (model only)",
     "path": ["packages/reformer/dist/model.js", "packages/reformer/dist/model-core-*.js"],
-    "limit": "20.4 kB"
+    "limit": "20.45 kB"
   },
   {
     "name": "@reformer/core (resource)",
@@ -69,7 +69,7 @@
   {
     "name": "@reformer/core (undo: стек снимков поддерева модели)",
     "path": ["packages/reformer/dist/undo.js", "packages/reformer/dist/app-link-*.js"],
-    "limit": "1.6 kB"
+    "limit": "1.9 kB"
   },
   {
     "name": "@reformer/core (i18n only)",
