@@ -430,6 +430,21 @@ describe('formBundleLevel — своя модель, сбои и окружен�
     app.dispose();
   });
 
+  it('в production селекторы схемы на старте не сверяются', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const behavior = defineFormBehavior<Order>(({ schema: nodes }) => {
+        hideWhen(nodes.node('missing'), () => true);
+      });
+      const form = createLevel(formBundleLevel<Order>({ initial: orderValue(), schema, behavior }));
+      expect(warn).not.toHaveBeenCalled();
+      form.dispose();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('лицо — бандл createForm: тот же набор полей', () => {
     const config: CreateFormConfig<Order> = { initial: orderValue(), schema };
     const plain = createForm<Order>(config);
