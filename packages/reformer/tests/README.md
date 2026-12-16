@@ -10,6 +10,7 @@
 tests/
 ├── app/              # контейнер приложения, SSR       → src/app/
 ├── behaviors/        # поведение формы                 → src/form/behaviors/
+├── bindings/         # контракт привязок к приложению  → src/platforms/*/ (адаптер на фреймворк)
 ├── core/
 │   ├── flow/         # поток шагов                     → src/form/flow/
 │   ├── model/        # модель данных                   → src/model/

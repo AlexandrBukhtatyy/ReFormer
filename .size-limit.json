@@ -79,7 +79,7 @@
   {
     "name": "@reformer/core (react only)",
     "path": "packages/reformer/dist/react.js",
-    "limit": "5 kB"
+    "limit": "5.65 kB"
   },
   {
     "name": "@reformer/core (vue only)",

@@ -1,0 +1,179 @@
+/**
+ * Контрактные сценарии привязок фреймворков к приложению `createApp`: одни для React, Vue и Angular.
+ *
+ * - {@link describeBindingContract} — сценарии одной привязки:
+ *   1. смена сигнала лица уровня перерисовывает зонд;
+ *   2. локальный уровень компонента подключается после монтирования и снимается с компонентом;
+ *   3. приложение стартует после монтирования, готовое приложение привязка не снимает;
+ *   4. гидратация без расхождений: первый кадр — по снимку сервера, клиентская часть — после.
+ * - {@link describeSharedAppContract} — одно приложение смонтировано несколькими привязками сразу
+ *   (хост и ремоуты микрофронтенда): смена сигнала видна всем, размонтирование одной не снимает
+ *   уровни других и не останавливает `onStart`, готовый экземпляр ни одна не снимает.
+ *
+ * @module tests/bindings/contract/scenarios
+ */
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AppState } from '../../../src/app/types';
+import type { BindingAdapter, MountedProbe } from './adapter';
+import { counterLevel, createContractApp } from './fixture';
+
+/** Значение атрибута зонда. */
+const attribute = (probe: MountedProbe, selector: string, name: string): string | null =>
+  (selector === '' ? probe.root : probe.root.querySelector(selector))?.getAttribute(name) ?? null;
+
+const countOf = (probe: MountedProbe): string | null => attribute(probe, '', 'data-count');
+const localOf = (probe: MountedProbe): string | null =>
+  attribute(probe, '[data-local]', 'data-local');
+
+/** Сообщения о расхождении гидратации в консоли: React, Vue и Angular пишут их по-разному. */
+const HYDRATION_WARNING = /hydrat|mismatch/i;
+
+/**
+ * Сценарии одной привязки.
+ *
+ * @param adapter - Адаптер привязки.
+ */
+export function describeBindingContract(adapter: BindingAdapter): void {
+  describe(`контракт привязки ${adapter.name}`, () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('1. смена сигнала лица уровня перерисовывает зонд', async () => {
+      const app = createContractApp();
+      const probe = await adapter.mount(app as unknown as AppState);
+      expect(countOf(probe)).toBe('0');
+
+      app.counter.add();
+      await probe.settle();
+      expect(countOf(probe)).toBe('1');
+
+      app.counter.count.value = 10;
+      await probe.settle();
+      expect(countOf(probe)).toBe('10');
+      await probe.unmount();
+      app.dispose();
+    });
+
+    it('2. локальный уровень подключается после монтирования и снимается с компонентом', async () => {
+      const log: string[] = [];
+      const app = createContractApp();
+      const probe = await adapter.mount(app as unknown as AppState, {
+        local: { spec: counterLevel({ log }), key: 'probe' },
+      });
+      expect(app.inspect().levels.filter((level) => level.local)).toEqual([
+        expect.objectContaining({ key: 'probe', local: true }),
+      ]);
+      expect(log).toEqual(['start probe']);
+      expect(localOf(probe)).toBe('0');
+      expect(app.snapshot().local).toEqual({ probe: { count: 0 } });
+
+      await probe.unmount();
+      expect(log).toEqual(['start probe', 'stop probe', 'dispose probe']);
+      expect(app.inspect().levels.filter((level) => level.local)).toEqual([]);
+      app.dispose();
+    });
+
+    it('3. старт после монтирования; размонтирование останавливает запуск, но не снимает', async () => {
+      const log: string[] = [];
+      const app = createContractApp({ log });
+      expect(app.inspect().status).toBe('idle');
+
+      const probe = await adapter.mount(app as unknown as AppState);
+      expect(app.inspect()).toMatchObject({ status: 'running', starts: 1 });
+      expect(log).toEqual(['start counter']);
+
+      await probe.unmount();
+      expect(log).toEqual(['start counter', 'stop counter']);
+      // Готовый экземпляр снимает тот, кто его создал, а не привязка.
+      expect(app.inspect().status).toBe('idle');
+      expect(log).not.toContain('dispose counter');
+      app.dispose();
+      expect(log.at(-1)).toBe('dispose counter');
+    });
+
+    const ssr = adapter.ssr;
+    (ssr ? it : it.skip)(
+      '4. гидратация без расхождений: первый кадр — по снимку сервера',
+      async () => {
+        const server = createContractApp({ ssr: true });
+        server.counter.count.value = 5;
+        const html = await ssr!.render(server as unknown as AppState);
+        const state = server.snapshot();
+        server.dispose();
+
+        const container = document.createElement('div');
+        container.innerHTML = html;
+        document.body.append(container);
+        const warnings: unknown[] = [];
+        const collect = (...args: unknown[]) => {
+          if (args.some((arg) => HYDRATION_WARNING.test(String(arg)))) warnings.push(args);
+        };
+        vi.spyOn(console, 'error').mockImplementation(collect);
+        vi.spyOn(console, 'warn').mockImplementation(collect);
+
+        const log: string[] = [];
+        // Клиент восстанавливает своё значение в onStart: первый кадр обязан быть серверным.
+        const client = createContractApp({ log, restored: 7, initialState: state });
+        const probe = await ssr!.hydrate(container, client as unknown as AppState);
+        expect(warnings).toEqual([]);
+        expect(log).toEqual(['start counter']);
+        await probe.settle();
+        expect(countOf(probe)).toBe('7');
+        await probe.unmount();
+        client.dispose();
+        container.remove();
+      }
+    );
+  });
+}
+
+/**
+ * Одно приложение, смонтированное несколькими привязками сразу (хост и ремоуты микрофронтенда).
+ *
+ * @param adapters - Привязки — по одной на точку монтирования; можно одну и ту же дважды.
+ */
+export function describeSharedAppContract(adapters: readonly BindingAdapter[]): void {
+  const names = adapters.map((adapter) => adapter.name).join(' + ');
+  describe(`одно приложение в нескольких привязках: ${names}`, () => {
+    it('5. сигнал виден всем; размонтирование одной не трогает уровни и onStart других', async () => {
+      const log: string[] = [];
+      const app = createContractApp({ log });
+      const probes: MountedProbe[] = [];
+      for (const [index, adapter] of adapters.entries()) {
+        probes.push(
+          await adapter.mount(app as unknown as AppState, {
+            local: { spec: counterLevel({ log }), key: `remote-${index}` },
+          })
+        );
+      }
+      expect(app.inspect().starts).toBe(adapters.length);
+
+      app.counter.add();
+      for (const probe of probes) await probe.settle();
+      expect(probes.map(countOf)).toEqual(adapters.map(() => '1'));
+
+      // Размонтирование первой точки: её локальный уровень снят, остальное живо.
+      await probes[0]!.unmount();
+      expect(log).toContain('dispose remote-0');
+      expect(log).not.toContain('stop counter');
+      expect(app.inspect().status).toBe('running');
+      expect(app.inspect().levels.map((level) => level.key)).toEqual([
+        'counter',
+        ...adapters.slice(1).map((_, index) => `remote-${index + 1}`),
+      ]);
+
+      app.counter.add();
+      for (const probe of probes.slice(1)) await probe.settle();
+      expect(probes.slice(1).map(countOf)).toEqual(adapters.slice(1).map(() => '2'));
+
+      for (const probe of probes.slice(1)) await probe.unmount();
+      // Последняя точка остановила запуск; приложение никто, кроме создателя, не снял.
+      expect(log).toContain('stop counter');
+      expect(log).not.toContain('dispose counter');
+      expect(app.inspect().status).toBe('idle');
+      app.dispose();
+    });
+  });
+}

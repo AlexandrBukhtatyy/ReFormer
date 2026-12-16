@@ -200,6 +200,78 @@ assertOwnRuntime(value, where): void;         // граница рантайма
 размонтировании. `start()` со счётчиком, поэтому размонтирование одного ремоута не останавливает
 `onStart` уровней хоста и других ремоутов.
 
+## React
+
+Привязка — во входе `@reformer/core/react`, рядом с хуками формы:
+
+| API                           | Что делает                                                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `<AppProvider app={app}>`     | контекст приложения; `app.start()` после монтирования, остановка — при размонтировании; готовое приложение не снимает         |
+| `useApp<A = RegisteredApp>()` | приложение провайдера; тип — из `Register`; вне провайдера — ошибка                                                           |
+| `useLevel(face)`              | вид лица уровня: сигнал — значением, команда — как есть; перерисовка только при смене прочитанного сигнала                    |
+| `useAppLevel(spec, { key? })` | локальный уровень, которым владеет компонент: `setup` в рендере, подключение и `onStart` — после монтирования, снятие — после |
+
+- **Старт и гидратация.** Приложение со снимком (`initialState`) стартует только в провайдере, после
+  монтирования: первый рендер гидратации видит значения сервера, а восстановление из хранилища и
+  подписки на систему (`onStart`) приходят следующим рендером. Перед стартом провайдер запоминает
+  значения лиц уровней: граница `Suspense`, которую React гидратирует уже после старта, рисует
+  первый кадр по ним (серверный снимок `useSyncExternalStore`), и разметка сервера не выбрасывается.
+- **Владение.** Провайдер не создаёт и не снимает приложение — снимает тот, кто создал. `start()` со
+  счётчиком, поэтому `StrictMode`, несколько провайдеров одного приложения и ремоуты микрофронтенда
+  не останавливают друг другу `onStart`. Приложение другой копии ядра — `FOREIGN_RUNTIME`.
+- **`useLevel`** работает с любым лицом: уровня приложения (`app.theme`), локального
+  (`useAppLevel`) и уровня вне приложения (`createLevel`). Команды (`ctx.command`) — те же функции,
+  что у лица, они не подписывают компонент. Функция лица без `ctx.command` (`inlineScript`, `row`,
+  свои `t`, `can`) при чтении подписывает компонент на все сигналы лица: что она читает внутри, не
+  видно. Вложенное лицо (`table.selection`, строка таблицы) — своим вызовом `useLevel`.
+- **`useAppLevel`** строится на двух фазах уровня (`app.prepare`): экземпляр, выброшенный двойным
+  рендером `StrictMode`, не подключён и не запущен — утечки нет. Зависимости — из уровней
+  приложения; с `key` — в снимке. Спецификация и ключ берутся с первого рендера.
+- **Next.js App Router и RSC.** Вход `/react` начинается с `'use client'`. Приложение создаётся в
+  клиентском компоненте, серверный компонент передаёт снимок пропом `initialState`. Двойной вызов
+  фабрики в `StrictMode` безопасен: `setup` чистый.
+
+```tsx
+// client.tsx — снимок читается при загрузке модуля, старт — в провайдере после монтирования
+import { hydrateRoot } from 'react-dom/client';
+import { readSnapshot } from '@reformer/core/app';
+import { AppProvider, useApp, useAppLevel, useLevel } from '@reformer/core/react';
+
+const app = createDemoApp(undefined, readSnapshot());
+hydrateRoot(
+  document.getElementById('root')!,
+  <AppProvider app={app}>
+    <Root />
+  </AppProvider>
+);
+
+function ThemeToggle() {
+  const theme = useLevel(useApp().theme); // тип приложения — из Register
+  return <button onClick={theme.toggle}>{theme.resolved}</button>; // toggle — команда, как есть
+}
+
+function UsersPage() {
+  // Локальный уровень страницы: подключается после монтирования, снимается после ухода.
+  const filters = useAppLevel(filtersLevel({ pageSize: 20 }), { key: 'users-filters' });
+  const { query, setQuery } = useLevel(filters);
+  return <input value={query} onChange={(event) => setQuery(event.target.value)} />;
+}
+```
+
+Ремоут микрофронтенда на React получает приложение хоста и не снимает его:
+
+```tsx
+export function mount(element: HTMLElement, { app }: { app: AppState }) {
+  const root = createRoot(element);
+  root.render(
+    <AppProvider app={app}>
+      <BillingPage />
+    </AppProvider>
+  );
+  return () => root.unmount(); // свой запуск остановлен, приложение хоста живо
+}
+```
+
 ## Examples
 
 ### Модуль приложения

@@ -351,6 +351,8 @@ exports[`public API — входы сабпатов > PA-02 · ./persist — и�
 
 exports[`public API — входы сабпатов > PA-02 · ./react — имена и виды экспортов 1`] = `
 {
+  "AppProvider": "функция",
+  "AppProviderProps": "тип",
   "ArrayControlState": "тип",
   "FIELD_WRAPPER_ONLY_PROPS": "массив",
   "FieldAdapter": "тип",
@@ -369,12 +371,15 @@ exports[`public API — входы сабпатов > PA-02 · ./react — им�
   "I18nProvider": "функция",
   "I18nProviderProps": "тип",
   "I18nStaticProviderProps": "тип",
+  "LevelValues": "тип",
   "UseFormValidationArgs": "тип",
   "UseFormValidationResult": "тип",
   "bindFieldProps": "функция",
   "getFieldAdapter": "функция",
   "hasInlineLabel": "функция",
   "makeElementFieldHandle": "функция",
+  "useApp": "функция",
+  "useAppLevel": "функция",
   "useArrayLength": "функция",
   "useComputed": "функция",
   "useFieldHandleRef": "функция",
@@ -386,6 +391,7 @@ exports[`public API — входы сабпатов > PA-02 · ./react — им�
   "useFormValidation": "функция",
   "useI18n": "функция",
   "useIssueMessage": "функция",
+  "useLevel": "функция",
   "useLocalized": "функция",
   "useMessages": "функция",
   "useNodeHidden": "функция",

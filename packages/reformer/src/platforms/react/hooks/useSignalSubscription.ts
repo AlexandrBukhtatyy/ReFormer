@@ -114,7 +114,15 @@ export function useSignalSubscription<
    * непрочитанный ключ обновляется в том же снимке, и первое чтение потом видит свежее значение.
    * Режим постоянен на всё время жизни хука.
    */
-  tracked = false
+  tracked = false,
+  /**
+   * Значения, которые нарисовал сервер (только с `tracked`): из них собирается серверный снимок
+   * `useSyncExternalStore` — первый рендер гидратации совпадает с HTML, даже если значения на
+   * клиенте уже сменились (приложение стартовало раньше, чем гидратируется граница `Suspense`).
+   * После гидратации React сверяет снимки и перерисовывает компонент текущими значениями.
+   * `undefined` — серверный снимок равен текущему.
+   */
+  serverValues?: () => Readonly<Record<string, unknown>> | undefined
 ): TSnapshot {
   // `__key` — ключ подписки, для которого собран снапшот: при пустом `configs` сравнение значений
   // смену ключа не заметит, и наружу ушёл бы снапшот прежнего контрола.
@@ -129,6 +137,8 @@ export function useSignalSubscription<
     /** Слушатели значений ключей — {@link SNAPSHOT_WATCH}. */
     __watched?: Map<string, Watched>;
     __watch?: SnapshotWatch;
+    /** Серверный снимок и значения, из которых он собран, — у подписки по прочитанному. */
+    __server?: { readonly source: Readonly<Record<string, unknown>>; readonly snapshot: TSnapshot };
   };
 
   const cacheRef = useRef<CacheType | null>(null);
@@ -278,7 +288,34 @@ export function useSignalSubscription<
     return cache.__snapshot;
   }, [subscriptionKey, tracked]);
 
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const serverValuesRef = useRef(serverValues);
+  serverValuesRef.current = serverValues;
+  const getServerSnapshot = useCallback((): TSnapshot => {
+    const current = getSnapshot();
+    const server = tracked ? serverValuesRef.current?.() : undefined;
+    if (server === undefined) return current;
+    const cache = cacheRef.current!;
+    const values = cache.__values!;
+    let same = true;
+    for (const key in values) {
+      if (key in server && !Object.is(server[key], values[key])) same = false;
+    }
+    // Совпало с текущим — тот же снимок: после гидратации перерисовывать не из-за чего.
+    if (same) return current;
+    // Снимок стабилен между вызовами (React сверяет повторный вызов), чтения отмечаются в том же
+    // `__used`, что и у текущих снимков.
+    if (cache.__server?.source !== server) {
+      const merged: Record<string, unknown> = { ...values };
+      for (const key in values) if (key in server) merged[key] = server[key];
+      cache.__server = {
+        source: server,
+        snapshot: new Proxy(merged, cache.__handler!) as TSnapshot,
+      };
+    }
+    return cache.__server.snapshot;
+  }, [getSnapshot, tracked]);
+
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
 /**

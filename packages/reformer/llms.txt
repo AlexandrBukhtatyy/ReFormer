@@ -10225,7 +10225,79 @@ assertOwnRuntime(value, where): void;         // граница рантайма
 размонтировании. `start()` со счётчиком, поэтому размонтирование одного ремоута не останавливает
 `onStart` уровней хоста и других ремоутов.
 
-## 169. Examples
+## 169. React
+
+Привязка — во входе `@reformer/core/react`, рядом с хуками формы:
+
+| API                           | Что делает                                                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `<AppProvider app={app}>`     | контекст приложения; `app.start()` после монтирования, остановка — при размонтировании; готовое приложение не снимает         |
+| `useApp<A = RegisteredApp>()` | приложение провайдера; тип — из `Register`; вне провайдера — ошибка                                                           |
+| `useLevel(face)`              | вид лица уровня: сигнал — значением, команда — как есть; перерисовка только при смене прочитанного сигнала                    |
+| `useAppLevel(spec, { key? })` | локальный уровень, которым владеет компонент: `setup` в рендере, подключение и `onStart` — после монтирования, снятие — после |
+
+- **Старт и гидратация.** Приложение со снимком (`initialState`) стартует только в провайдере, после
+  монтирования: первый рендер гидратации видит значения сервера, а восстановление из хранилища и
+  подписки на систему (`onStart`) приходят следующим рендером. Перед стартом провайдер запоминает
+  значения лиц уровней: граница `Suspense`, которую React гидратирует уже после старта, рисует
+  первый кадр по ним (серверный снимок `useSyncExternalStore`), и разметка сервера не выбрасывается.
+- **Владение.** Провайдер не создаёт и не снимает приложение — снимает тот, кто создал. `start()` со
+  счётчиком, поэтому `StrictMode`, несколько провайдеров одного приложения и ремоуты микрофронтенда
+  не останавливают друг другу `onStart`. Приложение другой копии ядра — `FOREIGN_RUNTIME`.
+- **`useLevel`** работает с любым лицом: уровня приложения (`app.theme`), локального
+  (`useAppLevel`) и уровня вне приложения (`createLevel`). Команды (`ctx.command`) — те же функции,
+  что у лица, они не подписывают компонент. Функция лица без `ctx.command` (`inlineScript`, `row`,
+  свои `t`, `can`) при чтении подписывает компонент на все сигналы лица: что она читает внутри, не
+  видно. Вложенное лицо (`table.selection`, строка таблицы) — своим вызовом `useLevel`.
+- **`useAppLevel`** строится на двух фазах уровня (`app.prepare`): экземпляр, выброшенный двойным
+  рендером `StrictMode`, не подключён и не запущен — утечки нет. Зависимости — из уровней
+  приложения; с `key` — в снимке. Спецификация и ключ берутся с первого рендера.
+- **Next.js App Router и RSC.** Вход `/react` начинается с `'use client'`. Приложение создаётся в
+  клиентском компоненте, серверный компонент передаёт снимок пропом `initialState`. Двойной вызов
+  фабрики в `StrictMode` безопасен: `setup` чистый.
+
+```tsx
+// client.tsx — снимок читается при загрузке модуля, старт — в провайдере после монтирования
+import { hydrateRoot } from 'react-dom/client';
+import { readSnapshot } from '@reformer/core/app';
+import { AppProvider, useApp, useAppLevel, useLevel } from '@reformer/core/react';
+
+const app = createDemoApp(undefined, readSnapshot());
+hydrateRoot(
+  document.getElementById('root')!,
+  <AppProvider app={app}>
+    <Root />
+  </AppProvider>
+);
+
+function ThemeToggle() {
+  const theme = useLevel(useApp().theme); // тип приложения — из Register
+  return <button onClick={theme.toggle}>{theme.resolved}</button>; // toggle — команда, как есть
+}
+
+function UsersPage() {
+  // Локальный уровень страницы: подключается после монтирования, снимается после ухода.
+  const filters = useAppLevel(filtersLevel({ pageSize: 20 }), { key: 'users-filters' });
+  const { query, setQuery } = useLevel(filters);
+  return <input value={query} onChange={(event) => setQuery(event.target.value)} />;
+}
+```
+
+Ремоут микрофронтенда на React получает приложение хоста и не снимает его:
+
+```tsx
+export function mount(element: HTMLElement, { app }: { app: AppState }) {
+  const root = createRoot(element);
+  root.render(
+    <AppProvider app={app}>
+      <BillingPage />
+    </AppProvider>
+  );
+  return () => root.unmount(); // свой запуск остановлен, приложение хоста живо
+}
+```
+
+## 170. Examples
 
 ### Модуль приложения
 
@@ -10371,7 +10443,7 @@ export const commandLog: AppPlugin = {
 createApp({ levels, plugins: [commandLog] });
 ```
 
-## 170. Anti-patterns
+## 171. Anti-patterns
 
 ### Приложение — синглтон модуля на сервере
 
@@ -10416,14 +10488,14 @@ createApp({ levels, plugins: [commandLog] });
 // ✅ levels: () => ({ wizard: wizardLevel() })
 ```
 
-## 171. See also
+## 172. See also
 
 - `47-custom-level.md` — свой уровень: `defineLevel`, контекст `setup`, токены, хранилище.
 - `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`, `41-resource.md` — готовые уровни.
 - `46-cross-level-rules.md` — правила между уровнями; `40-app-state-store.md` — модель и стор.
 - `54-undo.md` — отмена правок поддерева модели: шаг на команду уровня, гидратация не пишет в стек.
 
-## 172. Purpose
+## 173. Purpose
 
 **Сохранение в хранилище — persist**
 
@@ -10437,7 +10509,7 @@ createApp({ levels, plugins: [commandLog] });
 окружения с префиксом `storageKey`, восстановление — при старте на клиенте (после гидратации SSR),
 на сервере хранилище не трогается.
 
-## 173. Key Concepts
+## 174. Key Concepts
 
 - **Цель** — сигнал или ручка модели: лист (`model.$.settings.theme`), группа (`model.$.settings`),
   массив (`model.$.users`). Сигнал, лист и массив восстанавливаются целиком (ключевой `arrayOf`
@@ -10480,7 +10552,7 @@ createApp({ levels, plugins: [commandLog] });
   ключ без `storageKey`). Сохранение объявляйте в `setup` или `onStart`, а в остальных местах
   передавайте `storage` явно.
 
-## 174. API Reference
+## 175. API Reference
 
 ```typescript
 import { persist, webStorage, type Persistence, type StorageAdapter } from '@reformer/core/persist';
@@ -10519,7 +10591,7 @@ interface StorageAdapter {
 | `onStart` уровня                                 | `env.storage` (`storageKey:`) | сразу (уровень запущен)                         | `onStart` не идёт     | остановка                            |
 | `onLoad`, команда уровня                         | `env.storage` (`storageKey:`) | при старте; уровень уже запущен — сразу         | ничего, `ready` сразу | область вызова, без неё — уровень    |
 
-## 175. Examples
+## 176. Examples
 
 ### Настройки приложения
 
@@ -10648,7 +10720,7 @@ data.get('color'); // { v: 0, data: 'blue' }
 saved.dispose();
 ```
 
-## 176. Anti-patterns
+## 177. Anti-patterns
 
 ### Чтение хранилища в setup
 
@@ -10692,14 +10764,14 @@ saved.dispose();
 `debounce` экономит записи, но последнее изменение ждёт таймера. Скрытие страницы и `dispose()`
 пишут отложенное сами; перед отправкой формы или переходом без снятия — `await saved.flush()`.
 
-## 177. See also
+## 178. See also
 
 - `48-app.md` — приложение: `env.storage`, `storageKey`, `rules`, гидратация и старт.
 - `47-custom-level.md` — `persistSignal(ctx, …)`: хранилище выбора уровня (тема, язык) без
   конверта — тот же механизм и тот же хаб.
 - `40-app-state-store.md` — модель, ручки `model.$`, `modelOf`, ключевой `arrayOf`.
 
-## 178. Purpose
+## 179. Purpose
 
 **Отмена правок — createUndo**
 
@@ -10713,7 +10785,7 @@ saved.dispose();
 нетронутые ветки и строки остаются теми же объектами. Поэтому шаг — ссылка на прежнее значение, а
 не копия, и сто шагов над таблицей в тысячу строк делят почти всё.
 
-## 179. Key Concepts
+## 180. Key Concepts
 
 - **Поддерево** — ручка модели: `model.$.<группа>`, `model.$.<массив>`, поле `nullable`, вся модель
   (`model.$`) или лист. Правки вне поддерева отмену не касаются. Вешайте отмену на то, что правит
@@ -10772,7 +10844,7 @@ saved.dispose();
   строк при сверке по ключу). Это далеко от порога 2 мс, но обход растёт с размером поддерева:
   отмена на всю модель большого приложения платит за все её листья.
 
-## 180. API Reference
+## 181. API Reference
 
 ```typescript
 createUndo(
@@ -10804,7 +10876,7 @@ interface Undo {
 сообщения короткие: `createUndo: target`, `createUndo: app`, `createUndo: limit`. `undo()` и
 `redo()` внутри `effect` или `computed` в режиме разработки предупреждают.
 
-## 181. Examples
+## 182. Examples
 
 ### Отмена над строками таблицы
 
@@ -10937,7 +11009,7 @@ const model = createModel({ doc: { title: '', body: '' } });
 const app = createApp({ model, plugins: [undoPlugin(model.$.doc)] });
 ```
 
-## 182. Anti-patterns
+## 183. Anti-patterns
 
 ### Отмена на всю модель приложения
 
@@ -10990,13 +11062,13 @@ const load = ctx.command('load', async () => {
 // ✅ onKeyDown={(event) => isUndo(event) && history.undo()} или команда уровня
 ```
 
-## 183. See also
+## 184. See also
 
 - `40-app-state-store.md` — модель как стор приложения, агрегат `model.$` и структурный шаринг.
 - `47-custom-level.md` — свой уровень: `setup`, команды, `onStart`.
 - `48-app.md` — приложение: команды, события плагинов, гидратация.
 
-## 184. API Reference
+## 185. API Reference
 
 _Auto-generated from JSDoc on public exports._
 
@@ -11499,6 +11571,70 @@ const app = createApp({ levels, plugins: [commandLog] });
 ```
 
 _Source: src/app/types.ts_
+
+### AppProvider
+
+**Kind:** `function`
+
+Провайдер приложения `createApp`: контекст для {@link useApp} и запуск после монтирования.
+
+- **Старт.** После монтирования — `app.start()`, при размонтировании — остановка этого запуска.
+  Счётчик запусков переживает `StrictMode` и несколько провайдеров одного приложения.
+- **Гидратация.** Приложение со снимком сервера стартует только здесь: первый рендер видит
+  значения сервера, восстановление из хранилища и подписки на систему (`onStart`) — после.
+  Перед стартом провайдер запоминает значения лиц уровней для серверного снимка `useLevel`.
+- **Владение.** Готовое приложение провайдер не снимает — снимает тот, кто его создал.
+- **Граница рантайма.** Приложение другой копии ядра (ремоут вшил свою) — `FOREIGN_RUNTIME`.
+
+Локальное состояние страницы — {@link useAppLevel}, значения лиц уровней — {@link useLevel}.
+
+**Signature:**
+```typescript
+export function AppProvider({ app, children }: AppProviderProps): ReactElement
+```
+
+**Parameters:**
+- `props` — - Приложение и дерево.
+
+**Returns:** Провайдер контекста приложения.
+
+**Examples:**
+
+```tsx
+import { hydrateRoot } from 'react-dom/client';
+import { readSnapshot } from '@reformer/core/app';
+import { AppProvider } from '@reformer/core/react';
+
+const app = createDemoApp(undefined, readSnapshot()); // со снимком — ждёт старта провайдера
+hydrateRoot(
+  document.getElementById('root')!,
+  <AppProvider app={app}>
+    <Root />
+  </AppProvider>
+);
+```
+
+_Source: src/platforms/react/app/app-provider.ts_
+
+### AppProviderProps
+
+**Kind:** `interface`
+
+Свойства {@link AppProvider}.
+
+**Signature:**
+```typescript
+export interface AppProviderProps {
+  /**
+   * Приложение `createApp`. Провайдер его не создаёт и не снимает: снимает тот, кто создал.
+   * Приложение другой копии ядра — ошибка `FOREIGN_RUNTIME`.
+   */
+  readonly app: AppApi;
+  readonly children?: ReactNode;
+}
+```
+
+_Source: src/platforms/react/app/app-provider.ts_
 
 ### AppSnapshot
 
@@ -17451,6 +17587,21 @@ export interface LevelSpec<F = object> {
 
 _Source: src/levels/define-level.ts_
 
+### LevelValues
+
+**Kind:** `type`
+
+Вид лица уровня для рендера: сигнал — его значение, команда и прочее — как есть.
+
+**Signature:**
+```typescript
+export type LevelValues<F> = {
+  readonly [K in keyof F]: F[K] extends ReadonlySignal<infer V> ? V : F[K];
+};
+```
+
+_Source: src/platforms/react/app/use-level.ts_
+
 ### loadCoreLocale
 
 **Kind:** `const`
@@ -22471,6 +22622,88 @@ export interface UrlValidatorOptions extends RuleOptions {
 
 _Source: src/form/validators/url.ts_
 
+### useApp
+
+**Kind:** `function`
+
+Приложение ближайшего {@link AppProvider}.
+
+Тип — из регистрации: `declare module '@reformer/core/app' { interface Register { app: typeof
+app } }`; без неё — общий `AppState`. Параметр типа — для приложения без регистрации
+(микрофронтенд, тест): `useApp<BillingApp>()`.
+
+Хук не подписывает компонент на значения: значения лиц уровней в рендере — {@link useLevel}.
+
+**Signature:**
+```typescript
+export function useApp<A = RegisteredApp>(): A
+```
+
+**Returns:** Приложение провайдера.
+
+**Examples:**
+
+```tsx
+declare module '@reformer/core/app' {
+  interface Register {
+    app: DemoApp;
+  }
+}
+
+function LanguageName() {
+  const app = useApp(); // DemoApp
+  return <span>{useLevel(app.language).code}</span>;
+}
+```
+
+_Source: src/platforms/react/app/app-provider.ts_
+
+### useAppLevel
+
+**Kind:** `function`
+
+Локальный уровень приложения ближайшего `AppProvider`, которым владеет компонент: состояние
+страницы, виджета или ремоута микрофронтенда.
+
+- **Две фазы.** В рендере — только чистый `setup` (`app.prepare`); после монтирования уровень
+  подключается к приложению (обзор, снимок с `key`, события плагинов) и, если приложение
+  запущено, стартует (`onStart`, первая загрузка). Экземпляр, выброшенный двойным рендером
+  `StrictMode`, не подключён и не запущен — его забирает сборщик мусора.
+- **Снятие** — после размонтирования (микрозадачей; `StrictMode` и Fast Refresh, монтирующие
+  эффекты заново, уровень не снимают).
+- **Зависимости** — из уровней приложения по токенам. С `key` уровень попадает в снимок, а до
+  старта приложения его состояние берётся из `initialState`.
+- **Сервер.** На сервере эффектов нет: уровень подключается сразу и начинает первую загрузку;
+  снимается вместе с приложением.
+
+Спецификация и ключ берутся с первого рендера. Значения лица в рендере — {@link useLevel}.
+
+**Signature:**
+```typescript
+export function useAppLevel<F extends object>(
+  spec: LevelSpec<F>,
+  options?: { readonly key?: string }
+): Store<F>
+```
+
+**Parameters:**
+- `spec` — - Спецификация уровня: `filtersLevel(options)` или `level.with(deps, options)`.
+- `options` — - `key` — ключ уровня в снимке приложения.
+
+**Returns:** Лицо уровня с `dispose()`; стабильно между рендерами.
+
+**Examples:**
+
+```tsx
+function UsersPage() {
+  const filters = useAppLevel(filtersLevel({ pageSize: 20 }), { key: 'users-filters' });
+  const { query, setQuery } = useLevel(filters);
+  return <input value={query} onChange={(event) => setQuery(event.target.value)} />;
+}
+```
+
+_Source: src/platforms/react/app/use-app-level.ts_
+
 ### useArrayLength
 
 **Kind:** `function`
@@ -23242,6 +23475,53 @@ function FieldIssues({ control }: { control: FormControl<string> }) {
 ```
 
 _Source: src/platforms/react/i18n/hooks.ts_
+
+### useLevel
+
+**Kind:** `function`
+
+Значения лица уровня в рендере: сигналы — значениями, команды — как есть.
+
+- **Подписка по прочитанному.** Компонент перерисовывается, только когда сменился сигнал, который
+  он прочитал в рендере. Чтение функции лица, объявленной без `ctx.command` (`t`, `can`), —
+  подписка на все сигналы лица: что она читает внутри, хуку не видно.
+- **Команды** (`ctx.command`) — те же функции, что у лица: стабильные ссылки для зависимостей
+  эффектов и обработчиков.
+- **Гидратация.** Первый рендер гидратации рисует значения сервера, даже если приложение уже
+  стартовало (граница `Suspense`, гидратированная позже): их запоминает {@link AppProvider} перед
+  стартом. Затем React перерисовывает компонент текущими значениями.
+- **Граница рантайма.** Лицо уровня другой копии ядра — ошибка `FOREIGN_RUNTIME`.
+
+Работает с любым лицом: уровня приложения (`app.theme`), локального (`useAppLevel`) и уровня вне
+приложения (`createLevel`). Набор полей лица берётся при первом вызове с этим лицом.
+
+**Signature:**
+```typescript
+export function useLevel<F extends object>(face: F): LevelValues<F>
+```
+
+**Parameters:**
+- `face` — - Лицо уровня.
+
+**Returns:** Вид лица: тот же объект, пока не сменился прочитанный сигнал.
+
+**Examples:**
+
+```tsx
+import { useApp, useLevel } from '@reformer/core/react';
+
+function ThemeSwitch() {
+  const app = useApp();
+  const theme = useLevel(app.theme); // перерисовка — только при смене прочитанного
+  return (
+    <button onClick={() => theme.set(theme.resolved === 'dark' ? 'light' : 'dark')}>
+      {theme.resolved}
+    </button>
+  );
+}
+```
+
+_Source: src/platforms/react/app/use-level.ts_
 
 ### useLocalized
 
