@@ -110,7 +110,7 @@ describe('provideLanguage и useI18n — язык переключается в�
   });
 
   it('уровень другой копии ядра — FOREIGN_RUNTIME; вне области в разработке — ошибка', () => {
-    const foreign = { [Symbol.for('reformer.app-level')]: true, i18n: signal(null) };
+    const foreign = { [Symbol.for('reformer.app')]: 'level', i18n: signal(null) };
     expect((errorInSetup(() => provideLanguage(foreign as never)) as Error).message).toMatch(
       /FOREIGN_RUNTIME: provideLanguage: language: лицо уровня из другой копии/
     );

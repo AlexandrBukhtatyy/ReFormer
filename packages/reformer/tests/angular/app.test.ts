@@ -134,7 +134,7 @@ describe('provideReformerApp — владение и старт', () => {
 
 describe('provideReformerApp — граница рантайма', () => {
   it('готовый экземпляр другой копии ядра — FOREIGN_RUNTIME при сборке провайдеров', () => {
-    const foreign = { [Symbol.for('reformer.app')]: true, start: vi.fn(), dispose: vi.fn() };
+    const foreign = { [Symbol.for('reformer.app')]: 'app', start: vi.fn(), dispose: vi.fn() };
     expect(() => provideReformerApp(foreign as never)).toThrow(
       /FOREIGN_RUNTIME: provideReformerApp: app: приложение из другой копии/
     );
@@ -142,7 +142,7 @@ describe('provideReformerApp — граница рантайма', () => {
   });
 
   it('фабрика отдала приложение другой копии — FOREIGN_RUNTIME; созданное снимается с инжектором', () => {
-    const foreign = { [Symbol.for('reformer.app')]: true, start: vi.fn(), dispose: vi.fn() };
+    const foreign = { [Symbol.for('reformer.app')]: 'app', start: vi.fn(), dispose: vi.fn() };
     const injector = environment([provideReformerApp(() => foreign as never)]);
     expect(() => runAppInitializers(injector)).toThrow(/FOREIGN_RUNTIME/);
     expect(foreign.start).not.toHaveBeenCalled();

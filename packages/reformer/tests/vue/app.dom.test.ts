@@ -61,8 +61,8 @@ function prefLevel(log: string[] = [], id = 'test/pref@1') {
   });
 }
 
-/** Метка лица уровня приложения — общая для копий ядра. */
-const FACE_MARK = Symbol.for('reformer.app-level');
+/** Метка рантайма приложения и лиц уровней, общая для копий ядра: у лица — 'level'. */
+const RUNTIME_MARK = Symbol.for('reformer.app');
 
 const createPrefApp = (log: string[] = []) =>
   createApp({ levels: () => ({ pref: prefLevel(log)() }), start: 'manual' });
@@ -177,7 +177,7 @@ describe('provideApp, reformerPlugin и useApp — контекст, старт,
 
   it('приложение другой копии ядра — FOREIGN_RUNTIME до монтирования', () => {
     // Метка приложения из общего реестра символов есть, а эта копия ядра его не создавала.
-    const foreign = { [Symbol.for('reformer.app')]: true, start: vi.fn() };
+    const foreign = { [Symbol.for('reformer.app')]: 'app', start: vi.fn() };
     expect((errorInSetup(() => provideApp(foreign as never)) as Error).message).toMatch(
       /FOREIGN_RUNTIME: provideApp: app: приложение из другой копии/
     );
@@ -205,8 +205,8 @@ describe('useLevel — лицо уровня ссылками и подписк�
     expect(Object.keys(level)).toEqual(Object.keys(app.pref));
     expect('mode' in level).toBe(true);
     // Вид — не лицо: метки ядра на нём не видны, граница рантайма не примет его за чужое лицо.
-    expect((app.pref as unknown as Record<symbol, unknown>)[FACE_MARK]).toBe(true);
-    expect((level as unknown as Record<symbol, unknown>)[FACE_MARK]).toBeUndefined();
+    expect((app.pref as unknown as Record<symbol, unknown>)[RUNTIME_MARK]).toBe('level');
+    expect((level as unknown as Record<symbol, unknown>)[RUNTIME_MARK]).toBeUndefined();
 
     level.setMode('dark');
     expect(level.mode.value).toBe('dark');
@@ -320,7 +320,7 @@ describe('useLevel — лицо уровня ссылками и подписк�
   });
 
   it('лицо уровня другой копии ядра — FOREIGN_RUNTIME', () => {
-    const foreign = { [Symbol.for('reformer.app-level')]: true, mode: signal('x') };
+    const foreign = { [Symbol.for('reformer.app')]: 'level', mode: signal('x') };
     expect(() => effectScope().run(() => useLevel(foreign))).toThrow(
       /FOREIGN_RUNTIME: useLevel: лицо уровня из другой копии/
     );

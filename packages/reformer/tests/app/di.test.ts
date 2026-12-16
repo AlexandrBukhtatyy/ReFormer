@@ -278,8 +278,8 @@ describe('createApp — ошибки конфигурации', () => {
     expect(setup).not.toHaveBeenCalled();
     expect(log).toEqual([]);
     expect(message).toContain(
-      'занят приложением (model, ready, settled, snapshot, hydrate, start, create, get, inspect, ' +
-        'dispose, app и поля Object)'
+      'занят приложением (model, ready, settled, snapshot, hydrate, start, create, prepare, get, ' +
+        'inspect, dispose, app и поля Object)'
     );
   });
 

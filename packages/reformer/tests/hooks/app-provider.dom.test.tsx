@@ -152,7 +152,7 @@ describe('AppProvider и useApp — контекст, старт, владени
   it('приложение другой копии ядра — FOREIGN_RUNTIME до монтирования', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     // Метка приложения из общего реестра символов есть, а эта копия ядра его не создавала.
-    const foreign = { [Symbol.for('reformer.app')]: true, start: vi.fn() };
+    const foreign = { [Symbol.for('reformer.app')]: 'app', start: vi.fn() };
     expect(() => render(createElement(AppProvider, { app: foreign as never }))).toThrow(
       /FOREIGN_RUNTIME: AppProvider: app: приложение из другой копии/
     );
@@ -297,7 +297,7 @@ describe('useLevel — значения лица и подписка по про
 
   it('лицо уровня другой копии ядра — FOREIGN_RUNTIME', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const foreign = { [Symbol.for('reformer.app-level')]: true, mode: signal('x') };
+    const foreign = { [Symbol.for('reformer.app')]: 'level', mode: signal('x') };
     expect(() => renderHookCounting(() => useLevel(foreign))).toThrow(
       /FOREIGN_RUNTIME: useLevel: лицо уровня из другой копии/
     );

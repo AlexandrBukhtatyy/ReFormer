@@ -121,7 +121,7 @@ describe('injectLevel — вид лица уровня', () => {
   });
 
   it('лицо уровня другой копии ядра — FOREIGN_RUNTIME', () => {
-    const foreign = { [Symbol.for('reformer.app-level')]: true, mode: signal('x') };
+    const foreign = { [Symbol.for('reformer.app')]: 'level', mode: signal('x') };
     const injector = environment();
     expect(() => within(injector, () => injectLevel(foreign))).toThrow(
       /FOREIGN_RUNTIME: injectLevel: лицо уровня из другой копии/
@@ -247,7 +247,7 @@ describe('provideReformerLanguage — язык во время работы', ()
   it('без провайдера — встроенный английский корня; лицо другой копии — FOREIGN_RUNTIME', () => {
     const fallback = REFORMER_LANGUAGE as unknown as { ɵprov: { factory: () => () => unknown } };
     expect(fallback.ɵprov.factory()()).toEqual(createI18n(DEFAULT_LOCALE));
-    const foreign = { [Symbol.for('reformer.app-level')]: true, i18n: signal(null) };
+    const foreign = { [Symbol.for('reformer.app')]: 'level', i18n: signal(null) };
     expect(() => provideReformerLanguage(foreign as never)).toThrow(/FOREIGN_RUNTIME/);
   });
 });
