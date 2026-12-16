@@ -1,7 +1,7 @@
 [
   {
     "name": "@reformer/core",
-    "path": "packages/reformer/dist/index.js",
+    "path": ["packages/reformer/dist/index.js", "packages/reformer/dist/form-bundle-*.js"],
     "limit": "22.5 kB"
   },
   {
@@ -103,6 +103,11 @@
     "name": "@reformer/core (devtools: плагин Redux DevTools и обзор приложения)",
     "path": "packages/reformer/dist/devtools.js",
     "limit": "1.9 kB"
+  },
+  {
+    "name": "@reformer/core (app/form: форма как уровень)",
+    "path": "packages/reformer/dist/app/form.js",
+    "limit": "1.1 kB"
   },
   {
     "name": "@reformer/core (i18n only)",
