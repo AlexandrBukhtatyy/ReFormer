@@ -44,6 +44,14 @@ tests/
   Помощники: `renderHookCounting` (счётчик рендеров), `StrictWrapper`.
 - Серверный рендер (`renderToStaticMarkup`) и мок React (`tests/hooks/useFormControl-*.test.ts`)
   остаются для дешёвых проверок без DOM.
+- **Конкурентный рендер React без `act`** (`tests/hooks/concurrent-render.dom.test.tsx`):
+  `act` доводит работу до конца за раз, а проверке разрыва нужны настоящие кванты планировщика.
+  Файл выключает `IS_REACT_ACT_ENVIRONMENT`, медленные компоненты заставляют React отдавать поток,
+  запись в уровень ставится микрозадачей в паузу между квантами, коммиты проверяются из
+  `useLayoutEffect`.
+- **Контракт привязок** (`tests/bindings/`): сценарии и приложение сценариев — `contract/`,
+  адаптер на фреймворк — `adapters/<фреймворк>`, прогоны — `<фреймворк>.contract.dom.test.*` и
+  `shared.contract.dom.test.ts` (одно приложение в React, Vue и Angular сразу).
 - **Angular без TestBed.** Провайдеры и `inject*` — в node, на инжекторе окружения
   (`tests/angular/support.ts`: `createEnvironmentInjector`, `runInInjectionContext`, инициализаторы
   вручную). Компоненты (`*.dom.test.ts`, happy-dom) — настоящее приложение без зоны
