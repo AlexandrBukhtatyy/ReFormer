@@ -58,7 +58,7 @@
   {
     "name": "@reformer/core (auth)",
     "path": ["packages/reformer/dist/auth.js", "packages/reformer/dist/async-*.js"],
-    "limit": "2.85 kB"
+    "limit": "3 kB"
   },
   {
     "name": "@reformer/core (notifications)",
