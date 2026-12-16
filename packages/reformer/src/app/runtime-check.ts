@@ -16,9 +16,8 @@
  */
 
 import { levelError } from '../levels/context';
-import { isForeignModelObject } from '../model/foreign-model';
+import { isContainerHandle, isForeignModelObject } from '../model/foreign-model';
 import { MODEL_MARK } from '../model/model-value-proxy';
-import { isModelContainerSignal } from '../model/model-signals-proxy';
 import { canReadNodeEnvironment } from '../runtime-environment';
 
 /** Метка приложения: общая для копий ядра. */
@@ -85,7 +84,7 @@ const isPlainContainer = (value: unknown): value is Record<string, unknown> => {
   return (
     (proto === null || proto === Object.prototype) &&
     (value as { [MODEL_MARK]?: unknown })[MODEL_MARK] !== true &&
-    !isModelContainerSignal(value)
+    !isContainerHandle(value)
   );
 };
 

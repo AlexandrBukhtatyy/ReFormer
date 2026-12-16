@@ -55,12 +55,17 @@ const boundLevel = defineLevel({
   setup: (_ctx, options: Record<string, unknown>) => ({ options }),
 });
 
-/** Модель второй копии ядра со всеми видами объектов: группа, массив, лист. */
+/** Модель второй копии ядра со всеми видами объектов: группа, массив, лист, поле nullable. */
 const foreignModel = () =>
-  copy.model.createModel({ user: { name: 'Ann' }, tags: ['a'], page: 0 }) as unknown as {
+  copy.model.createModel({
+    user: { name: 'Ann' },
+    tags: ['a'],
+    page: 0,
+    owner: copy.model.nullable(() => ({ name: '' })),
+  }) as unknown as {
     user: object;
     tags: object;
-    $: { page: object; user: object; tags: object };
+    $: { page: object; user: object; tags: object; owner: object };
   };
 
 describe('FOREIGN_RUNTIME — createApp', () => {
@@ -89,6 +94,7 @@ describe('FOREIGN_RUNTIME — createApp', () => {
       [{ page: model.$.page }, /levels\.bound\.page: модель/],
       [{ user: model.$.user }, /levels\.bound\.user: модель/],
       [{ tags: model.$.tags }, /levels\.bound\.tags: модель/],
+      [{ owner: model.$.owner }, /levels\.bound\.owner: модель/],
       [{ profile: model.user }, /levels\.bound\.profile: модель/],
       [{ list: model.tags }, /levels\.bound\.list: модель/],
       [{ state: { pageIndex: model.$.page } }, /levels\.bound\.state\.pageIndex: модель/],

@@ -11,12 +11,28 @@
  */
 
 import { ModelLeafNode, leafNodeOf } from './model-nodes';
-import { containerNodeOf, isModelContainerSignal } from './model-signals-proxy';
+import { containerNodeOf } from './model-signals-proxy';
 import { MODEL_MARK, isModelFacade } from './model-value-proxy';
 
 /**
+ * Контейнерная ручка дерева `$` любой копии ядра — группа, массив или поле `nullable` — по
+ * служебному ключу `__kind`. Поле `nullable` для форм и обходов — лист
+ * (`isModelContainerSignal` его не узнаёт), но для границы рантайма это ручка модели.
+ *
+ * @param value - Проверяемый объект.
+ * @returns `true` — контейнерная ручка `$`.
+ *
+ * @internal
+ */
+export function isContainerHandle(value: object): boolean {
+  const kind = (value as { __kind?: unknown }).__kind;
+  return kind === 'group' || kind === 'array' || kind === 'nullable';
+}
+
+/**
  * Создан ли объект модели другой копией ядра: фасад модели или массива, контейнерная ручка `$`
- * или сигнал листа с меткой, которых нет в реестрах этой копии. Для всего остального — `false`.
+ * (в том числе поля `nullable`) или сигнал листа с меткой, которых нет в реестрах этой копии. Для
+ * всего остального — `false`.
  *
  * @param value - Проверяемый объект.
  * @returns `true` — объект модели другой копии ядра.
@@ -25,7 +41,7 @@ import { MODEL_MARK, isModelFacade } from './model-value-proxy';
  */
 export function isForeignModelObject(value: object): boolean {
   if ((value as { [MODEL_MARK]?: unknown })[MODEL_MARK] === true) return !isModelFacade(value);
-  if (isModelContainerSignal(value)) return containerNodeOf(value) === undefined;
+  if (isContainerHandle(value)) return containerNodeOf(value) === undefined;
   const leaf = leafNodeOf(value);
   return leaf !== undefined && !(leaf instanceof ModelLeafNode);
 }
