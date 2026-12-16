@@ -44,6 +44,11 @@
 - **Что не попадает в стек:** запись снимка при гидратации (`initialState`, `app.hydrate` — флаг
   воспроизведения), сами `undo` и `redo`, правки на паузе (`pause()` … `resume()`, счётчик). После
   `resume()` следующий шаг вернёт к состоянию на момент возобновления.
+- **Гидратация шагов не стирает.** Стек после `app.hydrate` прежний: `undo()` вернёт поддерево к
+  состоянию до последнего шага, записанного до гидратации, а гидрированное значение уйдёт в возврат.
+  Перемотка в devtools и загрузка документа заменяют поддерево целиком, и прошлые шаги к нему не
+  относятся — очистите стек: `history.clear()` сразу после `app.hydrate` или в плагине по событию
+  `hydrate` (пример ниже).
 - **Восстановление** — запись снимка в поддерево (`set` группы, присваивание массива). Производные
   поля (`computeFrom`, `compute`) не пишутся, а пересчитываются. Массив с ключом строки
   (`arrayOf(blank, items, { key: 'id' })`) сверяет строки по ключу: строки, которые шаг не трогал, —
@@ -204,6 +209,31 @@ history.pause();
 model.$.rows.value = await api.loadRows(); // загрузка — не правка пользователя
 history.resume();
 history.clear(); // и прошлые шаги к новым данным не относятся
+```
+
+### Отмена в плагине: стек чистится при перемотке
+
+```typescript
+import { createApp, type AppPlugin } from '@reformer/core/app';
+import { createModel, type ModelGroupSignals } from '@reformer/core/model';
+
+const undoPlugin = (doc: ModelGroupSignals<Doc>): AppPlugin => ({
+  name: 'undo',
+  setup(_app, on) {
+    // В плагине отмена находит приложение сама: шаги — по его командам.
+    const history = createUndo(doc, { coalesce: 'command' });
+    const off = on((event) => {
+      if (event.type === 'hydrate') history.clear(); // шаги до перемотки к снимку не относятся
+    });
+    return () => {
+      off();
+      history.dispose();
+    };
+  },
+});
+
+const model = createModel({ doc: { title: '', body: '' } });
+const app = createApp({ model, plugins: [undoPlugin(model.$.doc)] });
 ```
 
 ## Anti-patterns

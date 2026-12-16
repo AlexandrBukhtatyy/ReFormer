@@ -335,4 +335,43 @@ describe('гидратация в стек не пишет', () => {
     expect(app.model.get().doc).toEqual({ title: 'Перемотка', body: 'Снимок' });
     app.dispose();
   });
+
+  it('app.hydrate стек не трогает: отмена ведёт к состоянию до прошлого шага, снимок — в возврат', () => {
+    const app = docApp();
+    const { history } = app.doc;
+    app.doc.rename('Отчёт');
+    app.hydrate({ v: 1, model: { doc: { title: 'Перемотка', body: 'Снимок' } } });
+
+    history.undo();
+    expect(app.model.get().doc).toEqual({ title: 'Черновик', body: '' });
+    history.redo();
+    expect(app.model.get().doc).toEqual({ title: 'Перемотка', body: 'Снимок' });
+    app.dispose();
+  });
+
+  it('плагин чистит стек по событию hydrate: шаги до перемотки к снимку не относятся', () => {
+    let history: Undo | undefined;
+    const undoPlugin: AppPlugin = {
+      name: 'undo',
+      setup(app, on) {
+        const undo = createUndo((app.model as { $: { doc: never } }).$.doc);
+        history = undo;
+        const off = on((event) => {
+          if (event.type === 'hydrate') undo.clear();
+        });
+        return () => {
+          off();
+          undo.dispose();
+        };
+      },
+    };
+    const app = createApp({ model: initialModel(), plugins: [undoPlugin] });
+    app.model.doc.title = 'Отчёт';
+    expect(history?.canUndo.value).toBe(true);
+    app.hydrate({ v: 1, model: { doc: { title: 'Перемотка', body: 'Снимок' } } });
+
+    expect(history?.canUndo.value).toBe(false);
+    expect(history?.canRedo.value).toBe(false);
+    app.dispose();
+  });
 });
