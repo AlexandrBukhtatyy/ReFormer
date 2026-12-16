@@ -54,6 +54,7 @@
 - 48-app.md — Приложение — createApp
 - 49-notifications.md — Уровень уведомлений — createNotifications, notificationsLevel
 - 50-permissions.md — Уровень прав — createPermissions, permissionsLevel
+- 51-auth.md — Уровень входа — authLevel, createAuth, httpAuth
 - 53-persist.md — Сохранение в хранилище — persist
 - 54-undo.md — Отмена правок — createUndo
 - 57-vue-angular-bindings.md — Привязки Vue и Angular — @reformer/core/vue, @reformer/core/angular
@@ -11199,6 +11200,312 @@ const withAuth = createLevel(permissionsLevel({ rules: rulesFor }), { deps: { au
 
 ## 186. Purpose
 
+**Уровень входа — authLevel, createAuth, httpAuth**
+
+`authLevel` из `@reformer/core/auth` — вход пользователя как уровень приложения: статус входа,
+пользователь, сессия, команды `login`/`logout`/`refresh` и `fetch` от имени пользователя. Протокол
+сервера — в транспорте (`AuthTransport`), уровень держит порядок: восстановление сессии при старте и
+на сервере, одно общее обновление на все запросы, повтор запроса после 401, обновление сессии
+заранее, выход во всех вкладках.
+
+- `authLevel(options)` — определение для приложения (`48-app.md`) с ключом токена
+  `reformer/auth@1`: права и маршрутизатор берут вход зависимостью `optional(AuthToken)`, не вшивая
+  код уровня. `createAuth(options)` — то же вне приложения: `createLevel(authLevel(options))`.
+- `httpAuth(base)` — готовый транспорт по HTTP: четыре адреса под общей базой.
+- **Токены живут только в памяти.** В снимок SSR уходят пользователь и признак входа, сессии там
+  нет. Модель угроз — в конце рецепта.
+
+## 187. Key Concepts
+
+- **Статус** (`status`): `restoring` — сессия восстанавливается, вошёл ли пользователь, ещё не
+  известно; `anonymous`; `authenticating` — идёт вход; `authenticated`; `refreshing` — сессия
+  обновляется, пользователь по-прежнему вошёл. `isAuthenticated` — `authenticated` или
+  `refreshing`. `pending` — идёт любая операция: восстановление, вход, обновление, выход на сервере.
+  `error` — отказ транспорта последнего входа, обновления или восстановления; без ошибки — `null`.
+- **Восстановление** (`transport.restore`) — первая загрузка уровня (`ctx.onLoad`): на сервере сразу
+  после сборки, с сетью запроса (`env.fetch` с cookie), на клиенте — при первом старте. Без
+  `transport.restore` статус сразу `anonymous`. `ready` выполняется, когда восстановление кончилось
+  — успехом или нет; не отклоняется. Его ждут `fetch` и навигация к защищённым маршрутам.
+- **Сессия** — то, что транспорт отдал при входе: `accessToken` (его `fetch` ставит в заголовок
+  `Authorization: Bearer …`), `refreshToken`, `expiresAt`. Свои поля — расширением интерфейса
+  `AuthSession`. Пользователь — из ответа транспорта, а если его там нет — от `transport.user`.
+- **Одно обновление на всех.** Одновременные `refresh()` и ответы 401 параллельных запросов делят
+  один вызов `transport.refresh`. Не удалось — вход завершается (`anonymous`, ошибка в `error`).
+  Без `transport.refresh` 401 и истёкший срок завершают вход.
+- **Обновление заранее** — по `expiresAt` на часах окружения (`env.clock`), только на клиенте: за
+  `refreshBefore` мс до конца срока (по умолчанию 30 000), короткую сессию — не раньше половины
+  оставшегося срока. Сессию, истёкшую по часам клиента уже при получении (часы расходятся с
+  сервером), уровень заранее не обновляет и не завершает: её срок проверяет сервер ответом 401.
+- **`fetch`** — сеть окружения с заголовком `Authorization` из сессии. Токен уходит только своему
+  источнику страницы (на сервере — относительному адресу) и источникам из `origins`. Ответ 401 —
+  одно общее обновление и один повтор; не обновилась — возвращается ответ 401. Запрос во время
+  восстановления ждёт его конца. Без сессии — запрос как есть: сессия может жить в cookie.
+- **Выход** сбрасывает сессию и пользователя сразу, сервер оповещается без ожидания, отказ сервера
+  `logout` не отклоняет. Другие вкладки выходят тоже (`BroadcastChannel`, только клиент); по каналу
+  идёт только событие выхода, без токенов. Вход в другой вкладке выход не прерывает.
+- **Отмена.** Новый вход и выход отменяют идущие вход, восстановление и обновление: транспорт
+  получает `AbortSignal`, ответ отменённого вызова ничего не меняет. Прерванный вход не отклоняется:
+  состояние уже задала прервавшая операция. Снятие уровня отменяет всё, кроме выхода на сервере.
+- **Снимок и гидратация.** В снимок SSR — признак входа (`status`) и пользователь; привязанный к
+  полю модели пользователь — в снимке модели. Признак отдельно от пользователя: транспорт может не
+  отдавать пользователя. После гидратации статус — как на сервере, сессия — `null`; при старте
+  уровень восстанавливает сессию, не переводя статус в `restoring`: разметка совпадает с серверной.
+  Снимок, снятый посреди восстановления (`settled({ timeout })`), оставляет `restoring` до конца
+  восстановления на клиенте. Сессия — только в снимке devtools (`ssr: false`).
+- **Пользователь в модели** — опция `user`: только поле `nullable()` модели или поле, начатое с
+  `null` (выход пишет `null`, в группу его не записать). Без привязки — свой сигнал уровня.
+- **Одиночка страницы.** Встроенный микрофронтенд берёт вход хоста зависимостью, а не объявляет
+  свой: дочернее приложение со своим `authLevel` даёт предупреждение в режиме разработки.
+- **Команды** `login`, `logout`, `refresh`, `restore` и `end` (сессия кончилась сама: выход в другой
+  вкладке, 401 или срок без `transport.refresh`) видны трассировке приложения.
+
+## 188. API
+
+```typescript
+authLevel<User, Credentials, Session extends AuthSession = AuthSession, E = unknown>({
+  transport: AuthTransport<User, Credentials, Session>,
+  user?: Signal<User | null>, // поле nullable() модели или начатое с null
+  refreshBefore?: number, // 30 000 мс до expiresAt
+  channel?: string | null, // 'reformer.auth'; null — без синхронизации вкладок
+  origins?: readonly string[], // чужие источники, которым fetch ставит токен
+}): LevelSpec<AuthState<User, Credentials, Session, E>>; // ключ 'reformer/auth@1'
+
+createAuth(options): AuthState & { dispose(): void }; // то же вне приложения
+
+interface AuthState<User, Credentials, Session, E> {
+  // restoring | anonymous | authenticating | authenticated | refreshing
+  status: ReadonlySignal<AuthStatus>;
+  user: ReadonlySignal<User | null>;
+  session: ReadonlySignal<Session | null>;
+  isAuthenticated: ReadonlySignal<boolean>;
+  error: ReadonlySignal<E | null>;
+  pending: ReadonlySignal<boolean>;
+  ready: Promise<void>; // восстановление кончилось; не отклоняется
+  login(credentials: Credentials): Promise<void>; // отказ — отклонение и error
+  logout(): Promise<void>; // не отклоняется
+  refresh(): Promise<boolean>; // одно на всех
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+
+interface AuthTransport<User, Credentials, Session> {
+  login(credentials, call: AuthCall): PromiseLike<AuthResult<User, Session>>;
+  refresh?(session, call): PromiseLike<AuthResult<User, Session>>;
+  logout?(session: Session | null, call): PromiseLike<void>; // null — сессия только в cookie
+  restore?(call): PromiseLike<AuthResult<User, Session> | null>; // null — никто не вошёл
+  user?(session, call): PromiseLike<User>;
+}
+// AuthCall { signal: AbortSignal; fetch: typeof fetch } — fetch окружения (на сервере — с cookie)
+// AuthResult { session; user? }
+
+httpAuth<User, Credentials>(base: string, {
+  headers?: HeadersInit, // заголовки каждого запроса: защита от CSRF, версия API
+  credentials?: RequestCredentials, // 'include'
+}): AuthTransport<User, Credentials>;
+```
+
+### Протокол httpAuth
+
+| Метод     | Запрос                                     | Ответ                                                    |
+| --------- | ------------------------------------------ | -------------------------------------------------------- |
+| `login`   | `POST {base}/login`, тело — данные входа   | `200` и `{ session, user? }`                             |
+| `refresh` | `POST {base}/refresh`, `{ refreshToken? }` | `200` и `{ session, user? }`                             |
+| `logout`  | `POST {base}/logout`, `{ refreshToken? }`  | любой `2xx`                                              |
+| `restore` | `GET {base}/session`                       | `200` и `{ session, user? }`; `204` или `401` — не вошёл |
+
+- Все запросы — через `call.fetch` с сигналом отмены и `credentials: 'include'`.
+- Тело `POST` — JSON с `Content-Type: application/json`. `refreshToken` уходит, только если он есть
+  в сессии; при обновлении по cookie с `HttpOnly` тело — `{}`.
+- Ответ не `2xx` (у `restore` — кроме `401`) — отказ `AuthHttpError` с кодом ответа в `status`.
+- Рекомендуемый сервер: токен обновления — в cookie `HttpOnly; Secure; SameSite=Strict` с путём
+  `{base}`, токен доступа — короткий, в ответе. `GET {base}/session` состояние не меняет и по
+  cookie отдаёт новую сессию.
+
+## 189. Examples
+
+### Приложение: пользователь в модели, запросы с токеном
+
+```typescript
+import { createApp } from '@reformer/core/app';
+import { authLevel, httpAuth } from '@reformer/core/auth';
+import { nullable } from '@reformer/core/model';
+
+interface User {
+  id: number;
+  name: string;
+}
+interface Credentials {
+  login: string;
+  password: string;
+}
+
+export const createAppForClient = (initialState?: AppSnapshot) =>
+  createApp({
+    model: { user: nullable<User>(null) },
+    levels: (model) => ({
+      auth: authLevel<User, Credentials>({ transport: httpAuth('/api/auth'), user: model.$.user }),
+    }),
+    initialState,
+  });
+
+// Форма входа
+try {
+  await app.auth.login({ login, password });
+} catch {
+  // текст ошибки — из app.auth.error
+}
+
+// Запрос от имени пользователя: Bearer, 401 → одно обновление → повтор
+const orders = await app.auth.fetch('/api/orders').then((response) => response.json());
+```
+
+### В компоненте
+
+```tsx
+import { useSignalSnapshot } from '@reformer/core/react';
+
+function Account() {
+  const status = useSignalSnapshot(app.auth.status);
+  const user = useSignalSnapshot(app.auth.user);
+  if (status === 'restoring') return <Spinner />;
+  if (!user) return <LoginForm />;
+  return <Button onClick={app.auth.logout}>Выйти ({user.name})</Button>;
+}
+```
+
+### Сервер и клиент
+
+```typescript
+// Сервер: приложение на запрос; восстановление — первая загрузка с cookie запроса.
+const app = createAppForRequest({
+  env: { ssr: true, fetch: (input, init) => fetchWithCookies(request, input, init) },
+});
+await app.ready; // app.auth.ready — тоже: вход известен
+await app.settled({ timeout: 2000 });
+const html = render(app);
+// В снимке — user и status, без токенов.
+const state = serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce });
+app.dispose();
+
+// Клиент: пользователь и статус — из снимка, сессия восстанавливается при старте.
+const app = createAppForClient(readSnapshot());
+hydrateRoot(root, <AppProvider app={app}><Root /></AppProvider>); // start() — после монтирования
+```
+
+### Свой транспорт: токены в ответе, без cookie
+
+```typescript
+import type { AuthTransport } from '@reformer/core/auth';
+
+const transport: AuthTransport<User, Credentials> = {
+  async login(credentials, { fetch, signal }) {
+    const response = await fetch('/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant_type: 'password', ...credentials }),
+      signal,
+    });
+    if (!response.ok) throw new Error(`login: ${response.status}`);
+    const token = await response.json();
+    return {
+      session: {
+        accessToken: token.access_token,
+        refreshToken: token.refresh_token,
+        expiresAt: Date.now() + token.expires_in * 1000,
+      },
+    };
+  },
+  async refresh(session, { fetch, signal }) {
+    /* grant_type: 'refresh_token' — тот же разбор ответа */
+  },
+  user: (session, { fetch, signal }) =>
+    fetch('/api/me', { headers: { Authorization: `Bearer ${session.accessToken}` }, signal }).then(
+      (response) => response.json()
+    ),
+};
+// Без restore: после перезагрузки страницы пользователь входит заново — токены в памяти.
+```
+
+### Тесты
+
+```typescript
+import { createLevel } from '@reformer/core/app';
+import { authLevel } from '@reformer/core/auth';
+
+// Часы теста (env.clock): now() и setTimeout(callback, ms) → отмена; двигает их сам тест.
+const auth = createLevel(authLevel({ transport: fakeTransport, channel: null }), {
+  env: { fetch: fakeFetch, clock: testClock },
+});
+await auth.login({ login: 'ann', password: 'secret' });
+testClock.advance(90_000); // обновление заранее — по часам окружения, без реального ожидания
+auth.dispose();
+```
+
+## 190. Модель угроз
+
+Что уровень защищает и от чего — нет.
+
+| Угроза                                       | Что делает уровень                                                                                                                                                                                          | Что остаётся приложению и серверу                                                                                                              |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Кража токенов из хранилища (XSS, расширения) | Токены только в памяти: ни `localStorage`, ни `sessionStorage`, ни cookie, доступные скрипту. Закрыл вкладку — токена нет                                                                                   | XSS на живой странице всё равно действует от имени пользователя (`auth.fetch`, `session`). Защита — CSP, экранирование, короткий токен доступа |
+| Токены в HTML (снимок SSR, кэш CDN)          | Сессия в снимок SSR не попадает (`ssr: false`); туда идут пользователь и признак входа                                                                                                                      | Не класть секреты в объект пользователя. Страница с пользователем — `Cache-Control: private`, приложение — на запрос, не синглтон модуля       |
+| Утечка токена чужому сайту                   | `fetch` ставит токен только своему источнику и `origins`; абсолютный адрес чужого хоста уходит без `Authorization`                                                                                          | Не расширять `origins` до источников, которые вы не контролируете                                                                              |
+| CSRF на адреса входа                         | `httpAuth` шлёт `POST` с `Content-Type: application/json`: такой запрос с чужого сайта браузер не отправит без CORS-проверки                                                                                | Сервер проверяет `Origin`, cookie обновления — `SameSite=Strict`, CORS не разрешает чужие источники; при желании — заголовок в `headers`       |
+| Кража токена обновления                      | При обновлении по cookie с `HttpOnly` токен обновления скрипту не виден, тело запроса — `{}`                                                                                                                | Ротация токена обновления и отзыв всей цепочки при повторном использовании. Одно обновление на всех не даёт параллельным 401 сжечь ротацию     |
+| Выход, который не выходит                    | `logout` оповещает сервер и без сессии в памяти (`session: null`): cookie отзывает сервер. Другие вкладки выходят тоже                                                                                      | Сервер отзывает сессию и стирает cookie; отказ сервера уровень не показывает — проверяйте ответ в своём транспорте, если это важно             |
+| Канал вкладок                                | `BroadcastChannel` — только свой источник; по нему идёт только событие `logout`, без токенов. Вход в другую вкладку не передаётся: она восстанавливает сессию сама                                          | Чужой скрипт своего источника может послать `logout` — это отказ в обслуживании, не кража                                                      |
+| Снимок devtools                              | Сессия есть только в снимке `{ for: 'devtools' }`                                                                                                                                                           | Не отправлять снимки devtools во внешние сервисы и маскировать в них токены                                                                    |
+| Расхождение часов                            | Обновление заранее — с запасом `refreshBefore`; сессия, истёкшая по часам клиента уже при получении, заранее не обновляется (иначе — запрос за запросом); сервер остаётся главным: 401 запускает обновление | Срок токена — по часам сервера                                                                                                                 |
+| Изоляция запросов на сервере                 | Восстановление идёт через `env.fetch` приложения запроса                                                                                                                                                    | Приложение — на каждый запрос (`createAppForRequest`), иначе пользователь одного запроса виден другому                                         |
+
+## 191. Anti-patterns
+
+### Токен в localStorage
+
+```typescript
+// ❌ localStorage.setItem('token', session.accessToken) — любой XSS уносит токен и после закрытия
+//    вкладки
+// ✅ сессия только в памяти уровня; вход переживает перезагрузку через transport.restore и cookie с
+//    HttpOnly
+```
+
+### Своя обёртка fetch с обновлением на каждый 401
+
+```typescript
+// ❌ if (response.status === 401) { await refresh(); return fetch(...) } в каждом запросе — десять
+//    параллельных 401 дают десять обновлений, ротация токена сжигает сессию
+// ✅ app.auth.fetch — одно общее обновление и один повтор
+```
+
+### Сессия в состоянии своего уровня
+
+```typescript
+// ❌ ctx.state('token', token) — токен уезжает в HTML снимка SSR
+// ✅ ctx.state('token', token, { ssr: false }) или app.auth.session
+```
+
+### Пользователь в группе модели
+
+```typescript
+// ❌ createApp({ model: { user: { id: 0, name: '' } }, … user: model.$.user }) — группе не записать
+//    null при выходе: ошибка в режиме разработки
+// ✅ model: { user: nullable<User>(null) } — группа собирается при входе и снимается при выходе
+```
+
+### Старт до монтирования ради быстрого восстановления
+
+```typescript
+// ❌ app.start() до hydrateRoot, чтобы раньше узнать сессию — разметка клиента расходится с HTML
+// ✅ статус и пользователь уже из снимка; fetch и ready ждут восстановления после старта
+```
+
+## 192. See also
+
+- `47-custom-level.md` — набор уровня: `defineLevel`, `onLoad`, `onStart`, снимок.
+- `48-app.md` — приложение, SSR, микрофронтенды.
+- `40-app-state-store.md` — модель приложения, `nullable()`.
+
+## 193. Purpose
+
 **Сохранение в хранилище — persist**
 
 `persist(target, { key, … })` из `@reformer/core/persist` помнит сигнал или ручку модели в
@@ -11211,7 +11518,7 @@ const withAuth = createLevel(permissionsLevel({ rules: rulesFor }), { deps: { au
 окружения с префиксом `storageKey`, восстановление — при старте на клиенте (после гидратации SSR),
 на сервере хранилище не трогается.
 
-## 187. Key Concepts
+## 194. Key Concepts
 
 - **Цель** — сигнал или ручка модели: лист (`model.$.settings.theme`), группа (`model.$.settings`),
   массив (`model.$.users`). Сигнал, лист и массив восстанавливаются целиком (ключевой `arrayOf`
@@ -11254,7 +11561,7 @@ const withAuth = createLevel(permissionsLevel({ rules: rulesFor }), { deps: { au
   ключ без `storageKey`). Сохранение объявляйте в `setup` или `onStart`, а в остальных местах
   передавайте `storage` явно.
 
-## 188. API Reference
+## 195. API Reference
 
 ```typescript
 import { persist, webStorage, type Persistence, type StorageAdapter } from '@reformer/core/persist';
@@ -11293,7 +11600,7 @@ interface StorageAdapter {
 | `onStart` уровня                                 | `env.storage` (`storageKey:`) | сразу (уровень запущен)                         | `onStart` не идёт     | остановка                            |
 | `onLoad`, команда уровня                         | `env.storage` (`storageKey:`) | при старте; уровень уже запущен — сразу         | ничего, `ready` сразу | область вызова, без неё — уровень    |
 
-## 189. Examples
+## 196. Examples
 
 ### Настройки приложения
 
@@ -11422,7 +11729,7 @@ data.get('color'); // { v: 0, data: 'blue' }
 saved.dispose();
 ```
 
-## 190. Anti-patterns
+## 197. Anti-patterns
 
 ### Чтение хранилища в setup
 
@@ -11466,14 +11773,14 @@ saved.dispose();
 `debounce` экономит записи, но последнее изменение ждёт таймера. Скрытие страницы и `dispose()`
 пишут отложенное сами; перед отправкой формы или переходом без снятия — `await saved.flush()`.
 
-## 191. See also
+## 198. See also
 
 - `48-app.md` — приложение: `env.storage`, `storageKey`, `rules`, гидратация и старт.
 - `47-custom-level.md` — `persistSignal(ctx, …)`: хранилище выбора уровня (тема, язык) без
   конверта — тот же механизм и тот же хаб.
 - `40-app-state-store.md` — модель, ручки `model.$`, `modelOf`, ключевой `arrayOf`.
 
-## 192. Purpose
+## 199. Purpose
 
 **Отмена правок — createUndo**
 
@@ -11487,7 +11794,7 @@ saved.dispose();
 нетронутые ветки и строки остаются теми же объектами. Поэтому шаг — ссылка на прежнее значение, а
 не копия, и сто шагов над таблицей в тысячу строк делят почти всё.
 
-## 193. Key Concepts
+## 200. Key Concepts
 
 - **Поддерево** — ручка модели: `model.$.<группа>`, `model.$.<массив>`, поле `nullable`, вся модель
   (`model.$`) или лист. Правки вне поддерева отмену не касаются. Вешайте отмену на то, что правит
@@ -11546,7 +11853,7 @@ saved.dispose();
   строк при сверке по ключу). Это далеко от порога 2 мс, но обход растёт с размером поддерева:
   отмена на всю модель большого приложения платит за все её листья.
 
-## 194. API Reference
+## 201. API Reference
 
 ```typescript
 createUndo(
@@ -11578,7 +11885,7 @@ interface Undo {
 сообщения короткие: `createUndo: target`, `createUndo: app`, `createUndo: limit`. `undo()` и
 `redo()` внутри `effect` или `computed` в режиме разработки предупреждают.
 
-## 195. Examples
+## 202. Examples
 
 ### Отмена над строками таблицы
 
@@ -11711,7 +12018,7 @@ const model = createModel({ doc: { title: '', body: '' } });
 const app = createApp({ model, plugins: [undoPlugin(model.$.doc)] });
 ```
 
-## 196. Anti-patterns
+## 203. Anti-patterns
 
 ### Отмена на всю модель приложения
 
@@ -11764,13 +12071,13 @@ const load = ctx.command('load', async () => {
 // ✅ onKeyDown={(event) => isUndo(event) && history.undo()} или команда уровня
 ```
 
-## 197. See also
+## 204. See also
 
 - `40-app-state-store.md` — модель как стор приложения, агрегат `model.$` и структурный шаринг.
 - `47-custom-level.md` — свой уровень: `setup`, команды, `onStart`.
 - `48-app.md` — приложение: команды, события плагинов, гидратация.
 
-## 198. Purpose
+## 205. Purpose
 
 **Привязки Vue и Angular — @reformer/core/vue, @reformer/core/angular**
 
@@ -11784,7 +12091,7 @@ const load = ctx.command('load', async () => {
 только тому, кто импортирует `@reformer/core/vue`, `@angular/core` — только тому, кто импортирует
 `@reformer/core/angular`.
 
-## 199. Key Concepts
+## 206. Key Concepts
 
 - **Старт после монтирования.** Провайдер вызывает `app.start()`, когда дерево смонтировано, и
   останавливает свой запуск при размонтировании. Приложение со снимком сервера (`initialState`)
@@ -11807,7 +12114,7 @@ const load = ctx.command('load', async () => {
   (`@reformer/core/app`, `/signals`, `/i18n`), поэтому ремоут микрофронтенда вшивает мост к своему
   фреймворку, а рантайм получает общим модулем хоста.
 
-## 200. Vue
+## 207. Vue
 
 ### API
 
@@ -11935,7 +12242,7 @@ const BillingPage = defineComponent({
 `/signals`, `/i18n` — и `@preact/signals-core`; корень `@reformer/core` (форма целиком) — только
 если ремоут сам строит формы.
 
-## 201. Angular
+## 208. Angular
 
 Вход `@reformer/core/angular` — только функции рантайма, без компонентов и директив: его собирает
 Vite ядра, ng-packagr и метаданные Ivy не нужны, AOT-сборка Angular CLI (`@angular/build`) берёт его
@@ -11991,7 +12298,7 @@ Vite ядра, ng-packagr и метаданные Ivy не нужны, AOT-сб�
   инициализаторы — вручную (`injector.get(APP_INITIALIZER)`). У такого инжектора нет приложения
   Angular, и «после первой отрисовки» исполняется сразу.
 
-## 202. Examples
+## 209. Examples
 
 ### Vue: приложение, переключатель темы и язык
 
@@ -12129,7 +12436,7 @@ export async function mount(element: HTMLElement, { app }: { app: HostApp & AppS
 }
 ```
 
-## 203. Anti-patterns
+## 210. Anti-patterns
 
 ### Vue: мост вне setup
 
@@ -12215,14 +12522,14 @@ protected readonly theme = injectLevel(injectApp().theme); // `{{ theme.resolved
 }
 ```
 
-## 204. See also
+## 211. See also
 
 - `48-app.md` — приложение `createApp`, привязка React, SSR и микрофронтенды.
 - `47-custom-level.md` — свой уровень: `defineLevel`, `onLoad`, `onStart`, `ctx.command`, снимок.
 - `44-ui-language.md` — уровень языка.
 - `40-app-state-store.md` — модель и стор.
 
-## 205. API Reference
+## 212. API Reference
 
 _Auto-generated from JSDoc on public exports._
 
@@ -13315,6 +13622,438 @@ export type AsyncStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 _Source: src/resource/machine.ts_
 
+### AuthCall
+
+**Kind:** `interface`
+
+Окружение вызова транспорта.
+
+**Signature:**
+```typescript
+export interface AuthCall {
+  /** Отмена: снятие уровня, вытеснение вызова новым. */
+  readonly signal: AbortSignal;
+  /** Сеть окружения приложения (`env.fetch`): на сервере — с cookie запроса. */
+  readonly fetch: typeof fetch;
+}
+```
+
+_Source: src/auth/token.ts_
+
+### AuthHttpError
+
+**Kind:** `interface`
+
+Отказ сервера {@link httpAuth}: ответ не `2xx`.
+
+**Signature:**
+```typescript
+export interface AuthHttpError extends Error {
+  /** Код ответа: `401` — неверные данные входа или сессия отозвана. */
+  readonly status: number;
+}
+```
+
+_Source: src/auth/http-auth.ts_
+
+### authLevel
+
+**Kind:** `const`
+
+Определение уровня входа для приложения и зависимостей других уровней (права, маршрутизатор —
+по {@link AuthToken}). Вне приложения — {@link createAuth}, это то же самое.
+
+Жизнь уровня:
+
+- **Сборка** (`setup`) — чистая: статус `restoring`, если у транспорта есть `restore`, иначе
+  `anonymous`. После гидратации пользователь и признак входа — из снимка, сессии нет.
+- **Первая загрузка** — восстановление сессии командой `restore`: на сервере сразу (с cookie
+  запроса через `env.fetch`), на клиенте — при первом старте. Без снимка статус — `restoring` до
+  конца, после гидратации статус не меняется (разметка совпадает с серверной), а `pending` —
+  `true`. Вернуло `null` или отказало — `anonymous` (отказ — в `error`). `ready` и `fetch` ждут
+  его конца.
+- **Старт** (только клиент): таймер обновления по `expiresAt` на часах окружения и канал вкладок.
+  Остановка снимает их.
+
+Команды: `login`, `logout`, `refresh`, `restore` (восстановление) и `end` (сессия кончилась без
+участия пользователя: выход в другой вкладке, 401 или срок без `transport.refresh`). Ключ —
+ключ {@link AuthToken}: зависимость по токену находит этот уровень. Уровень — одиночка
+страницы: встроенный микрофронтенд берёт вход хоста, а не объявляет свой.
+
+**Signature:**
+```typescript
+export const authLevel
+```
+
+**Examples:**
+
+```typescript
+import { createApp } from '@reformer/core/app';
+import { authLevel, httpAuth } from '@reformer/core/auth';
+import { nullable } from '@reformer/core/model';
+
+interface User { id: number; name: string }
+
+const app = createApp({
+  model: { user: nullable<User>(null) },
+  levels: (model) => ({
+    auth: authLevel<User, { login: string; password: string }>({
+      transport: httpAuth('/api/auth'),
+      user: model.$.user,
+    }),
+  }),
+});
+
+await app.auth.login({ login: 'ann', password: 'secret' });
+const response = await app.auth.fetch('/api/orders'); // Authorization: Bearer …
+```
+
+_Source: src/auth/create-auth.ts_
+
+### AuthLevel
+
+**Kind:** `interface`
+
+Определение уровня входа: вызов с опциями даёт спецификацию с типами пользователя, данных входа,
+сессии и ошибки.
+
+**Signature:**
+```typescript
+export interface AuthLevel extends Token<AuthState> {
+  /** Спецификация уровня входа с опциями. */
+  <User = unknown, Credentials = unknown, Session extends AuthSession = AuthSession, E = unknown>(
+    options: AuthOptions<User, Credentials, Session>
+  ): LevelSpec<AuthState<User, Credentials, Session, E>>;
+  /**
+   * Спецификация, опции которой зависят от других уровней.
+   *
+   * @param deps - Зависимости опций: имя → токен.
+   * @param options - Опции по лицам зависимостей.
+   */
+  with<
+    D extends DepsMap,
+    User = unknown,
+    Credentials = unknown,
+    Session extends AuthSession = AuthSession,
+    E = unknown,
+  >(
+    deps: D,
+    options: (deps: ResolvedDeps<D>) => AuthOptions<User, Credentials, Session>
+  ): LevelSpec<AuthState<User, Credentials, Session, E>>;
+  /** Зависимостей у входа нет. */
+  readonly deps: Readonly<Record<never, never>>;
+  /** Абстрактного токена нет: ключ определения — ключ {@link AuthToken}. */
+  readonly provides?: Token<AuthState>;
+  /** Одиночка страницы: сессия (cookie) и канал вкладок — общие для страницы. */
+  readonly singleton?: boolean;
+  /** Сборка лица — её вызывает строитель уровня. */
+  readonly setup: (context: LevelContext<unknown>, options: AuthOptions) => AuthState;
+}
+```
+
+_Source: src/auth/create-auth.ts_
+
+### AuthOptions
+
+**Kind:** `interface`
+
+Настройки уровня входа.
+
+**Signature:**
+```typescript
+export interface AuthOptions<
+  User = unknown,
+  Credentials = unknown,
+  Session extends AuthSession = AuthSession,
+> {
+  /** Протокол сервера: вход, обновление, выход, восстановление. Готовый — `httpAuth(base)`. */
+  transport: AuthTransport<User, Credentials, Session>;
+  /**
+   * Поле модели с пользователем: вход пишет в него пользователя, выход — `null`. Только поле,
+   * начатое с `null`, или поле `nullable()` модели: в группу и массив `null` не записать. Без
+   * привязки уровень заводит свой сигнал — он и уходит в снимок SSR; привязанное поле уходит в
+   * снимок модели.
+   */
+  user?: Signal<User | null>;
+  /**
+   * За сколько миллисекунд до `expiresAt` сессии обновлять её. По умолчанию 30 000. Короткую
+   * сессию уровень обновляет не раньше половины оставшегося срока, а истёкшую по часам клиента уже
+   * при получении (часы расходятся с сервером) заранее не обновляет: её срок проверяет сервер.
+   */
+  refreshBefore?: number;
+  /**
+   * Имя канала синхронизации вкладок (`BroadcastChannel`). По умолчанию `'reformer.auth'`;
+   * `null` — не синхронизировать.
+   */
+  channel?: string | null;
+  /**
+   * Другие источники (`https://api.example.com`), запросам к которым `auth.fetch` ставит токен.
+   * Своему источнику страницы (и относительному адресу на сервере) — всегда, чужим — никогда.
+   */
+  origins?: readonly string[];
+}
+```
+
+_Source: src/auth/create-auth.ts_
+
+### AuthResult
+
+**Kind:** `interface`
+
+Ответ транспорта на вход, обновление и восстановление.
+
+**Signature:**
+```typescript
+export interface AuthResult<User = unknown, Session extends AuthSession = AuthSession> {
+  /** Сессия. */
+  readonly session: Session;
+  /** Пользователь, если сервер отдал его сразу; иначе уровень спросит `transport.user`. */
+  readonly user?: User;
+}
+```
+
+_Source: src/auth/token.ts_
+
+### AuthSession
+
+**Kind:** `interface`
+
+Сессия: то, что транспорт выдал при входе. Свои поля сессии — расширением интерфейса.
+
+**Signature:**
+```typescript
+export interface AuthSession {
+  /** Токен доступа: `auth.fetch` ставит его в заголовок `Authorization: Bearer …`. */
+  readonly accessToken?: string;
+  /** Токен обновления — если обновление идёт не через cookie с `HttpOnly`. */
+  readonly refreshToken?: string;
+  /** Когда сессия истекает, мс с начала эпохи: уровень обновляет её заранее. */
+  readonly expiresAt?: number;
+}
+```
+
+_Source: src/auth/token.ts_
+
+### AuthState
+
+**Kind:** `interface`
+
+Лицо уровня входа.
+
+`user` и `session` — свои сигналы уровня. В снимок SSR попадают пользователь и признак входа
+(статус: вошёл пользователь или нет): сессия (токены) остаётся там, где её получили. Признак
+нужен отдельно от пользователя: транспорт может не отдавать пользователя, а вход при этом есть.
+Привязать пользователя к полю модели можно только к полю, начатому с `null` (или помеченному
+`nullable()`), — иначе модель не примет `null` при выходе.
+
+После гидратации на клиенте пользователь — из снимка, `status` — `authenticated` или
+`anonymous`, как на сервере, `session` — `null`. При старте уровень восстанавливает сессию
+(`transport.restore`) и статус на `restoring` не меняет: разметка клиента совпадает с серверной,
+а вошедший пользователь не мелькает анонимом. Снимок, снятый посреди восстановления на сервере
+(`settled({ timeout })`), оставляет `restoring` до конца восстановления на клиенте. `ready` и
+запросы `fetch` ждут конца этого восстановления; вернуло `null` или отказало — вход завершается
+(`anonymous`). Без `transport.restore` сессии на клиенте нет: запросы идут без заголовка
+`Authorization` (сессия в cookie), а `ready` выполняется сразу.
+
+**Signature:**
+```typescript
+export interface AuthState<
+  User = unknown,
+  Credentials = unknown,
+  Session extends AuthSession = AuthSession,
+  E = unknown,
+> {
+  /** Состояние входа. */
+  readonly status: ReadonlySignal<AuthStatus>;
+  /** Пользователь; `null` — никто не вошёл. */
+  readonly user: ReadonlySignal<User | null>;
+  /** Сессия; `null` — нет. Только в памяти: в снимок SSR не попадает. */
+  readonly session: ReadonlySignal<Session | null>;
+  /** Пользователь вошёл: статус `authenticated` или `refreshing`. */
+  readonly isAuthenticated: ReadonlySignal<boolean>;
+  /**
+   * Ошибка последнего входа, обновления или восстановления — отказ транспорта; `null` — ошибки
+   * нет. Соглашение уровней — `E | null`; при `E = unknown` (лицо токена) тип `null` не
+   * показывает, но значение без ошибки — именно `null`, не `undefined`.
+   */
+  readonly error: ReadonlySignal<E | null>;
+  /** Идёт любая операция: восстановление, вход, обновление, выход. */
+  readonly pending: ReadonlySignal<boolean>;
+  /**
+   * Состояние входа известно: восстановление сессии закончилось — успехом или нет. Не
+   * отклоняется. Без `transport.restore` выполняется сразу; после гидратации — когда закончилось
+   * восстановление сессии на клиенте. Его ждёт навигация к защищённым маршрутам.
+   */
+  readonly ready: Promise<void>;
+  /**
+   * Войти. Промис выполняется, когда пользователь вошёл, и отклоняется ошибкой транспорта (она
+   * же — в `error`, а состояние входа возвращается к прежнему).
+   *
+   * @param credentials - Данные входа.
+   */
+  login(credentials: Credentials): Promise<void>;
+  /**
+   * Выйти: сессия и пользователь сбрасываются сразу, сервер оповещается транспортом, другие
+   * вкладки — тоже выходят. Не отклоняется.
+   */
+  logout(): Promise<void>;
+  /**
+   * Обновить сессию. Одновременные вызовы (и 401 параллельных запросов `fetch`) делят одно
+   * обновление. Не удалось — вход завершается (`anonymous`, ошибка в `error`).
+   *
+   * @returns `true` — сессия обновлена; `false` — обновить нечем или не удалось.
+   */
+  refresh(): Promise<boolean>;
+  /**
+   * Запрос от имени пользователя: сеть окружения с заголовком `Authorization` из сессии. Ответ
+   * 401 — одно общее обновление сессии и один повтор; не обновилась — возвращается ответ 401.
+   * Запрос, начатый во время восстановления сессии, ждёт его конца. Без сессии — запрос как есть.
+   *
+   * @param input - Адрес или запрос, как у `fetch`.
+   * @param init - Настройки запроса, как у `fetch`.
+   * @returns Ответ сервера.
+   */
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+```
+
+_Source: src/auth/token.ts_
+
+### AuthStatus
+
+**Kind:** `type`
+
+Состояние входа.
+
+- `restoring` — сессия восстанавливается (`transport.restore`): вошёл ли пользователь, ещё не
+  известно. Так начинается уровень без снимка: на клиенте — до конца восстановления при старте
+  приложения, на сервере — до конца первой загрузки; без `transport.restore` — сразу
+  `anonymous`. После гидратации статус даёт снимок ({@link AuthState}): `restoring` остаётся,
+  только если снимок снят посреди восстановления на сервере;
+- `anonymous` — никто не вошёл;
+- `authenticating` — идёт вход (`login`);
+- `authenticated` — пользователь вошёл;
+- `refreshing` — сессия обновляется, пользователь по-прежнему вошёл.
+
+**Signature:**
+```typescript
+export type AuthStatus =
+  | 'restoring'
+  | 'anonymous'
+  | 'authenticating'
+  | 'authenticated'
+  | 'refreshing';
+```
+
+_Source: src/auth/token.ts_
+
+### AuthToken
+
+**Kind:** `const`
+
+Токен уровня входа: ключ `reformer/auth@1`, лицо — {@link AuthState}.
+
+**Signature:**
+```typescript
+export const AuthToken: Token<AuthState>
+```
+
+**Examples:**
+
+```typescript
+import { computed } from '@reformer/core/signals';
+import { defineLevel, optional } from '@reformer/core/app';
+import { AuthToken } from '@reformer/core/auth';
+
+const greetingLevel = defineLevel({
+  id: 'acme/greeting@1',
+  deps: { auth: optional(AuthToken) },
+  setup: (ctx) => ({
+    signedIn: computed(() => ctx.deps.auth?.isAuthenticated.value ?? false),
+  }),
+});
+```
+
+_Source: src/auth/token.ts_
+
+### AuthTransport
+
+**Kind:** `interface`
+
+Транспорт входа: протокол сервера. Обязателен только `login`.
+
+Вызовы получают {@link AuthCall}: сигнал отмены и сеть окружения. Отказ — отклонённый промис;
+отменённый вызов уровень не учитывает.
+
+**Signature:**
+```typescript
+export interface AuthTransport<
+  User = unknown,
+  Credentials = unknown,
+  Session extends AuthSession = AuthSession,
+> {
+  /**
+   * Войти.
+   *
+   * @param credentials - Данные входа.
+   * @param call - Сигнал отмены и сеть.
+   * @returns Сессия и, если есть, пользователь.
+   */
+  login(credentials: Credentials, call: AuthCall): PromiseLike<AuthResult<User, Session>>;
+  /**
+   * Обновить сессию. Без него сессия не обновляется: истёкшая или отклонённая сервером (401)
+   * завершает вход.
+   *
+   * @param session - Текущая сессия.
+   * @param call - Сигнал отмены и сеть.
+   * @returns Новая сессия и, если есть, пользователь.
+   */
+  refresh?(session: Session, call: AuthCall): PromiseLike<AuthResult<User, Session>>;
+  /**
+   * Выйти на сервере. Отказ не мешает выйти в приложении.
+   *
+   * @param session - Сессия, из которой выходят; `null` — сессии в памяти нет, она только в cookie
+   *   (после гидратации без `restore`, во время восстановления или входа).
+   * @param call - Сигнал отмены и сеть.
+   */
+  logout?(session: Session | null, call: AuthCall): PromiseLike<void>;
+  /**
+   * Восстановить сессию при старте — например, по cookie с `HttpOnly`. На сервере идёт в первой
+   * загрузке уровня (с cookie запроса), на клиенте — при старте.
+   *
+   * @param call - Сигнал отмены и сеть.
+   * @returns Сессия или `null` — никто не вошёл.
+   */
+  restore?(call: AuthCall): PromiseLike<AuthResult<User, Session> | null>;
+  /**
+   * Пользователь по сессии — если вход, обновление или восстановление его не вернули.
+   *
+   * @param session - Сессия.
+   * @param call - Сигнал отмены и сеть.
+   * @returns Пользователь.
+   */
+  user?(session: Session, call: AuthCall): PromiseLike<User>;
+}
+```
+
+**Examples:**
+
+```typescript
+const transport: AuthTransport<User, { login: string; password: string }> = {
+  async login(credentials, { fetch, signal }) {
+    const response = await fetch('/api/login', {
+      method: 'POST',
+      body: JSON.stringify(credentials),
+      signal,
+    });
+    if (!response.ok) throw new Error('login');
+    return response.json();
+  },
+};
+```
+
+_Source: src/auth/token.ts_
+
 ### batch
 
 **Kind:** `function`
@@ -14211,6 +14950,44 @@ app.dispose();
 ```
 
 _Source: src/app/create-app.ts_
+
+### createAuth
+
+**Kind:** `function`
+
+Создать уровень входа вне приложения: собирается и сразу стартует — восстанавливает сессию,
+ставит таймер обновления и открывает канал вкладок. Снимается `dispose()` (или вместе с
+областью `createStore`).
+
+**Signature:**
+```typescript
+export function createAuth<
+  User = unknown,
+  Credentials = unknown,
+  Session extends AuthSession = AuthSession,
+  E = unknown,
+>(
+  options: AuthOptions<User, Credentials, Session>
+): AuthState<User, Credentials, Session, E> & { dispose(): void }
+```
+
+**Parameters:**
+- `options` — - См. {@link AuthOptions}.
+
+**Returns:** Лицо уровня входа с `dispose()`.
+
+**Examples:**
+
+```typescript
+import { createAuth, httpAuth } from '@reformer/core/auth';
+
+const auth = createAuth<User, Credentials>({ transport: httpAuth('/api/auth') });
+await auth.ready; // сессия восстановлена по cookie — или никто не вошёл
+if (!auth.isAuthenticated.value) await auth.login({ login: 'ann', password: 'secret' });
+auth.dispose();
+```
+
+_Source: src/auth/create-auth.ts_
 
 ### createForm
 
@@ -17727,6 +18504,72 @@ hideWhen(schema.node('company'), () => model.customerType !== 'company');
 ```
 
 _Source: src/form/behaviors/schema-operators.ts_
+
+### httpAuth
+
+**Kind:** `function`
+
+Транспорт входа по HTTP.
+
+Протокол (все запросы — через `call.fetch` с сигналом отмены и `credentials`):
+
+- `login` — `POST {base}/login`, тело — данные входа; ответ `200` и `{ session, user? }`;
+- `refresh` — `POST {base}/refresh`, тело — `{ refreshToken? }`; ответ `200` и
+  `{ session, user? }`;
+- `logout` — `POST {base}/logout`, тело — `{ refreshToken? }`; ответ — любой `2xx`;
+- `restore` — `GET {base}/session`; ответ `200` и `{ session, user? }`, а `204` или `401` —
+  никто не вошёл.
+
+Тело запросов `POST` — JSON с `Content-Type: application/json`: такой запрос с чужого сайта
+браузер не отправит без предварительной проверки CORS, поэтому форма злоумышленника не вызовет
+вход, обновление или выход от имени пользователя. `refreshToken` уходит, только если он в сессии
+(обновление без cookie); при обновлении по cookie с `HttpOnly` тело — `{}`. Ответ не `2xx` (и
+кроме `401` у `restore`) — отказ {@link AuthHttpError} с кодом ответа.
+
+**Signature:**
+```typescript
+export function httpAuth<
+  User = unknown,
+  Credentials = unknown,
+  Session extends AuthSession = AuthSession,
+>(base: string, options: HttpAuthOptions = {}): AuthTransport<User, Credentials, Session>
+```
+
+**Parameters:**
+- `base` — - База адресов: `'/api/auth'`.
+- `options` — - Заголовки и отправка cookie.
+
+**Returns:** Транспорт для `authLevel({ transport })`.
+
+**Examples:**
+
+```typescript
+import { authLevel, httpAuth } from '@reformer/core/auth';
+
+const auth = authLevel<User, { email: string; password: string }>({
+  transport: httpAuth('/api/auth', { headers: { 'X-Requested-With': 'fetch' } }),
+});
+```
+
+_Source: src/auth/http-auth.ts_
+
+### HttpAuthOptions
+
+**Kind:** `interface`
+
+Настройки {@link httpAuth}.
+
+**Signature:**
+```typescript
+export interface HttpAuthOptions {
+  /** Заголовки каждого запроса: защита от CSRF, версия API. */
+  headers?: HeadersInit;
+  /** Отправка cookie. По умолчанию `'include'`: сессия обновляется по cookie с `HttpOnly`. */
+  credentials?: RequestCredentials;
+}
+```
+
+_Source: src/auth/http-auth.ts_
 
 ### I18N_CONTEXT_MARKER
 

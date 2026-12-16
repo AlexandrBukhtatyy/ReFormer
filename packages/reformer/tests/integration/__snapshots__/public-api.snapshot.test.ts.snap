@@ -175,6 +175,25 @@ exports[`public API — входы сабпатов > PA-02 · ./app — име�
 }
 `;
 
+exports[`public API — входы сабпатов > PA-02 · ./auth — имена и виды экспортов 1`] = `
+{
+  "AuthCall": "тип",
+  "AuthHttpError": "тип",
+  "AuthLevel": "тип",
+  "AuthOptions": "тип",
+  "AuthResult": "тип",
+  "AuthSession": "тип",
+  "AuthState": "тип",
+  "AuthStatus": "тип",
+  "AuthToken": "объект, заморожен",
+  "AuthTransport": "тип",
+  "HttpAuthOptions": "тип",
+  "authLevel": "функция",
+  "createAuth": "функция",
+  "httpAuth": "функция",
+}
+`;
+
 exports[`public API — входы сабпатов > PA-02 · ./behaviors — имена и виды экспортов 1`] = `
 {
   "BehaviorCleanup": "тип",

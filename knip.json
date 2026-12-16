@@ -16,6 +16,7 @@
         "src/table/index.ts",
         "src/notifications/index.ts",
         "src/permissions/index.ts",
+        "src/auth/index.ts",
         "src/app/index.ts",
         "src/persist/index.ts",
         "src/undo/index.ts",

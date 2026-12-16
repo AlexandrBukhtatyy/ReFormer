@@ -77,6 +77,10 @@
       "types": "./dist/permissions.d.ts",
       "import": "./dist/permissions.js"
     },
+    "./auth": {
+      "types": "./dist/auth.d.ts",
+      "import": "./dist/auth.js"
+    },
     "./app": {
       "types": "./dist/app.d.ts",
       "import": "./dist/app.js"
