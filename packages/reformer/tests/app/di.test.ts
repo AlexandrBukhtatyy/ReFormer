@@ -264,16 +264,19 @@ describe('createApp — ошибки конфигурации', () => {
     }
   );
 
-  it('RESERVED_KEY — до setup уровня; в сообщении поля приложения, а не собранные уровни', () => {
+  it('RESERVED_KEY — до сборки уровней: ни один setup не выполняется, и раньше по порядку тоже', () => {
+    const { log, traced } = journal();
+    const first = traced('test/first@1');
     const setup = vi.fn(() => ({}));
     const probe = defineLevel({ id: 'test/probe@1', setup });
     let message = '';
     try {
-      createApp({ levels: () => ({ locale: localeLevel(), get: probe() }) });
+      createApp({ levels: () => ({ first: first(), locale: localeLevel(), get: probe() }) });
     } catch (error) {
       message = (error as Error).message;
     }
     expect(setup).not.toHaveBeenCalled();
+    expect(log).toEqual([]);
     expect(message).toContain(
       'занят приложением (model, ready, settled, snapshot, hydrate, start, create, get, inspect, ' +
         'dispose, app и поля Object)'

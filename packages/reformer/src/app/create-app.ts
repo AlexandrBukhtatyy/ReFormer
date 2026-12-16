@@ -703,23 +703,22 @@ export function createApp<
   };
 
   try {
-    for (const key of order) {
-      // Ключ, занятый приложением: его поле (`model`, `start`, … и унаследованные от Object —
-      // `constructor`, `toString`) или ключ правил. Лицо уровня стало бы полем приложения с тем же
-      // именем. Проверка — до сборки уровня: его `setup` не выполняется.
+    // Ключ, занятый приложением: его поле (`model`, `start`, … и унаследованные от Object —
+    // `constructor`, `toString`) или ключ правил. Лицо уровня стало бы полем приложения с тем же
+    // именем. Проверка — до сборки уровней: ни один `setup` не выполняется.
+    for (const key of keys) {
       if (key in app || key === RULES_KEY) {
         let message = key;
         if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
-          const fields = Object.keys(app).filter(
-            (name) => !entries.some((entry) => entry.key === name)
-          );
           message =
-            `ключ уровня «${key}» занят приложением (${fields.join(', ')}, ${RULES_KEY} и поля ` +
-            'Object): лицо уровня стало бы полем приложения с тем же именем. Переименуйте ' +
-            'уровень в levels.';
+            `ключ уровня «${key}» занят приложением (${Object.keys(app).join(', ')}, ` +
+            `${RULES_KEY} и поля Object): лицо уровня стало бы полем приложения с тем же ` +
+            'именем. Переименуйте уровень в levels.';
         }
         throw levelError('RESERVED_KEY', message);
       }
+    }
+    for (const key of order) {
       const spec = specs[key]!;
       const slot: Slot = ['levels', key];
       const level = build(key, `levels.${key}`, spec, facesOf(edges[key]!), slot);
