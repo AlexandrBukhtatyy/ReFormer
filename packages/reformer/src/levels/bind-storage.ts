@@ -1,8 +1,10 @@
 /**
- * Связь сигнала с ключом хранилища — то, на чём стоит `persistSignal` уровня.
+ * Связь сигнала с ключом хранилища — общий механизм `persistSignal` уровня и `persist`.
  *
  * Отдельный модуль от {@link webStorage}: связь нужна каждому уровню, который что-то помнит, а
- * хранилище над Web Storage и общий слушатель событий `storage` — только тем, кто его выбрал.
+ * хранилище над Web Storage — только тем, кто его выбрал. Формат записи, отложенная запись и
+ * обработчик отказов — дело того, кто связывает (`persist`): здесь только чтение, запись
+ * изменений, правка снаружи и учёт ключа в общем хабе.
  *
  * @module levels/bind-storage
  */
@@ -11,7 +13,7 @@ import type { ReadonlySignal, Signal } from '@preact/signals-core';
 import { watchField } from '../model/behaviors-value';
 import { onScopeDispose } from '../model/scope';
 import { canReadNodeEnvironment } from '../runtime-environment';
-import type { StorageAdapter } from './storage';
+import { claimStorageKey, type StorageAdapter } from './storage';
 import { isThenable } from './thenable';
 
 /**
@@ -25,26 +27,42 @@ export interface BindStorageOptions<T> {
    * `null` — сохранять нечего.
    */
   readonly source?: ReadonlySignal<T | null>;
-  /** Пока возвращает `true`, запись в хранилище пропускается: идёт гидратация. */
-  readonly paused?: () => boolean;
   /** Как записать восстановленное значение в сигнал. По умолчанию — `target.value = value`. */
   readonly write?: (value: T) => void;
+  /**
+   * Как сохранить изменение. По умолчанию — `storage.set(key, value)`, отказ — предупреждение в
+   * режиме разработки. Свой формат записи, отложенная запись и свой обработчик отказа — здесь.
+   */
+  readonly save?: (value: T) => void;
+  /**
+   * Сбой чтения: исключение `get` или отказ его промиса. По умолчанию — предупреждение в режиме
+   * разработки; значение сигнала остаётся прежним.
+   */
+  readonly fail?: (error: unknown) => void;
+  /**
+   * Ответ асинхронного хранилища записывается, даже если значение сменили, пока оно отвечало. По
+   * умолчанию новое значение главнее ответа.
+   */
+  readonly overwrite?: boolean;
 }
 
 /**
  * Связать сигнал с ключом хранилища. Вызывать внутри области: подписки снимаются с ней.
  *
  * - Сразу читается сохранённое значение; валидное записывается в сигнал. Асинхронное хранилище
- *   (`get` вернул промис) записывает его, когда ответит, — если к тому времени сигнал не сменили.
- * - Каждое изменение сигнала (или `source`) пишется в хранилище; значение, которое только что
- *   пришло из хранилища, обратно не пишется.
+ *   (`get` вернул промис) записывает его, когда ответит, — если к тому времени сигнал не сменили
+ *   (с `overwrite` — в любом случае).
+ * - Каждое изменение сигнала (или `source`) сохраняется, кроме записи гидратации; значение,
+ *   которое только что пришло из хранилища, обратно не пишется.
  * - Правка ключа снаружи (`subscribe`) возвращается в сигнал.
+ * - В режиме разработки ключ занимается в общем хабе хранилищ: вторая живая связь с тем же
+ *   физическим ключом — предупреждение.
  *
  * @param target - Сигнал: свой сигнал уровня или поле модели приложения.
  * @param storage - Хранилище.
  * @param key - Ключ.
  * @param parse - Проверка сохранённого значения; `undefined` — значение не годится, его не читать.
- * @param options - Источник записи, пауза и запись восстановленного значения.
+ * @param options - Источник записи, запись восстановленного значения, сохранение и сбой.
  * @returns Промис восстановления из асинхронного хранилища; для синхронного — `undefined`.
  *
  * @internal
@@ -56,7 +74,13 @@ export function bindStorage<T>(
   parse: (raw: unknown) => T | undefined,
   options: BindStorageOptions<T> = {}
 ): Promise<void> | undefined {
-  const { source, paused, write = (value: T) => (target.value = value) } = options;
+  const {
+    source,
+    write = (value: T) => (target.value = value),
+    save = (value: T) => writeStorage(storage, key, value),
+    fail = (error: unknown) => warnStorage('не прочитало', error),
+    overwrite,
+  } = options;
   let synced: { value: T } | undefined;
   let stopped = false;
 
@@ -67,40 +91,48 @@ export function bindStorage<T>(
     write(stored);
   };
   const restore = (): Promise<void> | undefined => {
-    const raw = storage.get(key);
+    let raw: unknown;
+    try {
+      raw = storage.get(key);
+    } catch (error) {
+      fail(error);
+      return undefined;
+    }
     if (!isThenable(raw)) {
       apply(raw);
       return undefined;
     }
     const before = target.peek();
-    return Promise.resolve(raw).then(
-      (value) => {
-        // Пока хранилище отвечало, значение сменили (пользователь, другая вкладка) — новое главнее.
-        if (!stopped && Object.is(target.peek(), before)) apply(value);
-      },
-      (error: unknown) => warnStorage('не прочитало', error)
-    );
+    return Promise.resolve(raw).then((value) => {
+      // Пока хранилище отвечало, значение сменили (пользователь, другая вкладка) — новое главнее.
+      if (!stopped && (overwrite || Object.is(target.peek(), before))) apply(value);
+    }, fail);
   };
 
   const restoring = restore();
-  // Первый прогон watchField пропускает: начальное значение в хранилище не пишется.
+  // Первый прогон watchField пропускает: начальное значение в хранилище не пишется. Запись
+  // гидратации (`app.hydrate`, флаг воспроизведения модели) watchField тоже пропускает.
   watchField<T | null>(source ?? target, (value) => {
-    if ((source && value === null) || paused?.()) return;
+    if (source && value === null) return;
     if (synced !== undefined && Object.is(value, synced.value)) return;
     synced = { value: value as T };
-    writeStorage(storage, key, value);
+    save(value as T);
   });
   const unsubscribe = storage.subscribe?.(key, () => void restore());
   onScopeDispose(() => {
     stopped = true;
     unsubscribe?.();
   });
+  // Учёт ключей в общем хабе — ветка разработки: ключ освобождается со снятием связи.
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+    onScopeDispose(claimStorageKey(storage, key));
+  }
   return restoring;
 }
 
 /**
- * Записать значение в хранилище. Отказ асинхронного хранилища выбор на экране не отменяет —
- * значение уже применено; в режиме разработки он попадает в консоль.
+ * Записать значение в хранилище. Отказ асинхронного хранилища (и квота `webStorage`) выбор на
+ * экране не отменяет — значение уже применено; в режиме разработки он попадает в консоль.
  */
 function writeStorage(storage: StorageAdapter, key: string, value: unknown): void {
   Promise.resolve(storage.set(key, value)).catch((error: unknown) =>

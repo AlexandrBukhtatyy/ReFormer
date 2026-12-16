@@ -11,7 +11,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { signal } from '@preact/signals-core';
 import { createStore } from '../../src/model/index';
-import { bindStorage, webStorage, type StorageAdapter } from '../../src/levels/storage';
+import { runReplaying } from '../../src/model/replay';
+import { bindStorage } from '../../src/levels/bind-storage';
+import {
+  claimStorageKey,
+  registerStorageView,
+  webStorage,
+  type StorageAdapter,
+} from '../../src/levels/storage';
 import { deferred, settle } from '../test-utils/async';
 
 afterEach(() => {
@@ -169,16 +176,12 @@ describe('bindStorage — источник записи, асинхронное 
     store.dispose();
   });
 
-  it('paused: пока идёт гидратация, запись пропускается', () => {
+  it('запись гидратации (флаг воспроизведения модели) в хранилище не пишется', () => {
     const storage = memory();
     const color = signal('red');
-    let paused = true;
-    const { store } = bound(() =>
-      bindStorage(color, storage, 'color', asColor, { paused: () => paused })
-    );
-    color.value = 'blue';
+    const { store } = bound(() => bindStorage(color, storage, 'color', asColor));
+    runReplaying(() => (color.value = 'blue'));
     expect(storage.writes).toEqual([]);
-    paused = false;
     color.value = 'red';
     expect(storage.writes).toEqual(['red']);
     store.dispose();
@@ -236,5 +239,144 @@ describe('bindStorage — источник записи, асинхронное 
     );
     store.dispose();
     await settle();
+  });
+});
+
+describe('bindStorage — свой сбой чтения, своё сохранение, ответ хранилища главнее', () => {
+  it('исключение get уходит в fail (по умолчанию — предупреждение), связь продолжает работать', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failure = new Error('denied');
+    const writes: unknown[] = [];
+    const storage: StorageAdapter = {
+      get: () => {
+        throw failure;
+      },
+      set: (_key, value) => void writes.push(value),
+    };
+    const color = signal('red');
+    const { store } = bound(() => bindStorage(color, storage, 'color', asColor));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('не прочитало выбор'), failure);
+    color.value = 'blue';
+    expect(writes).toEqual(['blue']);
+    store.dispose();
+
+    const fail = vi.fn();
+    const other = bound(() => bindStorage(signal('red'), storage, 'color', asColor, { fail }));
+    expect(fail).toHaveBeenCalledWith(failure);
+    other.store.dispose();
+  });
+
+  it('save заменяет запись: формат и время записи решает вызвавший', () => {
+    const storage: StorageAdapter = { get: () => undefined, set: vi.fn() };
+    const save = vi.fn();
+    const color = signal('red');
+    const { store } = bound(() => bindStorage(color, storage, 'color', asColor, { save }));
+    color.value = 'blue';
+    expect(save).toHaveBeenCalledWith('blue');
+    expect(storage.set).not.toHaveBeenCalled();
+    store.dispose();
+  });
+
+  it('квота webStorage — предупреждение, а не ошибка записи сигнала', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const quota = new DOMException('quota', 'QuotaExceededError');
+    const full = {
+      getItem: () => null,
+      setItem: () => {
+        throw quota;
+      },
+    } as unknown as Storage;
+    const color = signal('red');
+    const { store } = bound(() => bindStorage(color, webStorage(full), 'color', asColor));
+    expect(() => (color.value = 'blue')).not.toThrow();
+    await settle();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('не сохранило выбор'), quota);
+    store.dispose();
+  });
+
+  it('overwrite: ответ асинхронного хранилища записывается, даже если значение сменили', async () => {
+    const answer = deferred<unknown>();
+    const storage: StorageAdapter = { get: () => answer.promise, set: () => {} };
+    const color = signal('red');
+    const { result, store } = bound(() =>
+      bindStorage(color, storage, 'color', asColor, { overwrite: true })
+    );
+    color.value = 'blue';
+    answer.resolve('red');
+    await result;
+    expect(color.value).toBe('red');
+    store.dispose();
+  });
+});
+
+describe('общий хаб — учёт ключей по физической области хранения', () => {
+  /** Связь с ключом в области стора. */
+  const bind = (storage: StorageAdapter, key: string) =>
+    bound(() => bindStorage(signal('red'), storage, key, asColor)).store;
+
+  it('два webStorage над одним localStorage — одна область: второй живой ключ — предупреждение', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const first = bind(webStorage(), 'settings');
+    expect(warn).not.toHaveBeenCalled();
+    const second = bind(webStorage(), 'settings');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toMatch(/ключ хранилища «settings» уже занят/);
+
+    // Другой ключ и другая область (sessionStorage) — не коллизия.
+    const other = bind(webStorage(), 'theme');
+    const session = bind(webStorage(sessionStorage), 'settings');
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    // Снятая связь освобождает ключ: новая с тем же ключом — без предупреждения, пока жива одна.
+    second.dispose();
+    first.dispose();
+    const again = bind(webStorage(), 'settings');
+    expect(warn).toHaveBeenCalledTimes(1);
+    for (const store of [other, session, again]) store.dispose();
+  });
+
+  it('вид хранилища с префиксом сравнивается по физическому ключу', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const base = webStorage();
+    const view: StorageAdapter = { get: (key) => base.get(`shop:${key}`), set: () => {} };
+    registerStorageView(view, base, 'shop:');
+    const nested: StorageAdapter = { get: () => undefined, set: () => {} };
+    registerStorageView(nested, view, 'cart:');
+
+    const viewed = bind(view, 'settings');
+    const direct = bind(webStorage(), 'shop:settings');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toMatch(/«shop:settings»/);
+    const deep = bind(nested, 'x');
+    const deepDirect = bind(base, 'shop:cart:x');
+    expect(warn).toHaveBeenCalledTimes(2);
+    for (const store of [viewed, direct, deep, deepDirect]) store.dispose();
+  });
+
+  it('своё хранилище — своя область; освобождение ключа повторно ничего не делает', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const memory: StorageAdapter = { get: () => undefined, set: () => {} };
+    const release = claimStorageKey(memory, 'k');
+    claimStorageKey(webStorage(), 'k')(); // другая область
+    expect(warn).not.toHaveBeenCalled();
+    release();
+    release();
+    const again = claimStorageKey(memory, 'k');
+    expect(warn).not.toHaveBeenCalled();
+    again();
+  });
+
+  it('в production учёта нет', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const first = bind(webStorage(), 'settings');
+      const second = bind(webStorage(), 'settings');
+      expect(warn).not.toHaveBeenCalled();
+      first.dispose();
+      second.dispose();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

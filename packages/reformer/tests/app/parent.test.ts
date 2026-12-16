@@ -6,7 +6,8 @@
  * ребёнок не снимает, снятие родителя снимает и ребёнка. Родитель видит ребёнка в обзоре
  * (`inspect().children`), его плагины — события ребёнка. Окружение ребёнка — окружение родителя с
  * его полями поверх. Свой уровень-одиночка страницы с `id` уровня родителя затеняет его — с
- * предупреждением в разработке. Два приложения с одним ключом одного хранилища — тоже.
+ * предупреждением в разработке. Два приложения с одним ключом одного физического хранилища (в том
+ * числе два webStorage над одним Storage) — тоже.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +16,7 @@ import { createApp } from '../../src/app/create-app';
 import type { AppEvent } from '../../src/app/types';
 import { defineLevel } from '../../src/levels/define-level';
 import { persistSignal } from '../../src/levels/persist-signal';
-import type { StorageAdapter } from '../../src/levels/storage';
+import { webStorage, type StorageAdapter } from '../../src/levels/storage';
 import { defineToken, optional } from '../../src/levels/token';
 import { themeLevel } from '../../src/theme/create-theme';
 
@@ -368,9 +369,7 @@ describe('хранилище — ключи двух приложений', () =
       env: { storage: storage.adapter },
     });
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]![0])).toMatch(
-      /ключ хранилища «density» уже занят другим приложением/
-    );
+    expect(String(warn.mock.calls[0]![0])).toMatch(/ключ хранилища «density» уже занят/);
     // Предупреждение — один раз на ключ, а не на каждое чтение и запись.
     second.density.set('cozy');
     expect(warn).toHaveBeenCalledTimes(1);
@@ -385,6 +384,40 @@ describe('хранилище — ключи двух приложений', () =
     });
     createApp({ parent: host, levels: () => ({ density: densityLevel() }) });
     expect(String(warn.mock.calls[0]![0])).toMatch(/ключ хранилища «host:density» уже занят/);
+  });
+
+  it('два webStorage над одним Storage — одно физическое хранилище: коллизия видна', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const data = new Map<string, string>();
+    const area = {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => void data.set(key, value),
+      removeItem: (key: string) => void data.delete(key),
+    } as unknown as Storage;
+    const first = createApp({
+      levels: () => ({ density: densityLevel() }),
+      env: { storage: webStorage(area) },
+    });
+    const second = createApp({
+      levels: () => ({ density: densityLevel() }),
+      env: { storage: webStorage(area) },
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toMatch(/ключ хранилища «density» уже занят/);
+
+    // Свои storageKey у приложений над разными экземплярами webStorage — разные ключи.
+    warn.mockClear();
+    second.dispose();
+    const prefixed = createApp({
+      levels: () => ({ density: densityLevel() }),
+      env: { storage: webStorage(area) },
+      storageKey: 'billing',
+    });
+    prefixed.density.set('cozy');
+    expect(data.get('billing:density')).toBe('"cozy"');
+    expect(warn).not.toHaveBeenCalled();
+    first.dispose();
+    prefixed.dispose();
   });
 
   it('снятое приложение освобождает ключи; разные storageKey — не коллизия; в production — молча', () => {

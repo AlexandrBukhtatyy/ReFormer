@@ -12,6 +12,7 @@ import { createLevel, defineLevel } from '../../src/levels/define-level';
 import { resolveEnv, type AppEnv } from '../../src/levels/env';
 import { levelReady } from '../../src/levels/host';
 import { persistSignal } from '../../src/levels/persist-signal';
+import { isReplaying, runReplaying } from '../../src/model/replay';
 import type { StorageAdapter } from '../../src/levels/storage';
 import { commandTracer, type CommandEvent } from '../../src/levels/trace';
 import { deferred, settle } from '../test-utils/async';
@@ -187,19 +188,17 @@ describe('persistSignal — хранилище уровня', () => {
 
   it('во время гидратации запись в хранилище пропускается', () => {
     const storage = memoryStorage();
-    let replaying = false;
     const level = build(
       (ctx) => {
         const color = signal('red');
         persistSignal(ctx, color, 'color', asColor);
         return { color };
       },
-      { env: { storage }, replaying: () => replaying }
+      { env: { storage }, replaying: isReplaying }
     );
     level.start();
-    replaying = true;
-    level.face.color.value = 'blue';
-    replaying = false;
+    // Гидратация пишет под флагом воспроизведения модели — его же контейнер отдаёт как ctx.replaying.
+    runReplaying(() => (level.face.color.value = 'blue'));
     expect(storage.writes).toEqual([]);
     level.face.color.value = 'red';
     expect(storage.writes).toEqual(['red']);

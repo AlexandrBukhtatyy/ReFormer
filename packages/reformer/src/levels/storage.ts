@@ -1,18 +1,26 @@
 /**
- * Где уровень хранит выбор пользователя: тема, язык. `StorageAdapter` и `webStorage` отдают
- * `@reformer/core/app`, `@reformer/core/theme` и `@reformer/core/language`.
+ * Где уровень хранит выбор пользователя: тема, язык, настройки (`persist`). `StorageAdapter` и
+ * `webStorage` отдают `@reformer/core/app`, `@reformer/core/persist`, `@reformer/core/theme` и
+ * `@reformer/core/language`.
  *
- * Связь сигнала с ключом — `bindStorage` (модуль `levels/bind-storage`), на ней стоит
- * `persistSignal` уровня. Правки из других вкладок все хранилища над Web Storage получают через
- * один общий слушатель события `storage` на рантайм, а не через слушатель на каждую подписку.
+ * Связь сигнала с ключом — `bindStorage` (модуль `levels/bind-storage`), на ней стоят
+ * `persistSignal` уровня и `persist`. Общий хаб хранилищ рантайма:
+ *
+ * - правки из других вкладок все хранилища над Web Storage получают через один слушатель события
+ *   `storage`, а не через слушатель на каждую подписку;
+ * - в режиме разработки хаб ведёт учёт живых связей с ключами по физической области хранения:
+ *   два `webStorage()` над одним `localStorage` — одна область, хранилище приложения со
+ *   `storageKey` — вид исходного хранилища с префиксом. Вторая живая связь с тем же ключом той
+ *   же области — предупреждение: два сохранения перезаписывали бы друг друга.
  *
  * @module levels/storage
  */
 
+import { canReadNodeEnvironment } from '../runtime-environment';
 import { reportListenerError } from './report-error';
 
 /**
- * Хранилище выбора уровня: `localStorage`, настройки приложения, cookie.
+ * Хранилище выбора уровня: `localStorage`, настройки приложения, cookie, IndexedDB.
  *
  * @group Levels
  */
@@ -22,8 +30,13 @@ export interface StorageAdapter {
    * возвращает промис: уровень восстановит значение, когда хранилище ответит.
    */
   get(key: string): unknown;
-  /** Сохранить значение. Промис — для асинхронных хранилищ; ошибку уровень не ждёт. */
+  /**
+   * Сохранить значение. Промис — для асинхронных хранилищ. Отказ (квота, сеть) — исключение или
+   * отклонённый промис: уровень его не ждёт, а `persist` отдаёт в `onError`.
+   */
   set(key: string, value: unknown): void | Promise<void>;
+  /** Удалить значение ключа (`persist(…).clear()`). Без метода ключ получает `set(key, undefined)`. */
+  remove?(key: string): void | Promise<void>;
   /** Правка ключа снаружи (другая вкладка, панель настроек). Возвращает отписку. */
   subscribe?(key: string, onChange: () => void): () => void;
 }
@@ -32,24 +45,26 @@ export interface StorageAdapter {
  * Хранилище над Web Storage (`localStorage` по умолчанию): значения в JSON.
  *
  * Без `localStorage` (сервер, воркер, запрет политикой) хранилище пустое и ничего не пишет —
- * уровень работает, просто не помнит выбор. Битый JSON читается как «ничего не сохранено»,
- * ошибка записи (квота, приватный режим) молча пропускается. Правки из других вкладок приходят
- * событием `storage`: на все подписки — один слушатель.
+ * уровень работает, просто не помнит выбор. Битый JSON читается как «ничего не сохранено».
+ * Ошибка записи (квота, приватный режим) не бросает: `set` возвращает отклонённый промис — тема и
+ * язык выбор на экране не отменяют, а `persist` отдаёт отказ в `onError`. Правки из других
+ * вкладок приходят событием `storage`: на все подписки — один слушатель.
  *
  * @param storage - Web Storage; `null` — пустое хранилище. По умолчанию `localStorage`.
- * @returns Адаптер для опции `storage` уровней и окружения приложения.
+ * @returns Адаптер для опции `storage` уровней, `persist` и окружения приложения.
  *
  * @example
  * ```typescript
  * import { createTheme, webStorage } from '@reformer/core/theme';
  *
  * const theme = createTheme({ storage: webStorage() });
+ * const session = webStorage(sessionStorage); // до закрытия вкладки
  * ```
  *
  * @group Levels
  */
 export function webStorage(storage: Storage | null = defaultStorage()): StorageAdapter {
-  return {
+  const adapter: StorageAdapter = {
     get(key) {
       try {
         const raw = storage?.getItem(key);
@@ -61,18 +76,25 @@ export function webStorage(storage: Storage | null = defaultStorage()): StorageA
     set(key, value) {
       try {
         storage?.setItem(key, JSON.stringify(value));
-      } catch {
-        // Квота, приватный режим: выбор просто не сохранится.
+      } catch (error) {
+        // Квота, приватный режим: отказ — промисом, вызвавший решает, сообщать ли о нём.
+        return Promise.reject(error);
       }
+    },
+    remove(key) {
+      storage?.removeItem(key);
     },
     subscribe(key, onChange) {
       if (storage === null || typeof window === 'undefined') return () => {};
       return listenStorage({ area: storage, key, onChange });
     },
   };
+  // Учёт ключей — ветка разработки: все webStorage над одним Storage — одна область хранения.
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+    if (storage) areas.set(adapter, { area: storage, prefix: '' });
+  }
+  return adapter;
 }
-
-export { bindStorage } from './bind-storage';
 
 /** Подписка на правку ключа области хранения из другой вкладки. */
 interface StorageListener {
@@ -124,4 +146,79 @@ function defaultStorage(): Storage | null {
   } catch {
     return null; // доступ к localStorage запрещён политикой
   }
+}
+
+// ─── Учёт ключей (режим разработки) ─────────────────────────────────────────────────────────
+
+/** Физическая область хранения адаптера и префикс его ключей в ней. */
+interface StorageArea {
+  readonly area: object;
+  readonly prefix: string;
+}
+
+/**
+ * Адаптер → его область хранения. Не записан — область сам адаптер (своё хранилище в памяти,
+ * IndexedDB). Заполняется только в режиме разработки.
+ */
+const areas = new WeakMap<StorageAdapter, StorageArea>();
+
+/** Живые связи с ключами: область хранения → полный ключ в ней → сколько связей его держат. */
+const claims = new WeakMap<object, Map<string, number>>();
+
+/**
+ * Объявить хранилище видом другого: ключ `key` вида — это ключ `prefix + key` в базовом
+ * хранилище (хранилище приложения со `storageKey`). Нужно только учёту ключей: зовите в ветке
+ * разработки.
+ *
+ * @param view - Хранилище-вид.
+ * @param base - Хранилище, в которое вид пишет.
+ * @param prefix - Префикс ключей вида в базовом хранилище.
+ *
+ * @internal
+ */
+export function registerStorageView(
+  view: StorageAdapter,
+  base: StorageAdapter,
+  prefix: string
+): void {
+  const at = areas.get(base);
+  areas.set(view, { area: at?.area ?? base, prefix: (at?.prefix ?? '') + prefix });
+}
+
+/**
+ * Занять ключ хранилища на время связи — учёт ключей в режиме разработки. Ключ занимают
+ * `persistSignal` уровней и `persist`; область хранения и полный ключ берутся по
+ * {@link registerStorageView}: два `webStorage()` над одним `localStorage` и приложения со
+ * своими `storageKey` сравниваются по физическому ключу. Вторая живая связь с тем же ключом —
+ * предупреждение: сохранения пишут разное в один ключ и перезаписывают друг друга.
+ *
+ * @param storage - Хранилище связи.
+ * @param key - Ключ в нём.
+ * @returns Освобождение ключа; повторный вызов ничего не делает.
+ *
+ * @internal
+ */
+export function claimStorageKey(storage: StorageAdapter, key: string): () => void {
+  const at = areas.get(storage);
+  const area = at?.area ?? storage;
+  const full = (at?.prefix ?? '') + key;
+  let taken = claims.get(area);
+  if (!taken) claims.set(area, (taken = new Map()));
+  const count = taken.get(full) ?? 0;
+  if (count > 0) {
+    console.warn(
+      `[@reformer/core] ключ хранилища «${full}» уже занят: два живых сохранения (persist, ` +
+        'хранилище уровня) пишут разное в один ключ и перезаписывают друг друга. Дайте им разные ' +
+        'ключи, а приложениям на одной странице — разные storageKey (ключи станут storageKey:ключ).'
+    );
+  }
+  taken.set(full, count + 1);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    const left = taken.get(full)! - 1;
+    if (left > 0) taken.set(full, left);
+    else taken.delete(full);
+  };
 }

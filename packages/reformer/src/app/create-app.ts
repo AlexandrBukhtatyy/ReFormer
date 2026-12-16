@@ -27,7 +27,7 @@ import { attachDispose, defineLevel, type LevelSpec } from '../levels/define-lev
 import { resolveEnv, type AppEnv } from '../levels/env';
 import { hydrateLevel, levelReady, settleLevel, snapshotLevel } from '../levels/host';
 import { reportListenerError } from '../levels/report-error';
-import type { StorageAdapter } from '../levels/storage';
+import { registerStorageView, type StorageAdapter } from '../levels/storage';
 import { tokenOf, type DepsMap } from '../levels/token';
 import { commandTracer } from '../levels/trace';
 import { assertOwnRuntime, checkOptionsRuntime, markOwn } from './runtime-check';
@@ -105,68 +105,31 @@ const storageRoots = new WeakMap<
   { readonly root: StorageAdapter; readonly prefix: string }
 >();
 
-/** Ключи исходных хранилищ, занятые живыми приложениями (режим разработки): ключ → приложение. */
-const claims = new WeakMap<StorageAdapter, Map<string, object>>();
-
 /**
- * Хранилище приложения: ключи с префиксом `storageKey`, а в режиме разработки — ещё и учёт ключей
- * исходного хранилища (`claim`): два приложения с одним ключом перезаписывали бы друг друга.
+ * Хранилище приложения: ключи с префиксом `storageKey` в исходном хранилище окружения. Без
+ * `storageKey` — само исходное хранилище. Учёт ключей (два живых сохранения в одном ключе) ведёт
+ * общий хаб хранилищ: в режиме разработки обёртка объявляется ему видом исходного хранилища.
  */
 function appStorage(
   storage: StorageAdapter | null | undefined,
-  storageKey: string | undefined,
-  claim: ((root: StorageAdapter, key: string) => void) | undefined
+  storageKey: string | undefined
 ): StorageAdapter | null | undefined {
-  if (!storage || (!storageKey && !claim)) return storage;
+  if (!storage || !storageKey) return storage;
   const base = storageRoots.get(storage);
   const root = base?.root ?? storage;
-  const prefix = (base?.prefix ?? '') + (storageKey ? `${storageKey}:` : '');
+  const prefix = `${base?.prefix ?? ''}${storageKey}:`;
   // Ключ — сразу в исходном хранилище: обёртка родителя не учитывает ключи ребёнка как свои.
-  const at = (key: string): string => {
-    claim?.(root, prefix + key);
-    return prefix + key;
-  };
   const wrapped: StorageAdapter = {
-    get: (key) => root.get(at(key)),
-    set: (key, value) => root.set(at(key), value),
-    subscribe: root.subscribe && ((key, onChange) => root.subscribe!(at(key), onChange)),
+    get: (key) => root.get(prefix + key),
+    set: (key, value) => root.set(prefix + key, value),
+    remove: root.remove && ((key) => root.remove!(prefix + key)),
+    subscribe: root.subscribe && ((key, onChange) => root.subscribe!(prefix + key, onChange)),
   };
   storageRoots.set(wrapped, { root, prefix });
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+    registerStorageView(wrapped, root, prefix);
+  }
   return wrapped;
-}
-
-/**
- * Учёт ключей исходных хранилищ одного приложения (режим разработки): `claim` занимает ключ и
- * предупреждает, если его уже занимает другое живое приложение; `release` освобождает занятые.
- */
-function storageClaims(): {
-  claim(root: StorageAdapter, key: string): void;
-  release(): void;
-} {
-  const holder = {};
-  const claimed: Array<readonly [Map<string, object>, string]> = [];
-  const warned = new Set<string>();
-  return {
-    claim(root, key) {
-      let taken = claims.get(root);
-      if (!taken) claims.set(root, (taken = new Map()));
-      const owner = taken.get(key);
-      if (owner === undefined) {
-        taken.set(key, holder);
-        claimed.push([taken, key]);
-      } else if (owner !== holder && !warned.has(key)) {
-        warned.add(key);
-        console.warn(
-          `[@reformer/core] ключ хранилища «${key}» уже занят другим приложением на странице: ` +
-            'приложения помнят разное в одном ключе и перезаписывают друг друга. Дайте им ' +
-            'разные storageKey — ключи станут storageKey:ключ.'
-        );
-      }
-    },
-    release() {
-      for (const [taken, key] of claimed) taken.delete(key);
-    },
-  };
 }
 
 /** Снимок другой версии формата — в режиме разработки ошибка до записи. */
@@ -290,15 +253,10 @@ export function createApp<
   const given = options.model as object | undefined;
   if (given && !rootByFacade.has(given)) assertOwnRuntime(given, 'createApp: model');
 
-  // Учёт ключей хранилища — ветка разработки выражением на месте: production её вырезает.
-  const storageKeys =
-    /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
-      ? storageClaims()
-      : undefined;
   const merged: Partial<AppEnv> = { ...parent?.env, ...options.env };
   const env = resolveEnv({
     ...merged,
-    storage: appStorage(merged.storage, options.storageKey, storageKeys?.claim),
+    storage: appStorage(merged.storage, options.storageKey),
   });
 
   const listeners = new Set<(event: AppEvent) => void>();
@@ -537,8 +495,6 @@ export function createApp<
   }
 
   const scope = createScope();
-  // Ключи хранилища освобождаются со снятием приложения: их может занять следующее.
-  if (storageKeys) scope.add(storageKeys.release);
   /** Уровни в порядке сборки: уровни приложения, правила, локальные. */
   const ordered = (): Array<Pick<Entry, 'slot' | 'level'>> => [
     ...entries,

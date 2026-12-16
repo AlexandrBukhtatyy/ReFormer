@@ -10,7 +10,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signal } from '@preact/signals-core';
 import { createStore } from '../../src/model/index';
-import { bindStorage, webStorage, type StorageAdapter } from '../../src/levels/storage';
+import { bindStorage } from '../../src/levels/bind-storage';
+import { webStorage, type StorageAdapter } from '../../src/levels/storage';
 import { settle } from '../test-utils/async';
 
 beforeEach(() => {
@@ -61,14 +62,27 @@ describe('webStorage — localStorage в JSON', () => {
     expect(webStorage().get('k')).toBeUndefined();
   });
 
-  it('ошибка записи (квота) не бросает', () => {
+  it('ошибка записи (квота) не бросает: отказ — отклонённым промисом', async () => {
+    const quota = new DOMException('quota', 'QuotaExceededError');
     const broken = {
       getItem: () => null,
       setItem: () => {
-        throw new DOMException('quota', 'QuotaExceededError');
+        throw quota;
       },
     } as unknown as Storage;
-    expect(() => webStorage(broken).set('k', 1)).not.toThrow();
+    let written: void | Promise<void> = undefined;
+    expect(() => (written = webStorage(broken).set('k', 1))).not.toThrow();
+    await expect(written).rejects.toBe(quota);
+    // Удачная запись промиса не возвращает: синхронное хранилище остаётся синхронным.
+    expect(webStorage().set('k', 1)).toBeUndefined();
+  });
+
+  it('remove удаляет ключ; у пустого хранилища — ничего', () => {
+    const storage = webStorage();
+    storage.set('k', 1);
+    storage.remove!('k');
+    expect(localStorage.getItem('k')).toBeNull();
+    expect(() => webStorage(null).remove!('k')).not.toThrow();
   });
 
   it('null — пустое хранилище: ничего не читает, не пишет, не подписывается', () => {
