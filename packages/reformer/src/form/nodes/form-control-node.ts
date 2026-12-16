@@ -186,7 +186,8 @@ export class FormControlNode<T> implements FormControl<T>, InternalFormNode<T> {
     this.resetState();
   }
 
-  private resetState(): void {
+  /** Снять состояние без записи значения: замечания, `touched` и `dirty`. @internal */
+  resetState(): void {
     this.issueState.clear();
     this.interaction.setTouched(false);
     this.interaction.setDirty(false);

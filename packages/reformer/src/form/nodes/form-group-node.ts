@@ -161,6 +161,16 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
     });
   }
 
+  /** Снять состояние без записи значений: замечания, касание и `dirty` группы и детей. @internal */
+  resetState(): void {
+    this.own.clear();
+    this.children.forEach((child) => {
+      // Лист без ноды и так в исходном состоянии.
+      const node = isLazyLeaf(child) ? child.peek() : child;
+      if (node) rawNode(node).resetState();
+    });
+  }
+
   /** Сброс всех полей группы к значениям создания, у целей `compute` тоже. @internal */
   resetToCreation(): void {
     batch(() => {

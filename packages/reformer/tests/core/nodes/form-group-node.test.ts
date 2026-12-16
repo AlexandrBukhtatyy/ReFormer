@@ -270,6 +270,42 @@ describe('form-group-node — reset(partial)', () => {
     form.lines.reset([{ number: 'z' }]);
     expect(model.get().lines).toEqual([{ number: 'z' }]);
   });
+
+  it('производный массив: сброс снимает и dirty полей строк — форма после сброса не изменена', () => {
+    interface Basket {
+      tags: string;
+      lines: Phone[];
+    }
+    const model = createModel<Basket>({
+      tags: 'a',
+      lines: arrayOf(() => ({ number: '' }), [{ number: 'a' }]),
+    });
+    markDerived(model.$.lines);
+    const form = createFormFromModel<Basket>({
+      model,
+      schema: { children: [{ model: model.$.lines, item: phoneRow }] },
+    });
+    const number = form.lines.at(0)!.number;
+    number.setValue('edited');
+    expect(form.dirty.value).toBe(true);
+
+    form.reset();
+    // Строкой владеет поведение: значение остаётся, а состояние снято целиком.
+    expect(model.get().lines).toEqual([{ number: 'edited' }]);
+    expect(number.dirty.value).toBe(false);
+    expect(form.lines.dirty.value).toBe(false);
+    expect(form.dirty.value).toBe(false);
+    expect(model.isDirty()).toBe(false);
+
+    // Сброс самого массива — так же.
+    number.setValue('again');
+    number.markAsTouched();
+    form.lines.reset();
+    expect(number.dirty.value).toBe(false);
+    expect(number.touched.value).toBe(false);
+    expect(form.lines.dirty.value).toBe(false);
+    unmarkDerived(model.$.lines);
+  });
 });
 
 describe('form-group-node — clearIssues', () => {

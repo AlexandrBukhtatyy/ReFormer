@@ -231,19 +231,23 @@ export class FormArrayNode<T extends object> implements FormArray<T>, InternalFo
    * т.п.) видят сброшенный массив целиком, без промежуточных состояний.
    *
    * У производного массива ({@link derived}) без аргумента сбрасывается только состояние —
-   * замечания и касание строк, `dirty` массива: значением владеет поведение, как у производного
-   * поля.
+   * замечания, касание и `dirty` массива и полей его строк: значением владеет поведение, как у
+   * производного поля.
    */
   reset(values?: T[]): void {
+    if (values === undefined && this.derived()) return this.resetState();
     batch(() => {
       this.own.clear();
-      if (values !== undefined || !this.derived()) this.setValue(values ?? this.referenceItems());
-      else {
-        this.rows.peek().forEach((row) => {
-          row.clearIssues();
-          row.markAsUntouched();
-        });
-      }
+      this.setValue(values ?? this.referenceItems());
+      this.reshaped.value = false;
+    });
+  }
+
+  /** Снять состояние без записи строк: замечания, касание и `dirty` массива и строк. @internal */
+  resetState(): void {
+    batch(() => {
+      this.own.clear();
+      this.rows.peek().forEach((row) => rawNode(row).resetState());
       this.reshaped.value = false;
     });
   }
