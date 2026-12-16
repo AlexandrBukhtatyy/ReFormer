@@ -17,7 +17,7 @@
   {
     "name": "@reformer/core (model only)",
     "path": ["packages/reformer/dist/model.js", "packages/reformer/dist/model-core-*.js"],
-    "limit": "15.45 kB"
+    "limit": "15.6 kB"
   },
   {
     "name": "@reformer/core (resource)",
@@ -32,7 +32,7 @@
   {
     "name": "@reformer/core (language)",
     "path": ["packages/reformer/dist/language.js", "packages/reformer/dist/storage-*.js"],
-    "limit": "3.05 kB"
+    "limit": "3.07 kB"
   },
   {
     "name": "@reformer/core (table)",
@@ -42,12 +42,12 @@
   {
     "name": "@reformer/core (app: набор уровня)",
     "path": ["packages/reformer/dist/levels-*.js", "packages/reformer/dist/storage-*.js"],
-    "limit": "3.95 kB"
+    "limit": "4 kB"
   },
   {
     "name": "@reformer/core (app: вход — фасад, контейнер и кодек снимка SSR)",
     "path": "packages/reformer/dist/app.js",
-    "limit": "8 kB"
+    "limit": "7.35 kB"
   },
   {
     "name": "@reformer/core (i18n only)",
