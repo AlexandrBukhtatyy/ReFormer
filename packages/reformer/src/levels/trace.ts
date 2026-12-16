@@ -25,10 +25,16 @@ import { isThenable } from './thenable';
  * Команда, вызванная после `await` внутри другой, родителя не получает: без `AsyncContext`
  * контекст вызова через `await` не переносится.
  *
- * @internal
+ * @group App
  */
-export interface CommandEvent extends CommandCall {
+export interface CommandEvent {
   readonly type: 'command';
+  /** Ключ уровня в приложении (у правил приложения — `app`). */
+  readonly level: string;
+  /** Имя команды. */
+  readonly name: string;
+  /** Аргументы вызова. */
+  readonly args: readonly unknown[];
   /** Номер вызова, уникальный в рантайме. */
   readonly id: number;
   /** Номер внешней команды, в синхронной части которой вызвана эта. */

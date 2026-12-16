@@ -1,5 +1,23 @@
 /**
- * `@reformer/core/app` — состояние приложения на модели: набор для своих уровней.
+ * `@reformer/core/app` — состояние приложения на модели: контейнер приложения и набор для своих
+ * уровней.
+ *
+ * - `createApp({ model, levels, rules, env, storageKey, initialState, start, plugins })` —
+ *   приложение: модель, уровни над ней (лицо уровня — поле приложения: `app.theme`), правила
+ *   между уровнями, зависимости по ключу токена (ошибки `MISSING_DEP`, `AMBIGUOUS_DEP`,
+ *   `DUPLICATE_ID`, `CYCLE`, `RESERVED_KEY`, `ASYNC_SETUP`, `LEVEL_SETUP_FAILED`), общий
+ *   жизненный цикл, снимок (`app.snapshot`) и гидратация (`initialState`, `app.hydrate`),
+ *   локальные уровни (`app.create`), обзор (`app.inspect`), лицо по токену (`app.get`) и плагины
+ *   с событиями команд (`AppPlugin`, `AppEvent`).
+ * - `Register` — тип приложения для привязок фреймворков: `declare module '@reformer/core/app'`;
+ *   `RegisteredApp` — тип из регистрации.
+ *
+ * Жизненный цикл приложения: сборка (`setup` уровней — чистый) → первая загрузка (`ctx.onLoad`:
+ * на сервере сразу, на клиенте при первом старте) → клиентская часть (`ctx.onStart`, только на
+ * клиенте) → снятие. Клиент без снимка стартует сам; со снимком — когда провайдер после
+ * монтирования вызовет `app.start()` (счётчик: `StrictMode`, несколько провайдеров).
+ *
+ * Набор для своих уровней:
  *
  * - `defineLevel({ id, deps?, provides?, setup })` — определение уровня: чистый `setup`, первая
  *   загрузка в `ctx.onLoad` (и на сервере, и на клиенте) и клиентская часть в `ctx.onStart`.
@@ -19,6 +37,25 @@
  * @module app
  */
 
+export { createApp } from './create-app';
+export type {
+  AppApi,
+  AppEvent,
+  AppEventSubscribe,
+  AppFaces,
+  AppInspection,
+  AppLevelInspection,
+  AppLevels,
+  AppOptions,
+  AppPlugin,
+  AppSnapshot,
+  AppState,
+  LevelFaces,
+  ModelValueOf,
+  Register,
+  RegisteredApp,
+} from './types';
+export type { CommandEvent } from '../levels/trace';
 export { defineLevel, createLevel } from '../levels/define-level';
 export type { LevelDef, LevelSpec } from '../levels/define-level';
 export type { LevelContext, LevelError, LevelErrorCode, LevelLoad } from '../levels/context';

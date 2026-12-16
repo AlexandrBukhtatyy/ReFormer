@@ -297,20 +297,48 @@ export interface LevelInstance<F> {
 /**
  * Ошибка набора уровня и приложения.
  *
+ * - `MISSING_DEP` — обязательной зависимости нет; сообщение подсказывает, что добавить.
+ * - `AMBIGUOUS_DEP` — токен зависимости дают несколько уровней приложения.
+ * - `DUPLICATE_ID` — два разных определения с одним `id` в одном приложении.
+ * - `CYCLE` — уровни зависят друг от друга по кругу; сообщение показывает путь.
+ * - `RESERVED_KEY` — ключ уровня занят полем приложения (`model`, `start`, `dispose`…).
+ * - `ASYNC_SETUP` — `setup` вернул промис.
+ * - `LEVEL_SETUP_FAILED` — `setup` уровня (или `rules`) бросил; исходная ошибка — в `cause`.
+ *
  * @group Levels
  */
-export type LevelErrorCode = 'MISSING_DEP' | 'ASYNC_SETUP';
+export type LevelErrorCode =
+  | 'MISSING_DEP'
+  | 'AMBIGUOUS_DEP'
+  | 'DUPLICATE_ID'
+  | 'CYCLE'
+  | 'RESERVED_KEY'
+  | 'ASYNC_SETUP'
+  | 'LEVEL_SETUP_FAILED';
 
 /**
- * Ошибка уровня с кодом: `error.code === 'MISSING_DEP'`.
+ * Ошибка уровня с кодом: `error.code === 'MISSING_DEP'`. У `LEVEL_SETUP_FAILED` исходная
+ * ошибка — в `cause`.
  *
  * @group Levels
  */
 export type LevelError = Error & { readonly code: LevelErrorCode };
 
-/** Ошибка набора уровня с кодом. */
-function levelError(code: LevelErrorCode, message: string): LevelError {
-  return Object.assign(new Error(`[@reformer/core] ${code}: ${message}`), { code });
+/**
+ * Ошибка набора уровня с кодом.
+ *
+ * @param code - Код ошибки.
+ * @param message - Текст после кода.
+ * @param options - `cause` — исходная ошибка.
+ *
+ * @internal
+ */
+export function levelError(
+  code: LevelErrorCode,
+  message: string,
+  options?: ErrorOptions
+): LevelError {
+  return Object.assign(new Error(`[@reformer/core] ${code}: ${message}`, options), { code });
 }
 
 /**

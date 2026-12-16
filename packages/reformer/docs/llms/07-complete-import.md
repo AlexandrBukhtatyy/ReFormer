@@ -131,8 +131,10 @@ import { createLanguage, languageLevel } from '@reformer/core/language';
 import { createTable, tableLevel } from '@reformer/core/table';
 // xxxLevel — определение того же уровня для createLevel и приложения
 
-// Свой уровень: определение, уровень вне приложения, токены, хранилище — из /app
+// Приложение и свой уровень: контейнер, определение, уровень вне приложения, токены — из /app
 import {
+  createApp, // приложение: модель, уровни, правила, зависимости, снимок, старт со счётчиком
+  type AppState, // тип приложения: модель, лица уровней, управление
   defineLevel, // определение уровня: чистый setup, onLoad, onStart
   createLevel, // уровень вне приложения: собирается и сразу стартует; env: { ssr: true } — сервер
   defineToken, // абстрактный токен лица для зависимостей

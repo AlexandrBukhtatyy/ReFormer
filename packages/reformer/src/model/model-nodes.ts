@@ -261,8 +261,10 @@ const copy = <T>(v: T): T => {
  * Обёртка с поиском цикла выбирается один раз, при загрузке модуля, а не на каждый вызов: копия —
  * горячий путь, и проверка режима на каждый вызов заметно стоила бы в Node без сборщика. В
  * production-сборке сборщик оставляет голую рекурсию {@link copy}.
+ *
+ * @internal
  */
-const clone: <T>(value: T, path?: string) => T =
+export const clone: <T>(value: T, path?: string) => T =
   /* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production'
     ? (value, path) => {
         try {

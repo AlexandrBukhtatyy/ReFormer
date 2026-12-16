@@ -1,0 +1,266 @@
+/**
+ * Контейнер приложения — локальные уровни (`app.create`): уровень страницы, компонента или
+ * микрофронтенда в области приложения.
+ *
+ * Зависимости локальный уровень берёт только из уровней приложения. Запущенное приложение сразу
+ * стартует новый локальный уровень (первая загрузка и `onStart`), сервер — сразу загружает. В
+ * снимок локальный уровень попадает только с ключом; пока приложение со снимком не запускалось,
+ * уровень с ключом читает состояние из снимка. Снимается своим `dispose()` и вместе с
+ * приложением.
+ */
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@preact/signals-core';
+import { createApp } from '../../src/app/create-app';
+import type { AppEvent } from '../../src/app/types';
+import type { LevelContext } from '../../src/levels/context';
+import { defineLevel } from '../../src/levels/define-level';
+import { defineToken } from '../../src/levels/token';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+interface Locale {
+  readonly code: string;
+}
+const LocaleToken = defineToken<Locale>('test/locale@1');
+const localeLevel = defineLevel({
+  id: 'test/locale-impl@1',
+  provides: LocaleToken,
+  setup: (_ctx, options: { code?: string }) => ({ code: options.code ?? 'ru' }),
+});
+
+/** Уровень страницы: журнал жизни, состояние для снимка, язык из приложения. */
+function pageLevel(log: string[]) {
+  return defineLevel({
+    id: 'test/page@1',
+    deps: { locale: LocaleToken },
+    setup(ctx: LevelContext<{ locale: Locale }>, options: { title?: string }) {
+      const query = signal(options.title ?? '');
+      ctx.state('query', query);
+      log.push(`setup ${ctx.key} ${ctx.deps.locale.code}`);
+      ctx.onStart(() => {
+        log.push(`start ${ctx.key}`);
+        return () => log.push(`stop ${ctx.key}`);
+      });
+      ctx.onLoad((load) => void log.push(`load ${ctx.key}${load.hydrated ? ' hydrated' : ''}`));
+      ctx.onDispose(() => log.push(`dispose ${ctx.key}`));
+      return {
+        query,
+        dispose: () => log.push(`own dispose ${ctx.key}`),
+      };
+    },
+  });
+}
+
+describe('app.create — сборка и запуск', () => {
+  it('в запущенном приложении — сразу onStart и первая загрузка; зависимости — из приложения', () => {
+    const log: string[] = [];
+    const app = createApp({ levels: () => ({ locale: localeLevel({ code: 'en' }) }) });
+    const page = app.create(pageLevel(log)({ title: 'users' }), { key: 'users' });
+    expect(log).toEqual(['setup users en', 'start users', 'load users']);
+    expect(page.query.value).toBe('users');
+    expect(app.inspect().levels.at(-1)).toEqual({
+      key: 'users',
+      id: 'test/page@1',
+      provides: undefined,
+      local: true,
+      deps: { locale: 'locale' },
+      state: ['query'],
+    });
+  });
+
+  it('до старта — только сборка; старт приложения запускает и локальные уровни', () => {
+    const log: string[] = [];
+    const app = createApp({ levels: () => ({ locale: localeLevel() }), start: 'manual' });
+    app.create(pageLevel(log)());
+    // Без ключа — id определения.
+    expect(log).toEqual(['setup test/page@1 ru']);
+    const stop = app.start();
+    expect(log.slice(1)).toEqual(['start test/page@1', 'load test/page@1']);
+    stop();
+    expect(log.at(-1)).toBe('stop test/page@1');
+  });
+
+  it('на сервере — первая загрузка сразу, onStart никогда', () => {
+    const log: string[] = [];
+    const app = createApp({ levels: () => ({ locale: localeLevel() }), env: { ssr: true } });
+    app.create(pageLevel(log)(), { key: 'page' });
+    expect(log).toEqual(['setup page ru', 'load page']);
+  });
+
+  it('зависимости — только из уровней приложения: другой локальный уровень не в счёт', () => {
+    const app = createApp();
+    app.create(localeLevel());
+    expect(() => app.create(pageLevel([])())).toThrow(
+      expect.objectContaining({
+        code: 'MISSING_DEP',
+        message: expect.stringContaining('Локальный уровень берёт зависимости только из уровней'),
+      })
+    );
+  });
+
+  it('setup бросил — LEVEL_SETUP_FAILED, приложение живо; onStart бросил — уровень снят', () => {
+    const events: AppEvent[] = [];
+    const app = createApp({
+      plugins: [{ name: 'log', setup: (_app, on) => on((event) => void events.push(event)) }],
+    });
+    const broken = defineLevel({
+      id: 'test/broken@1',
+      setup: () => {
+        throw new Error('сборка');
+      },
+    });
+    expect(() => app.create(broken())).toThrow(
+      expect.objectContaining({ code: 'LEVEL_SETUP_FAILED' })
+    );
+    const failing = defineLevel({
+      id: 'test/failing@1',
+      setup(ctx) {
+        ctx.onStart(() => {
+          throw new Error('старт');
+        });
+        return {};
+      },
+    });
+    expect(() => app.create(failing(), { key: 'failing' })).toThrow('старт');
+    expect(app.inspect().levels).toEqual([]);
+    expect(events).toEqual([
+      { type: 'level', key: 'failing', phase: 'created' },
+      { type: 'level', key: 'failing', phase: 'disposed' },
+    ]);
+    expect(app.inspect().status).toBe('running');
+  });
+
+  it('после снятия приложения app.create — ошибка', () => {
+    const app = createApp();
+    app.dispose();
+    expect(() => app.create(localeLevel())).toThrow('app.create: приложение снято');
+  });
+});
+
+describe('app.create — снятие', () => {
+  it('своим dispose: сначала своё dispose лица, затем уровень; события created и disposed', () => {
+    const log: string[] = [];
+    const events: AppEvent[] = [];
+    const app = createApp({
+      levels: () => ({ locale: localeLevel() }),
+      plugins: [{ name: 'log', setup: (_app, on) => on((event) => void events.push(event)) }],
+    });
+    const page = app.create(pageLevel(log)(), { key: 'page' });
+    log.length = 0;
+    page.dispose();
+    expect(log).toEqual(['own dispose page', 'stop page', 'dispose page']);
+    expect(events).toEqual([
+      { type: 'level', key: 'page', phase: 'created' },
+      { type: 'level', key: 'page', phase: 'disposed' },
+    ]);
+    expect(app.inspect().levels.map((level) => level.key)).toEqual(['locale']);
+    // Повторное снятие уровень заново не снимает и события не шлёт.
+    page.dispose();
+    expect(log.filter((entry) => entry === 'dispose page')).toHaveLength(1);
+    expect(events).toHaveLength(2);
+    // Снятый уровень не стартует и не останавливается с приложением.
+    log.length = 0;
+    app.dispose();
+    expect(log).toEqual([]);
+  });
+
+  it('вместе с приложением — раньше уровней приложения, плагины видят снятие', () => {
+    const log: string[] = [];
+    const events: AppEvent[] = [];
+    const tracedLocale = defineLevel({
+      id: 'test/locale-impl@1',
+      provides: LocaleToken,
+      setup(ctx) {
+        ctx.onDispose(() => log.push('dispose locale'));
+        return { code: 'ru' };
+      },
+    });
+    const app = createApp({
+      levels: () => ({ locale: tracedLocale() }),
+      plugins: [
+        {
+          name: 'log',
+          setup: (_app, on) => {
+            const off = on((event) => void events.push(event));
+            return () => {
+              log.push('plugin cleanup');
+              off();
+            };
+          },
+        },
+      ],
+    });
+    app.create(pageLevel(log)(), { key: 'a' });
+    app.create(pageLevel(log)(), { key: 'b' });
+    log.length = 0;
+    app.dispose();
+    expect(log).toEqual([
+      'stop b',
+      'dispose b',
+      'stop a',
+      'dispose a',
+      'plugin cleanup',
+      'dispose locale',
+    ]);
+    expect(events.filter((event) => event.type === 'level' && event.phase === 'disposed')).toEqual([
+      { type: 'level', key: 'b', phase: 'disposed' },
+      { type: 'level', key: 'a', phase: 'disposed' },
+    ]);
+  });
+});
+
+describe('app.create — снимок', () => {
+  it('в снимке — только локальные уровни с ключом, в разделе local', () => {
+    const app = createApp({ levels: () => ({ locale: localeLevel() }) });
+    app.create(pageLevel([])({ title: 'keyed' }), { key: 'users' });
+    app.create(pageLevel([])({ title: 'anonymous' }));
+    expect(app.snapshot()).toEqual({
+      v: 1,
+      model: {},
+      levels: {},
+      local: { users: { query: 'keyed' } },
+    });
+  });
+
+  it('до старта приложения со снимком — состояние из initialState; после старта — нет', () => {
+    const log: string[] = [];
+    const app = createApp({
+      levels: () => ({ locale: localeLevel() }),
+      initialState: { v: 1, local: { users: { query: 'from server' } } },
+    });
+    const users = app.create(pageLevel(log)(), { key: 'users' });
+    const other = app.create(pageLevel(log)(), { key: 'other' });
+    const anonymous = app.create(pageLevel(log)({ title: 'own' }));
+    expect(users.query.value).toBe('from server');
+    expect(other.query.value).toBe('');
+    expect(anonymous.query.value).toBe('own');
+    log.length = 0;
+    app.start();
+    // Загрузка уровня, собранного со снимком, знает о гидратации.
+    expect(log).toEqual([
+      'start users',
+      'load users hydrated',
+      'start other',
+      'load other hydrated',
+      'start test/page@1',
+      'load test/page@1',
+    ]);
+    // Уровень, собранный после старта, снимка уже не читает.
+    const late = app.create(pageLevel([])(), { key: 'users' });
+    expect(late.query.value).toBe('');
+  });
+
+  it('живая гидратация пишет и локальные уровни с ключом', () => {
+    const app = createApp({ levels: () => ({ locale: localeLevel() }) });
+    const users = app.create(pageLevel([])(), { key: 'users' });
+    const anonymous = app.create(pageLevel([])({ title: 'own' }));
+    app.hydrate({ v: 1, local: { users: { query: 'rewound' }, ghost: { query: 'x' } } });
+    expect(users.query.value).toBe('rewound');
+    expect(anonymous.query.value).toBe('own');
+    app.hydrate({ v: 1 });
+    expect(users.query.value).toBe('rewound');
+  });
+});

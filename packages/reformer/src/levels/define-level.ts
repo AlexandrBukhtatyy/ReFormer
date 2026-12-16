@@ -191,28 +191,42 @@ export function createLevel<F extends object>(
 ): Store<F> {
   const env = resolveEnv(options.env);
   const level = buildLevel(spec, { deps: options.deps, env });
-  const { face } = level;
-  const own = (face as { dispose?: unknown }).dispose;
   try {
-    // Своё `dispose` лица вызывается первым, затем снимается уровень — как у createStore.
-    // Не перечисляется (по умолчанию defineProperty): лицо раскладывают и сравнивают без dispose.
-    Object.defineProperty(face, 'dispose', {
-      configurable: true,
-      writable: true,
-      value: (): void => {
-        try {
-          if (typeof own === 'function') own.call(face);
-        } finally {
-          level.dispose();
-        }
-      },
-    });
+    // Замороженное лицо (в production оно не проверяется) — TypeError здесь, уровень снимается.
+    const face = attachDispose(level.face, level.dispose);
     // На сервере start() ничего не делает: там идёт только первая загрузка.
     if (env.ssr) level.load();
     else level.start();
+    return face;
   } catch (error) {
     level.dispose();
     throw error;
   }
-  return face as Store<F>;
+}
+
+/**
+ * Добавить лицу уровня `dispose()`: своё `dispose` лица вызывается первым, затем `teardown` —
+ * как у `createStore`. Не перечисляется (по умолчанию `defineProperty`): лицо раскладывают и
+ * сравнивают без `dispose`.
+ *
+ * @param face - Лицо уровня.
+ * @param teardown - Снятие уровня хозяином.
+ * @returns То же лицо с `dispose()`.
+ *
+ * @internal
+ */
+export function attachDispose<F>(face: F, teardown: () => void): Store<F & object> {
+  const own = (face as { dispose?: unknown }).dispose;
+  Object.defineProperty(face, 'dispose', {
+    configurable: true,
+    writable: true,
+    value: (): void => {
+      try {
+        if (typeof own === 'function') own.call(face);
+      } finally {
+        teardown();
+      }
+    },
+  });
+  return face as Store<F & object>;
 }

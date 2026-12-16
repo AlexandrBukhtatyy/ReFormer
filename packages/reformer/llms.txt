@@ -51,6 +51,7 @@
 - 45-data-table.md — Уровень таблицы — createTable, tableLevel
 - 46-cross-level-rules.md — Правила между уровнями — defineBehavior, signalFrom
 - 47-custom-level.md — Свой уровень — defineLevel, createLevel
+- 48-app.md — Приложение — createApp
 - API Reference (auto-generated from JSDoc)
 
 ## 1. 1. API Reference
@@ -91,6 +92,7 @@
 | `createTheme`, `themeLevel`, `Theme`, `ThemePreference`, `documentTheme`, `mediaQuerySystemTheme`      | `@reformer/core/theme`                           |
 | `createLanguage`, `languageLevel`, `Language`, `browserLanguage`, `documentLang`, `textDirection`, `webStorage` | `@reformer/core/language`                        |
 | `createTable`, `tableLevel`, `Table`, `ColumnDef`, `TableOptions`, `TableQuery`, `TableRow`, `TableSelection` | `@reformer/core/table`                           |
+| `createApp`, `AppState`, `AppSnapshot`, `AppPlugin`, `AppEvent`, `Register` (приложение над моделью) | `@reformer/core/app`                             |
 | `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage`, `LevelContext`, `AppEnv` | `@reformer/core/app`                             |
 | `required`, `min`, `max`, `minLength`, `maxLength`, `email`, `pattern`, `url`, `phone`                 | `@reformer/core/validators`                      |
 | `isNumber`, `integer`, `multipleOf`, `nonNegative`, `nonZero`                                          | `@reformer/core/validators`                      |
@@ -1401,8 +1403,10 @@ import { createLanguage, languageLevel } from '@reformer/core/language';
 import { createTable, tableLevel } from '@reformer/core/table';
 // xxxLevel — определение того же уровня для createLevel и приложения
 
-// Свой уровень: определение, уровень вне приложения, токены, хранилище — из /app
+// Приложение и свой уровень: контейнер, определение, уровень вне приложения, токены — из /app
 import {
+  createApp, // приложение: модель, уровни, правила, зависимости, снимок, старт со счётчиком
+  type AppState, // тип приложения: модель, лица уровней, управление
   defineLevel, // определение уровня: чистый setup, onLoad, onStart
   createLevel, // уровень вне приложения: собирается и сразу стартует; env: { ssr: true } — сервер
   defineToken, // абстрактный токен лица для зависимостей
@@ -8065,7 +8069,8 @@ await credit.submission.submit(sendApplication);
 `createStore` (`40-app-state-store.md`). Над той же моделью стоят готовые уровни UI: загрузка
 `resource` (`41-resource.md`), тема, язык и таблица (`43-ui-theme.md`, `44-ui-language.md`,
 `45-data-table.md`), правила между ними — `defineBehavior` (`46-cross-level-rules.md`). Свой
-уровень — `defineLevel` из `@reformer/core/app` (`47-custom-level.md`). Форма собирается над
+уровень — `defineLevel` из `@reformer/core/app` (`47-custom-level.md`), приложение из модели и
+уровней с зависимостями, стартом и снимком SSR — `createApp` (`48-app.md`). Форма собирается над
 частью этой модели: `createForm({ model: app.user })`.
 
 ## 119. Installation
@@ -8092,7 +8097,7 @@ npm install @reformer/core
 | `@reformer/core/theme`                             | `createTheme`, `themeLevel` — тема `light`, `dark`, `system` над полем модели, `inlineScript()` против мигания     |
 | `@reformer/core/language`                          | `createLanguage` и `languageLevel` — уровень языка: загрузка словаря, `<html lang>`, направление текста              |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим; `tableLevel` — то же определение для приложения и `createLevel` |
-| `@reformer/core/app`                               | `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart` |
+| `@reformer/core/app`                               | `createApp` — приложение: модель, уровни по зависимостям, старт со счётчиком, снимок и гидратация; `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart` |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
 | `@reformer/core/locale`                            | `loadCoreLocale` — загрузчик встроенных локалей (`en`, `ru`) по чанку на язык                                       |
 | `@reformer/core/locale/en`, `/locale/ru`           | синхронные модули локали — для SSR и тестов                                                                         |
@@ -8178,6 +8183,7 @@ export function ContactForm() {
 | Загрузка данных по ключу из модели             | `resource`                              |
 | Тема, язык, таблица над моделью приложения     | `ui-theme`, `ui-language`, `data-table`, `cross-level-rules` |
 | Свой уровень: чистый setup, хранилище, SSR     | `custom-level`                          |
+| Приложение: уровни, зависимости, старт, снимок | `app`                                   |
 | Частые ошибки                                  | `common-mistakes`, `troubleshooting`    |
 
 ## 123. Purpose
@@ -9653,10 +9659,267 @@ profile.dispose(); // отменяет загрузку, если она ещё 
 
 ## 163. See also
 
+- `48-app.md` — приложение: `createApp` собирает уровни по зависимостям, ведёт старт, снимок и
+  гидратацию.
 - `40-app-state-store.md` — модель и `createStore`; `43-ui-theme.md`, `44-ui-language.md`,
   `45-data-table.md` — готовые уровни; `46-cross-level-rules.md` — правила между уровнями.
 
-## 164. API Reference
+## 164. Purpose
+
+**Приложение — createApp**
+
+`createApp` из `@reformer/core/app` собирает состояние всего приложения: модель, уровни над ней
+(тема, язык, таблицы, загрузки, свои уровни) и правила между уровнями. Контейнер разрешает
+зависимости уровней по токенам, ведёт общий жизненный цикл (сборка → первая загрузка → старт на
+клиенте → снятие), снимает и восстанавливает снимок для SSR и devtools, держит локальные уровни
+страниц и подключает плагины. Модуль приложения один для React, Vue и Angular.
+
+Сами уровни контейнер не знает: их передаёт приложение. Как написать свой уровень —
+`47-custom-level.md`.
+
+## 165. Key Concepts
+
+- **Модель** — начальный объект или готовая модель (`createModel`). Уровни привязываются к её
+  полям (`model.$.settings.theme`): форма настроек и уровень пишут один сигнал.
+- **Уровни** — `levels(model)`: ключ → спецификация (`themeLevel(options)`,
+  `tableLevel.with(deps, fn)`). Лицо уровня — поле приложения с тем же ключом: `app.theme`.
+- **Зависимости** уровня (`deps` определения и `with`) находятся по ключу токена среди уровней
+  приложения: `id` определения или абстрактный токен из `provides`. Порядок сборки — по
+  зависимостям, при равенстве — порядок объявления. Снятие — в обратном порядке.
+- **Правила** — `rules(app, ctx)`: после уровней, в области приложения. `app` — модель и лица
+  уровней, `ctx` — контекст `setup` с ключом `app` (`ctx.onStart`, `ctx.command`, `ctx.state`,
+  `persistSignal(ctx, …)`).
+- **Жизненный цикл.**
+  - Клиент без снимка стартует сразу (`start: 'auto'`): `onStart` уровней, затем первая загрузка.
+  - Со снимком (`initialState`) или с `start: 'manual'` — после монтирования: провайдер вызывает
+    `app.start()`. До старта сигналы равны серверным, и гидратация не расходится с HTML.
+  - На сервере (`env: { ssr: true }`) первая загрузка (`ctx.onLoad`) идёт сразу после сборки,
+    `onStart` — никогда.
+  - `app.start()` — со счётчиком: первый запуск стартует уровни, последняя остановка их
+    останавливает. Так переживаются `StrictMode` и несколько провайдеров одного приложения.
+- **Готовность и ожидание.** `app.ready` — все загрузки уровней (`onLoad`, `track`), не
+  отклоняется: ошибки уровни держат в своём состоянии. `app.settled()` — до 10 раундов: загрузки,
+  отложенные записи правил модели и хуки `ctx.settle`.
+- **Снимок** — `app.snapshot()`: `{ v: 1, model, levels, local }`. Состояние уровня — то, что
+  объявлено в `ctx.state`; привязанное к полю модели в снимок уровня не попадает, его источник —
+  модель. `{ for: 'ssr' }` (по умолчанию) — без `ssr: false` (секреты), `{ for: 'devtools' }` — всё.
+- **Гидратация при сборке** (`initialState`): значения модели записываются копией до сборки
+  уровней, затем модель фиксирует точку отсчёта (`form.reset()` не стирает загруженное), затем
+  уровни читают своё состояние из снимка до своих эффектов. `onLoad` получает `hydrated: true`, и
+  загрузка, ответ на которую уже в снимке, не повторяется.
+- **Живая гидратация** (`app.hydrate(snapshot)`, перемотка в devtools) пишет снимок под флагом
+  `ctx.replaying` в одном `batch`; отложенные записи выполняются до возврата. Правила уровней и
+  хранилище на неё не отвечают. Точка отсчёта `reset()` не меняется.
+- **Локальный уровень** — `app.create(spec, { key })`: уровень страницы, компонента или
+  микрофронтенда в области приложения. Зависимости — только из уровней приложения. Запущенное
+  приложение сразу стартует его. В снимок (раздел `local`) попадает только с `key`. Снимается
+  своим `dispose()` и вместе с приложением.
+- **Плагины** — `{ name, setup(app, on) }`: подключаются до первой загрузки и старта и получают
+  события — команды уровней, локальные уровни, гидратацию.
+
+## 166. API Reference
+
+```typescript
+createApp({
+  model?: M | Model<M>,                       // начальный объект или готовая модель; по умолчанию {}
+  levels?: (model: Model<M>) => L,            // ключ → спецификация уровня
+  rules?: (app: AppFaces<M, L>, ctx: LevelContext) => void,
+  env?: Partial<AppEnv>,                      // ssr, storage, clock, fetch, document
+  storageKey?: string,                        // префикс ключей хранилища: `${storageKey}:${ключ}`
+  initialState?: AppSnapshot,                 // снимок с сервера
+  start?: 'auto' | 'manual',                  // 'auto' — сразу, если клиент и нет снимка
+  plugins?: AppPlugin[],
+}): AppState<M, L>;
+
+// AppState<M, L> = { model: Model<M> } & лица уровней по ключам & управление:
+app.ready: Promise<void>;                     // каждое чтение — новое ожидание
+app.settled(): Promise<void>;
+app.snapshot({ for?: 'ssr' | 'devtools' }): AppSnapshot;
+app.hydrate(snapshot: AppSnapshot): void;
+app.start(): () => void;                      // остановка; повторный вызов ничего не делает
+app.create(spec, { key? }): F & { dispose(): void };
+app.get(token): F | undefined;                // лицо уровня приложения по токену
+app.inspect(): AppInspection;                 // status, starts, ssr, hydrated, levels[]
+app.dispose(): void;
+
+interface AppSnapshot { v: 1; model?: unknown; levels?: Record<string, Record<string, unknown>>; local?: … }
+interface AppPlugin { name: string; setup(app: AppState, on: AppEventSubscribe): void | (() => void) }
+type AppEvent =
+  | { type: 'command'; id; parent; level; name; args; phase: 'start' | 'end' | 'error'; error? }
+  | { type: 'level'; key; phase: 'created' | 'disposed' }   // локальные уровни
+  | { type: 'hydrate' };
+interface Register {}                         // тип приложения для useApp(): declare module
+```
+
+Ошибки сборки — `Error` с кодом (`error.code`). Собранное до ошибки снимается в обратном порядке.
+
+| Код                  | Когда                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| `MISSING_DEP`        | обязательной зависимости нет: сообщение называет токен и подсказывает, что добавить |
+| `AMBIGUOUS_DEP`      | токен зависимости (или `app.get`) дают несколько уровней приложения                 |
+| `DUPLICATE_ID`       | два разных определения с одним `id` в одном приложении                              |
+| `CYCLE`              | уровни зависят друг от друга по кругу: сообщение показывает путь `a → b → a`        |
+| `RESERVED_KEY`       | ключ уровня занят полем приложения: `model`, `start`, `dispose`, `get`, `app`, …    |
+| `ASYNC_SETUP`        | `setup` вернул промис (проверка разработки)                                         |
+| `LEVEL_SETUP_FAILED` | `setup` уровня или `rules` бросил; исходная ошибка — в `cause`                      |
+
+В production сообщения короткие: код и ключи (`MISSING_DEP: greeting ← locale`).
+
+## 167. Examples
+
+### Модуль приложения
+
+```typescript
+// app/state.ts — один модуль для React, Vue и Angular
+import { createApp, webStorage, type AppEnv, type AppSnapshot } from '@reformer/core/app';
+import { themeLevel, type ThemePreference } from '@reformer/core/theme';
+import { languageLevel } from '@reformer/core/language';
+import { tableLevel } from '@reformer/core/table';
+
+export const createDemoApp = (env?: Partial<AppEnv>, initialState?: AppSnapshot) =>
+  createApp({
+    model: {
+      settings: { theme: 'system' as ThemePreference, lang: 'ru' },
+      filters: { page: 0 },
+      users: [] as User[],
+    },
+    levels: (model) => ({
+      theme: themeLevel({ preference: model.$.settings.theme }),
+      language: languageLevel({ lang: model.$.settings.lang, load, supported: ['ru', 'en'] }),
+      // Опции по лицам других уровней: язык коллации — язык приложения.
+      users: tableLevel.with({ language: languageLevel }, ({ language }) => ({
+        data: model.$.users,
+        columns,
+        state: { pageIndex: model.$.filters.page },
+        locale: () => language.code.value,
+      })),
+    }),
+    rules: (app, ctx) => {
+      // Связь уровней — здесь: лица доступны по ключам.
+      ctx.onStart(() => console.info('язык', app.language.code.value));
+    },
+    env: { storage: webStorage(), ...env },
+    initialState,
+  });
+
+export type DemoApp = ReturnType<typeof createDemoApp>;
+
+// Привязки фреймворков (useApp) берут тип приложения из регистрации.
+declare module '@reformer/core/app' {
+  interface Register {
+    app: DemoApp;
+  }
+}
+```
+
+### Сервер и клиент
+
+```typescript
+// сервер: на каждый запрос — новое приложение
+const app = createDemoApp({ ssr: true, storage: null, fetch: requestFetch });
+await app.ready; // первые загрузки уровней (ctx.onLoad)
+await app.settled(); // отложенные записи и идущая работа
+const html = render(app);
+const snapshot = app.snapshot({ for: 'ssr' }); // перенести в HTML ответа
+app.dispose(); // отменяет загрузки, снимает уровни
+
+// клиент: гидратация при сборке, старт — после монтирования
+const app = createDemoApp(undefined, initialStateFromHtml);
+hydrate(app); // первый рендер — по значениям сервера
+const stop = app.start(); // в провайдере после монтирования: onStart, хранилище, DOM
+```
+
+### Зависимость по абстрактному токену и app.get
+
+```typescript
+import { createApp, defineLevel, defineToken } from '@reformer/core/app';
+
+interface Session {
+  readonly user: ReadonlySignal<string | null>;
+}
+const SessionToken = defineToken<Session>('acme/session@1');
+
+const sessionLevel = defineLevel({
+  id: 'acme/memory-session@1',
+  provides: SessionToken, // уровень реализует контракт
+  setup: (ctx) => ({ user: ctx.owned<string | null>(null).view }),
+});
+const greetingLevel = defineLevel({
+  id: 'acme/greeting@1',
+  deps: { session: SessionToken }, // зависит от контракта, а не от реализации
+  setup: (ctx) => ({ text: computed(() => `Привет, ${ctx.deps.session.user.value ?? 'гость'}`) }),
+});
+
+const app = createApp({ levels: () => ({ greeting: greetingLevel(), session: sessionLevel() }) });
+app.inspect().levels.map((level) => level.key); // ['session', 'greeting'] — порядок зависимостей
+app.get(SessionToken) === app.session; // true
+```
+
+### Локальный уровень страницы
+
+```typescript
+// Страница микрофронтенда: своё состояние, язык — из приложения хоста.
+const billing = app.create(billingLevel({ pageSize: 20 }), { key: 'billing' });
+billing.reload();
+billing.dispose(); // при размонтировании страницы; иначе — вместе с приложением
+```
+
+### Плагин: журнал команд
+
+```typescript
+import type { AppPlugin } from '@reformer/core/app';
+
+export const commandLog: AppPlugin = {
+  name: 'command-log',
+  setup: (app, on) =>
+    on((event) => {
+      if (event.type === 'command' && event.phase !== 'start') {
+        console.debug(`${event.level}.${event.name}`, event.phase, event.args);
+      }
+    }), // отписка — очистка плагина при снятии приложения
+};
+
+createApp({ levels, plugins: [commandLog] });
+```
+
+## 168. Anti-patterns
+
+### Приложение — синглтон модуля на сервере
+
+```typescript
+// ❌ export const app = createApp({ ... }) — на сервере один экземпляр на все запросы
+// ✅ export const createDemoApp = (env, initialState) => createApp({ ... }) — новый на запрос
+```
+
+### Старт до монтирования при гидратации
+
+```typescript
+// ❌ createApp({ initialState, start: 'auto' }) и ожидание, что onStart уже прошёл до рендера
+// ✅ со снимком приложение ждёт app.start() провайдера: хранилище и DOM — после гидратации
+```
+
+### Связь уровней через импорт лица
+
+```typescript
+// ❌ import { app } from './state'; внутри setup уровня — app.language.code.value
+// ✅ deps: { language: languageLevel } или tableLevel.with({ language: languageLevel }, …)
+// ✅ rules(app, ctx) — связь двух уровней, которые друг о друге не знают
+```
+
+### Ключ уровня из полей приложения
+
+```typescript
+// ❌ levels: () => ({ start: wizardLevel() }) — RESERVED_KEY: start — метод приложения
+// ✅ levels: () => ({ wizard: wizardLevel() })
+```
+
+## 169. See also
+
+- `47-custom-level.md` — свой уровень: `defineLevel`, контекст `setup`, токены, хранилище.
+- `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`, `41-resource.md` — готовые уровни.
+- `46-cross-level-rules.md` — правила между уровнями; `40-app-state-store.md` — модель и стор.
+
+## 170. API Reference
 
 _Auto-generated from JSDoc on public exports._
 
@@ -9708,6 +9971,76 @@ aggregateInto(model.$.rows, (rows) => {
 
 _Source: src/form/behaviors/collections.ts_
 
+### AppApi
+
+**Kind:** `interface`
+
+Управление приложением: готовность, снимок, гидратация, запуск, локальные уровни, обзор.
+
+**Signature:**
+```typescript
+export interface AppApi {
+  /**
+   * Готовность: все загрузки уровней (`ctx.onLoad`, `ctx.track`), начатые к моменту чтения, и
+   * добавленные, пока ждём. Не отклоняется: ошибки загрузок уровни держат в своём состоянии.
+   * На сервере загрузки идут сразу после сборки, на клиенте — после первого `start()`. Каждое
+   * чтение — новое ожидание.
+   */
+  readonly ready: Promise<void>;
+  /**
+   * Дождаться, пока всё затихнет: загрузки, отложенные записи модели и хуки `ctx.settle` — до 10
+   * раундов (работа одного раунда может начать новую). Не отклоняется.
+   */
+  settled(): Promise<void>;
+  /**
+   * Снимок приложения.
+   *
+   * @param options - `for: 'ssr'` (по умолчанию) — без состояния с `ssr: false` (секреты);
+   *   `'devtools'` — всё.
+   */
+  snapshot(options?: { readonly for?: 'ssr' | 'devtools' }): AppSnapshot;
+  /**
+   * Живая гидратация (перемотка в devtools): записать снимок в модель и уровни. Запись идёт с
+   * флагом `ctx.replaying` (правила уровней и хранилище на неё не отвечают), в одном `batch`, а
+   * отложенные записи модели выполняются до возврата. Точку отсчёта `reset()` не меняет.
+   */
+  hydrate(snapshot: AppSnapshot): void;
+  /**
+   * Запустить клиентскую часть уровней. Счётчик: первый запуск вызывает `onStart` и первую
+   * загрузку уровней, последняя остановка — их очистку. Так переживаются `StrictMode` и несколько
+   * провайдеров одного приложения. На сервере уровни не стартуют.
+   *
+   * @returns Остановка; повторный вызов ничего не делает.
+   */
+  start(): () => void;
+  /**
+   * Локальный уровень (страницы, компонента, микрофронтенда) в области приложения.
+   *
+   * - Зависимости — только из уровней приложения, по токену.
+   * - Если приложение запущено — сразу первая загрузка и `onStart`; на сервере — первая загрузка.
+   * - С `key` — в снимке (раздел `local`); пока приложение не запущено, состояние берётся из
+   *   `initialState`.
+   * - Снимается своим `dispose()` и вместе с приложением.
+   *
+   * @param spec - Спецификация уровня.
+   * @param options - `key` — ключ в снимке.
+   */
+  create<F extends object>(spec: LevelSpec<F>, options?: { readonly key?: string }): Store<F>;
+  /**
+   * Лицо уровня приложения по токену: определению или абстрактному токену (`provides`).
+   *
+   * @returns Лицо; `undefined` — такого уровня нет. Несколько уровней с токеном — `AMBIGUOUS_DEP`.
+   */
+  get<F extends object>(token: Token<F>): F | undefined;
+  /** Обзор: жизненный цикл, уровни, ключи и зависимости. */
+  inspect(): AppInspection;
+  /** Снять приложение: локальные уровни, плагины, правила и уровни — в обратном порядке. */
+  dispose(): void;
+}
+```
+
+_Source: src/app/types.ts_
+
 ### AppEnv
 
 **Kind:** `interface`
@@ -9731,6 +10064,122 @@ export interface AppEnv {
 ```
 
 _Source: src/levels/env.ts_
+
+### AppEvent
+
+**Kind:** `type`
+
+Событие приложения для плагинов.
+
+- `command` — вызов команды уровня: `start`, затем `end` или `error` (см. {@link CommandEvent}).
+- `level` — локальный уровень (`app.create`) собран (`created`) или снят (`disposed`), в том
+  числе при снятии приложения. Уровни приложения видны в `app.inspect()`.
+- `hydrate` — живая гидратация (`app.hydrate`) завершилась.
+
+**Signature:**
+```typescript
+export type AppEvent =
+  | CommandEvent
+  | { readonly type: 'level'; readonly key: string; readonly phase: 'created' | 'disposed' }
+  | { readonly type: 'hydrate' };
+```
+
+_Source: src/app/types.ts_
+
+### AppEventSubscribe
+
+**Kind:** `type`
+
+Подписка плагина на события приложения.
+
+**Signature:**
+```typescript
+export type AppEventSubscribe = (listener: (event: AppEvent) => void) => () => void;
+```
+
+**Parameters:**
+- `listener` — - Получатель событий. Исключение получателя не доходит до команды и других
+плагинов — оно уходит в обработчик ошибок страницы (`reportError`).
+
+**Returns:** Отписка.
+
+_Source: src/app/types.ts_
+
+### AppFaces
+
+**Kind:** `type`
+
+Модель и лица уровней — то, что получают правила приложения (`rules`).
+
+**Signature:**
+```typescript
+export type AppFaces<M, L> = { readonly model: Model<M> } & LevelFaces<L>;
+```
+
+_Source: src/app/types.ts_
+
+### AppInspection
+
+**Kind:** `interface`
+
+Обзор приложения: жизненный цикл и уровни.
+
+**Signature:**
+```typescript
+export interface AppInspection {
+  /** `idle` — собрано, не запущено; `running` — запущено; `disposed` — снято. */
+  readonly status: 'idle' | 'running' | 'disposed';
+  /** Сколько запусков (`start()`) не остановлено. */
+  readonly starts: number;
+  /** Сборка на сервере. */
+  readonly ssr: boolean;
+  /** Собрано со снимком (`initialState`). */
+  readonly hydrated: boolean;
+  /** Уровни в порядке сборки, затем локальные — в порядке создания. */
+  readonly levels: readonly AppLevelInspection[];
+}
+```
+
+_Source: src/app/types.ts_
+
+### AppLevelInspection
+
+**Kind:** `interface`
+
+Уровень в обзоре приложения ({@link AppApi.inspect}).
+
+**Signature:**
+```typescript
+export interface AppLevelInspection {
+  /** Ключ: имя в `levels`; у локального уровня — ключ из `app.create` или `id` определения. */
+  readonly key: string;
+  /** `id` определения. */
+  readonly id: string;
+  /** Ключ абстрактного токена, который реализует уровень (`provides`). */
+  readonly provides: string | undefined;
+  /** Локальный уровень (`app.create`). */
+  readonly local: boolean;
+  /** Зависимости: имя → ключ уровня, который её дал; `undefined` — необязательной нет. */
+  readonly deps: Readonly<Record<string, string | undefined>>;
+  /** Имена состояния для снимка (`ctx.state`), кроме привязанного к модели. */
+  readonly state: readonly string[];
+}
+```
+
+_Source: src/app/types.ts_
+
+### AppLevels
+
+**Kind:** `type`
+
+Уровни приложения: ключ → спецификация (`themeLevel(options)`, `tableLevel.with(deps, …)`).
+
+**Signature:**
+```typescript
+export type AppLevels = Readonly<Record<string, LevelSpec>>;
+```
+
+_Source: src/app/types.ts_
 
 ### apply
 
@@ -9821,6 +10270,123 @@ export function applyValidationResult(
 - `options` — - `{ touch }` — пометить проверенные поля `touched` для показа ошибок.
 
 _Source: src/form/validation/run.ts_
+
+### AppOptions
+
+**Kind:** `interface`
+
+Настройки {@link createApp}.
+
+**Signature:**
+```typescript
+export interface AppOptions<M extends object, L extends AppLevels> {
+  /** Модель: начальный объект или готовая модель (`createModel`). По умолчанию — пустая. */
+  readonly model?: M;
+  /** Уровни: ключ → спецификация. Ключ — поле приложения с лицом уровня. */
+  readonly levels?: (model: Model<ModelValueOf<M>>) => L;
+  /**
+   * Правила между уровнями: вызываются после уровней, в области приложения. Контекст — как у
+   * `setup` уровня с ключом `app`: `ctx.onStart`, `ctx.command`, `persistSignal(ctx, …)`.
+   */
+  readonly rules?: (app: AppFaces<ModelValueOf<M>, L>, ctx: LevelContext) => void;
+  /** Окружение уровней: сервер, хранилище, часы, сеть, документ. */
+  readonly env?: Partial<AppEnv>;
+  /** Префикс ключей хранилища окружения: `${storageKey}:${ключ}`. */
+  readonly storageKey?: string;
+  /** Снимок с сервера: гидратация при сборке, без автоматического старта. */
+  readonly initialState?: AppSnapshot;
+  /**
+   * `auto` (по умолчанию) — запустить сразу, если это клиент без снимка; иначе запускает
+   * провайдер после монтирования. `manual` — только `app.start()`.
+   */
+  readonly start?: 'auto' | 'manual';
+  /** Плагины: devtools, отмена, журнал команд. */
+  readonly plugins?: readonly AppPlugin[];
+}
+```
+
+_Source: src/app/types.ts_
+
+### AppPlugin
+
+**Kind:** `interface`
+
+Плагин приложения: devtools, отмена, журнал команд.
+
+`setup` вызывается после сборки уровней и правил, до первой загрузки и старта — поэтому плагин
+видит команды `onLoad` и `onStart`. Уровни приложения он находит в `app.inspect()`. Возвращённая
+функция вызывается при снятии приложения — после снятия локальных уровней.
+
+**Signature:**
+```typescript
+export interface AppPlugin {
+  /** Имя плагина. */
+  readonly name: string;
+  /**
+   * Подключить плагин.
+   *
+   * @param app - Приложение.
+   * @param on - Подписка на события; подписки снимаются вместе с приложением.
+   * @returns Очистка при снятии приложения.
+   */
+  setup(app: AppState, on: AppEventSubscribe): void | (() => void);
+}
+```
+
+**Examples:**
+
+```typescript
+const commandLog: AppPlugin = {
+  name: 'command-log',
+  setup: (app, on) =>
+    on((event) => {
+      if (event.type === 'command' && event.phase === 'error') {
+        console.error(`${event.level}.${event.name}`, event.args, event.error);
+      }
+    }), // отписка — очистка при снятии приложения
+};
+
+const app = createApp({ levels, plugins: [commandLog] });
+```
+
+_Source: src/app/types.ts_
+
+### AppSnapshot
+
+**Kind:** `interface`
+
+Снимок приложения: значения модели, состояние уровней (`ctx.state`) и локальных уровней с
+ключом. Состояние уровня, привязанное к полю модели, в снимок уровня не попадает — его источник
+модель.
+
+**Signature:**
+```typescript
+export interface AppSnapshot {
+  /** Версия формата снимка. */
+  readonly v: 1;
+  /** Значения модели (`model.get()`). */
+  readonly model?: unknown;
+  /** Состояние уровней: ключ уровня → имя `ctx.state` → значение. Правила приложения — `app`. */
+  readonly levels?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /** Состояние локальных уровней с ключом (`app.create(spec, { key })`). */
+  readonly local?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+}
+```
+
+_Source: src/app/types.ts_
+
+### AppState
+
+**Kind:** `type`
+
+Состояние приложения: модель, лица уровней по ключам и управление ({@link AppApi}).
+
+**Signature:**
+```typescript
+export type AppState<M = object, L = Record<never, never>> = AppFaces<M, L> & AppApi;
+```
+
+_Source: src/app/types.ts_
 
 ### ArrayControlState
 
@@ -10507,6 +11073,43 @@ export interface ColumnDef<Row, Id extends string = string> {
 
 _Source: src/table/types.ts_
 
+### CommandEvent
+
+**Kind:** `interface`
+
+Событие команды уровня.
+
+- `start` — вызов начался. Пока идёт его синхронная часть, вложенные команды получают его `id`
+  в `parent`.
+- `end` — команда завершилась: синхронная — по возврату, асинхронная (вернула промис) — когда
+  промис выполнился.
+- `error` — команда бросила или её промис отклонился; `error` — причина.
+
+Команда, вызванная после `await` внутри другой, родителя не получает: без `AsyncContext`
+контекст вызова через `await` не переносится.
+
+**Signature:**
+```typescript
+export interface CommandEvent {
+  readonly type: 'command';
+  /** Ключ уровня в приложении (у правил приложения — `app`). */
+  readonly level: string;
+  /** Имя команды. */
+  readonly name: string;
+  /** Аргументы вызова. */
+  readonly args: readonly unknown[];
+  /** Номер вызова, уникальный в рантайме. */
+  readonly id: number;
+  /** Номер внешней команды, в синхронной части которой вызвана эта. */
+  readonly parent: number | undefined;
+  readonly phase: 'start' | 'end' | 'error';
+  /** Для `error`: ошибка команды или причина отказа её промиса. */
+  readonly error?: unknown;
+}
+```
+
+_Source: src/levels/trace.ts_
+
 ### CompiledArrayNode
 
 **Kind:** `interface`
@@ -10911,6 +11514,80 @@ const { duplicates } = checkRuntime();
 - `@reformer/form-registry/guard`
 
 _Source: src/runtime-token.ts_
+
+### createApp
+
+**Kind:** `function`
+
+Собрать приложение: модель, уровни над ней и правила между уровнями.
+
+- **Модель** — начальный объект или готовая модель (`createModel`); `model.$.<поле>` — привязка
+  уровня к полю.
+- **Уровни** — `levels(model)`: ключ → спецификация. Лицо уровня — поле приложения с тем же
+  ключом (`app.theme`). Зависимости уровней (`deps` определения и `with`) находятся по ключу
+  токена среди уровней приложения; порядок сборки — по зависимостям, при равенстве — порядок
+  объявления.
+- **Правила** — `rules(app, ctx)`: после уровней, в области приложения, с контекстом уровня
+  `app` (`ctx.onStart`, `ctx.command`, `persistSignal(ctx, …)`).
+- **Снимок с сервера** (`initialState`): значения модели записываются до сборки уровней (с
+  копированием — на сервере нет общих ссылок), затем модель фиксирует точку отсчёта
+  (`form.reset()` не стирает загруженное), затем уровни читают своё состояние из снимка.
+- **Жизненный цикл.** На сервере (`env.ssr`) уровни сразу начинают первую загрузку
+  (`await app.ready`). На клиенте без снимка приложение стартует само (`start: 'auto'`), со
+  снимком — после монтирования, когда провайдер вызовет `app.start()`: до старта значения
+  сигналов совпадают с серверными, и первый рендер гидратации не расходится с HTML.
+
+Ошибки сборки — с кодом (`error.code`): `MISSING_DEP`, `AMBIGUOUS_DEP`, `DUPLICATE_ID`, `CYCLE`,
+`RESERVED_KEY`, `ASYNC_SETUP`, `LEVEL_SETUP_FAILED` (исходная ошибка — в `cause`). Собранное до
+ошибки снимается в обратном порядке.
+
+**Signature:**
+```typescript
+export function createApp<
+  M extends object = Record<never, never>,
+  L extends AppLevels = Record<never, never>,
+>(options: AppOptions<M, L> = {}): AppState<ModelValueOf<M>, L>
+```
+
+**Parameters:**
+- `options` — - Модель, уровни, правила, окружение, снимок, запуск и плагины.
+
+**Returns:** Приложение: модель, лица уровней и управление.
+
+**Examples:**
+
+```typescript
+import { createApp, webStorage, type AppSnapshot } from '@reformer/core/app';
+import { themeLevel, type ThemePreference } from '@reformer/core/theme';
+import { languageLevel } from '@reformer/core/language';
+import { tableLevel } from '@reformer/core/table';
+
+export const createDemoApp = (initialState?: AppSnapshot) =>
+  createApp({
+    model: {
+      settings: { theme: 'system' as ThemePreference, lang: 'ru' },
+      users: [] as User[],
+    },
+    levels: (model) => ({
+      theme: themeLevel({ preference: model.$.settings.theme }),
+      language: languageLevel({ lang: model.$.settings.lang, load, supported: ['ru', 'en'] }),
+      users: tableLevel.with({ language: languageLevel }, ({ language }) => ({
+        data: model.$.users,
+        columns,
+        locale: () => language.code.value,
+      })),
+    }),
+    env: { storage: webStorage() },
+    initialState,
+  });
+
+const app = createDemoApp(); // клиент без снимка стартует сразу
+app.theme.set('dark'); // команда уровня: в поле модели settings.theme
+app.model.settings.theme; // 'dark'
+app.dispose();
+```
+
+_Source: src/app/create-app.ts_
 
 ### createForm
 
@@ -15187,7 +15864,8 @@ _Source: src/levels/define-level.ts_
 
 **Kind:** `type`
 
-Ошибка уровня с кодом: `error.code === 'MISSING_DEP'`.
+Ошибка уровня с кодом: `error.code === 'MISSING_DEP'`. У `LEVEL_SETUP_FAILED` исходная
+ошибка — в `cause`.
 
 **Signature:**
 ```typescript
@@ -15202,12 +15880,42 @@ _Source: src/levels/context.ts_
 
 Ошибка набора уровня и приложения.
 
+- `MISSING_DEP` — обязательной зависимости нет; сообщение подсказывает, что добавить.
+- `AMBIGUOUS_DEP` — токен зависимости дают несколько уровней приложения.
+- `DUPLICATE_ID` — два разных определения с одним `id` в одном приложении.
+- `CYCLE` — уровни зависят друг от друга по кругу; сообщение показывает путь.
+- `RESERVED_KEY` — ключ уровня занят полем приложения (`model`, `start`, `dispose`…).
+- `ASYNC_SETUP` — `setup` вернул промис.
+- `LEVEL_SETUP_FAILED` — `setup` уровня (или `rules`) бросил; исходная ошибка — в `cause`.
+
 **Signature:**
 ```typescript
-export type LevelErrorCode = 'MISSING_DEP' | 'ASYNC_SETUP';
+export type LevelErrorCode =
+  | 'MISSING_DEP'
+  | 'AMBIGUOUS_DEP'
+  | 'DUPLICATE_ID'
+  | 'CYCLE'
+  | 'RESERVED_KEY'
+  | 'ASYNC_SETUP'
+  | 'LEVEL_SETUP_FAILED';
 ```
 
 _Source: src/levels/context.ts_
+
+### LevelFaces
+
+**Kind:** `type`
+
+Лица уровней по ключам.
+
+**Signature:**
+```typescript
+export type LevelFaces<L> = {
+  readonly [K in keyof L]: L[K] extends LevelSpec<infer F> ? F : never;
+};
+```
+
+_Source: src/app/types.ts_
 
 ### LevelLoad
 
@@ -16535,6 +17243,19 @@ export type ModelValue<V> =
 
 _Source: src/model/types.ts_
 
+### ModelValueOf
+
+**Kind:** `type`
+
+Значения модели: из готовой модели — тип её значений, из начального объекта — он сам.
+
+**Signature:**
+```typescript
+export type ModelValueOf<M> = M extends ModelApi<infer V> ? V : M;
+```
+
+_Source: src/app/types.ts_
+
 ### msg
 
 **Kind:** `function`
@@ -17267,6 +17988,42 @@ export type { ReadonlySignal } from '@preact/signals-core';
 ```
 
 _Source: src/signals.ts_
+
+### Register
+
+**Kind:** `interface`
+
+Регистрация типа приложения для привязок фреймворков (`useApp()`).
+
+**Signature:**
+```typescript
+export interface Register {}
+```
+
+**Examples:**
+
+```typescript
+declare module '@reformer/core/app' {
+  interface Register {
+    app: typeof app;
+  }
+}
+```
+
+_Source: src/app/types.ts_
+
+### RegisteredApp
+
+**Kind:** `type`
+
+Тип приложения из регистрации: `app` из {@link Register}, без регистрации — {@link AppState}.
+
+**Signature:**
+```typescript
+export type RegisteredApp<R = Register> = R extends { readonly app: infer A } ? A : AppState;
+```
+
+_Source: src/app/types.ts_
 
 ### registerSignalNode
 

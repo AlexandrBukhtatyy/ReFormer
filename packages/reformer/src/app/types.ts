@@ -1,0 +1,296 @@
+/**
+ * Типы контейнера приложения: состояние приложения, снимок, события плагинов, обзор.
+ *
+ * @module app/types
+ */
+
+import type { Store } from '../model/scope';
+import type { Model, ModelApi } from '../model/types';
+import type { LevelContext } from '../levels/context';
+import type { LevelSpec } from '../levels/define-level';
+import type { AppEnv } from '../levels/env';
+import type { Token } from '../levels/token';
+import type { CommandEvent } from '../levels/trace';
+
+/**
+ * Уровни приложения: ключ → спецификация (`themeLevel(options)`, `tableLevel.with(deps, …)`).
+ *
+ * @group App
+ */
+export type AppLevels = Readonly<Record<string, LevelSpec>>;
+
+/**
+ * Лица уровней по ключам.
+ *
+ * @typeParam L - Уровни приложения.
+ * @group App
+ */
+export type LevelFaces<L> = {
+  readonly [K in keyof L]: L[K] extends LevelSpec<infer F> ? F : never;
+};
+
+/**
+ * Значения модели: из готовой модели — тип её значений, из начального объекта — он сам.
+ *
+ * @typeParam M - Готовая модель (`createModel(...)`) или начальный объект.
+ * @group App
+ */
+export type ModelValueOf<M> = M extends ModelApi<infer V> ? V : M;
+
+/**
+ * Модель и лица уровней — то, что получают правила приложения (`rules`).
+ *
+ * @typeParam M - Значения модели.
+ * @typeParam L - Уровни приложения.
+ * @group App
+ */
+export type AppFaces<M, L> = { readonly model: Model<M> } & LevelFaces<L>;
+
+/**
+ * Снимок приложения: значения модели, состояние уровней (`ctx.state`) и локальных уровней с
+ * ключом. Состояние уровня, привязанное к полю модели, в снимок уровня не попадает — его источник
+ * модель.
+ *
+ * @group App
+ */
+export interface AppSnapshot {
+  /** Версия формата снимка. */
+  readonly v: 1;
+  /** Значения модели (`model.get()`). */
+  readonly model?: unknown;
+  /** Состояние уровней: ключ уровня → имя `ctx.state` → значение. Правила приложения — `app`. */
+  readonly levels?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /** Состояние локальных уровней с ключом (`app.create(spec, { key })`). */
+  readonly local?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+}
+
+/**
+ * Событие приложения для плагинов.
+ *
+ * - `command` — вызов команды уровня: `start`, затем `end` или `error` (см. {@link CommandEvent}).
+ * - `level` — локальный уровень (`app.create`) собран (`created`) или снят (`disposed`), в том
+ *   числе при снятии приложения. Уровни приложения видны в `app.inspect()`.
+ * - `hydrate` — живая гидратация (`app.hydrate`) завершилась.
+ *
+ * @group App
+ */
+export type AppEvent =
+  | CommandEvent
+  | { readonly type: 'level'; readonly key: string; readonly phase: 'created' | 'disposed' }
+  | { readonly type: 'hydrate' };
+
+/**
+ * Подписка плагина на события приложения.
+ *
+ * @param listener - Получатель событий. Исключение получателя не доходит до команды и других
+ *   плагинов — оно уходит в обработчик ошибок страницы (`reportError`).
+ * @returns Отписка.
+ *
+ * @group App
+ */
+export type AppEventSubscribe = (listener: (event: AppEvent) => void) => () => void;
+
+/**
+ * Плагин приложения: devtools, отмена, журнал команд.
+ *
+ * `setup` вызывается после сборки уровней и правил, до первой загрузки и старта — поэтому плагин
+ * видит команды `onLoad` и `onStart`. Уровни приложения он находит в `app.inspect()`. Возвращённая
+ * функция вызывается при снятии приложения — после снятия локальных уровней.
+ *
+ * @example
+ * ```typescript
+ * const commandLog: AppPlugin = {
+ *   name: 'command-log',
+ *   setup: (app, on) =>
+ *     on((event) => {
+ *       if (event.type === 'command' && event.phase === 'error') {
+ *         console.error(`${event.level}.${event.name}`, event.args, event.error);
+ *       }
+ *     }), // отписка — очистка при снятии приложения
+ * };
+ *
+ * const app = createApp({ levels, plugins: [commandLog] });
+ * ```
+ *
+ * @group App
+ */
+export interface AppPlugin {
+  /** Имя плагина. */
+  readonly name: string;
+  /**
+   * Подключить плагин.
+   *
+   * @param app - Приложение.
+   * @param on - Подписка на события; подписки снимаются вместе с приложением.
+   * @returns Очистка при снятии приложения.
+   */
+  setup(app: AppState, on: AppEventSubscribe): void | (() => void);
+}
+
+/**
+ * Уровень в обзоре приложения ({@link AppApi.inspect}).
+ *
+ * @group App
+ */
+export interface AppLevelInspection {
+  /** Ключ: имя в `levels`; у локального уровня — ключ из `app.create` или `id` определения. */
+  readonly key: string;
+  /** `id` определения. */
+  readonly id: string;
+  /** Ключ абстрактного токена, который реализует уровень (`provides`). */
+  readonly provides: string | undefined;
+  /** Локальный уровень (`app.create`). */
+  readonly local: boolean;
+  /** Зависимости: имя → ключ уровня, который её дал; `undefined` — необязательной нет. */
+  readonly deps: Readonly<Record<string, string | undefined>>;
+  /** Имена состояния для снимка (`ctx.state`), кроме привязанного к модели. */
+  readonly state: readonly string[];
+}
+
+/**
+ * Обзор приложения: жизненный цикл и уровни.
+ *
+ * @group App
+ */
+export interface AppInspection {
+  /** `idle` — собрано, не запущено; `running` — запущено; `disposed` — снято. */
+  readonly status: 'idle' | 'running' | 'disposed';
+  /** Сколько запусков (`start()`) не остановлено. */
+  readonly starts: number;
+  /** Сборка на сервере. */
+  readonly ssr: boolean;
+  /** Собрано со снимком (`initialState`). */
+  readonly hydrated: boolean;
+  /** Уровни в порядке сборки, затем локальные — в порядке создания. */
+  readonly levels: readonly AppLevelInspection[];
+}
+
+/**
+ * Управление приложением: готовность, снимок, гидратация, запуск, локальные уровни, обзор.
+ *
+ * @group App
+ */
+export interface AppApi {
+  /**
+   * Готовность: все загрузки уровней (`ctx.onLoad`, `ctx.track`), начатые к моменту чтения, и
+   * добавленные, пока ждём. Не отклоняется: ошибки загрузок уровни держат в своём состоянии.
+   * На сервере загрузки идут сразу после сборки, на клиенте — после первого `start()`. Каждое
+   * чтение — новое ожидание.
+   */
+  readonly ready: Promise<void>;
+  /**
+   * Дождаться, пока всё затихнет: загрузки, отложенные записи модели и хуки `ctx.settle` — до 10
+   * раундов (работа одного раунда может начать новую). Не отклоняется.
+   */
+  settled(): Promise<void>;
+  /**
+   * Снимок приложения.
+   *
+   * @param options - `for: 'ssr'` (по умолчанию) — без состояния с `ssr: false` (секреты);
+   *   `'devtools'` — всё.
+   */
+  snapshot(options?: { readonly for?: 'ssr' | 'devtools' }): AppSnapshot;
+  /**
+   * Живая гидратация (перемотка в devtools): записать снимок в модель и уровни. Запись идёт с
+   * флагом `ctx.replaying` (правила уровней и хранилище на неё не отвечают), в одном `batch`, а
+   * отложенные записи модели выполняются до возврата. Точку отсчёта `reset()` не меняет.
+   */
+  hydrate(snapshot: AppSnapshot): void;
+  /**
+   * Запустить клиентскую часть уровней. Счётчик: первый запуск вызывает `onStart` и первую
+   * загрузку уровней, последняя остановка — их очистку. Так переживаются `StrictMode` и несколько
+   * провайдеров одного приложения. На сервере уровни не стартуют.
+   *
+   * @returns Остановка; повторный вызов ничего не делает.
+   */
+  start(): () => void;
+  /**
+   * Локальный уровень (страницы, компонента, микрофронтенда) в области приложения.
+   *
+   * - Зависимости — только из уровней приложения, по токену.
+   * - Если приложение запущено — сразу первая загрузка и `onStart`; на сервере — первая загрузка.
+   * - С `key` — в снимке (раздел `local`); пока приложение не запущено, состояние берётся из
+   *   `initialState`.
+   * - Снимается своим `dispose()` и вместе с приложением.
+   *
+   * @param spec - Спецификация уровня.
+   * @param options - `key` — ключ в снимке.
+   */
+  create<F extends object>(spec: LevelSpec<F>, options?: { readonly key?: string }): Store<F>;
+  /**
+   * Лицо уровня приложения по токену: определению или абстрактному токену (`provides`).
+   *
+   * @returns Лицо; `undefined` — такого уровня нет. Несколько уровней с токеном — `AMBIGUOUS_DEP`.
+   */
+  get<F extends object>(token: Token<F>): F | undefined;
+  /** Обзор: жизненный цикл, уровни, ключи и зависимости. */
+  inspect(): AppInspection;
+  /** Снять приложение: локальные уровни, плагины, правила и уровни — в обратном порядке. */
+  dispose(): void;
+}
+
+/**
+ * Состояние приложения: модель, лица уровней по ключам и управление ({@link AppApi}).
+ *
+ * @typeParam M - Значения модели.
+ * @typeParam L - Уровни приложения.
+ * @group App
+ */
+export type AppState<M = object, L = Record<never, never>> = AppFaces<M, L> & AppApi;
+
+/**
+ * Настройки {@link createApp}.
+ *
+ * @typeParam M - Готовая модель или начальный объект.
+ * @typeParam L - Уровни приложения.
+ * @group App
+ */
+export interface AppOptions<M extends object, L extends AppLevels> {
+  /** Модель: начальный объект или готовая модель (`createModel`). По умолчанию — пустая. */
+  readonly model?: M;
+  /** Уровни: ключ → спецификация. Ключ — поле приложения с лицом уровня. */
+  readonly levels?: (model: Model<ModelValueOf<M>>) => L;
+  /**
+   * Правила между уровнями: вызываются после уровней, в области приложения. Контекст — как у
+   * `setup` уровня с ключом `app`: `ctx.onStart`, `ctx.command`, `persistSignal(ctx, …)`.
+   */
+  readonly rules?: (app: AppFaces<ModelValueOf<M>, L>, ctx: LevelContext) => void;
+  /** Окружение уровней: сервер, хранилище, часы, сеть, документ. */
+  readonly env?: Partial<AppEnv>;
+  /** Префикс ключей хранилища окружения: `${storageKey}:${ключ}`. */
+  readonly storageKey?: string;
+  /** Снимок с сервера: гидратация при сборке, без автоматического старта. */
+  readonly initialState?: AppSnapshot;
+  /**
+   * `auto` (по умолчанию) — запустить сразу, если это клиент без снимка; иначе запускает
+   * провайдер после монтирования. `manual` — только `app.start()`.
+   */
+  readonly start?: 'auto' | 'manual';
+  /** Плагины: devtools, отмена, журнал команд. */
+  readonly plugins?: readonly AppPlugin[];
+}
+
+/**
+ * Регистрация типа приложения для привязок фреймворков (`useApp()`).
+ *
+ * @example
+ * ```typescript
+ * declare module '@reformer/core/app' {
+ *   interface Register {
+ *     app: typeof app;
+ *   }
+ * }
+ * ```
+ *
+ * @group App
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- дополняется через declare module
+export interface Register {}
+
+/**
+ * Тип приложения из регистрации: `app` из {@link Register}, без регистрации — {@link AppState}.
+ *
+ * @typeParam R - Регистрация.
+ * @group App
+ */
+export type RegisteredApp<R = Register> = R extends { readonly app: infer A } ? A : AppState;
