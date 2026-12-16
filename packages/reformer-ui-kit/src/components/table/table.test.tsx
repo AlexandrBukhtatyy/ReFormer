@@ -144,4 +144,24 @@ describe('DataGrid (data-driven обёртка над Table)', () => {
     const html = renderToStaticMarkup(<DataGrid settings={settings} />);
     expect(html).not.toContain('data-slot="data-grid-toolbar"');
   });
+
+  it('клиентская таблица из data рисует строки уже на сервере', () => {
+    const html = renderToStaticMarkup(
+      <DataGrid
+        settings={{
+          data: [
+            { id: 1, name: 'Иван' },
+            { id: 2, name: 'Анна' },
+          ],
+          columns: settings.columns,
+          rowKey: (r) => r.id,
+          selection: 'multiple',
+        }}
+      />
+    );
+    expect(html).toContain('data-slot="data-grid-ready"');
+    expect(html).toContain('Иван');
+    expect(html).toContain('Анна');
+    expect(html).not.toContain('data-testid="loading-state"');
+  });
 });

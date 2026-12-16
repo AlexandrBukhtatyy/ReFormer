@@ -6277,6 +6277,36 @@ export const checkedAdapter: KitFieldAdapter
 
 _Source: src/fields/adapters.ts_
 
+### ClientTableSettings
+
+**Kind:** `interface`
+
+Настройки клиентской таблицы DataGrid (режим `settings` с `data`): строки — в памяти, грид сам
+сортирует, фильтрует и режет их на страницы. Поля — как у {@link TableSettings}, вместо
+`dataProvider` — `data`; значение колонки для сортировки и фильтра — `TableColumn.value`.
+
+**Signature:**
+```typescript
+export interface ClientTableSettings<Row> extends Omit<
+  TableSettings<Row>,
+  'dataProvider' | 'rowKey'
+> {
+  /**
+   * Строки таблицы. Новый массив — новые строки: сортировка, фильтр и страница остаются, номер
+   * страницы — не дальше последней, ключи пропавших строк уходят из выбора.
+   */
+  data: readonly Row[];
+  /**
+   * Стабильный ключ строки (для React-key и выделения). По умолчанию — индекс строки в `data`:
+   * выбор переживает сортировку и страницы, но после вставки или удаления строк переходит на
+   * другие строки. С `rowKey` выбор держится за строку.
+   */
+  rowKey?: (row: Row) => string | number;
+}
+```
+
+_Source: src/components/table/variants/data-grid/table-data-grid.tsx_
+
 ### cn
 
 **Kind:** `function`
@@ -7318,8 +7348,9 @@ _Source: src/components/context-menu/variants/base/context-menu-base.tsx_
 **Kind:** `function`
 
 Data-driven таблица — вид над уровнем таблицы `@reformer/core/table` поверх презентационного
-{@link Table}. Режим `settings` создаёт серверную таблицу из `dataProvider`; режим `table`
-рисует готовую таблицу из стора приложения — клиентскую над массивом модели или серверную.
+{@link Table}. Режим `settings` создаёт таблицу сам: серверную из `dataProvider` или клиентскую из
+`data`; режим `table` рисует готовую таблицу из стора приложения — клиентскую над массивом
+модели или серверную.
 
 **Signature:**
 ```typescript
@@ -7347,6 +7378,26 @@ return { rows, total };
 };
 
 <DataGrid settings={settings} />
+```
+
+Клиентская таблица: строки в памяти, сортировка по значению колонки
+```tsx
+<DataGrid
+settings={{
+data: users,
+columns: [
+{ id: 'name', header: 'Имя', accessor: (u) => u.name, sortable: true, filterable: true },
+{
+id: 'role',
+header: 'Роль',
+accessor: (u) => <Badge>{u.role}</Badge>,
+value: (u) => u.role, // сортировка — по тексту роли, а не по разметке ячейки
+sortable: true,
+},
+],
+rowKey: (u) => u.id,
+}}
+/>
 ```
 
 Таблица из стора приложения: строки — массив модели
@@ -7380,14 +7431,17 @@ _Source: src/components/table/variants/data-grid/table-data-grid.tsx_
 
 **Kind:** `type`
 
-Props {@link DataGrid}: настройки серверной таблицы или готовая таблица уровня.
+Props {@link DataGrid}: настройки таблицы или готовая таблица уровня.
 
 **Signature:**
 ```typescript
 export type DataGridProps<Row> =
   | {
-      /** Настройки грида (data-provider, колонки, пагинация, выделение). */
-      settings: TableSettings<Row>;
+      /**
+       * Настройки грида: колонки, пагинация, выделение и источник строк — `dataProvider`
+       * (серверная таблица) или `data` (клиентская).
+       */
+      settings: TableSettings<Row> | ClientTableSettings<Row>;
       /** Доп. className контейнера. */
       className?: string;
     }
@@ -14437,6 +14491,13 @@ export interface TableColumn<Row> {
   /** Извлекатель содержимого ячейки из строки. Если не задан — ячейка пустая. */
   accessor?: (row: Row) => React.ReactNode;
   /**
+   * Значение колонки для сортировки и фильтра клиентской таблицы из `settings.data`. По умолчанию
+   * — `row[id]`. Ячейку рисует `accessor`, а значение нужно, когда в ячейке разметка (`Badge`,
+   * ссылка), а сортировать надо по данным. Серверная таблица сортирует и фильтрует сама; режим
+   * `table` берёт значение из колонки уровня (`ColumnDef.value`).
+   */
+  value?: (row: Row) => unknown;
+  /**
    * Разрешить сортировку по колонке (кликабельный заголовок). По умолчанию `false`. Режим `table`
    * берёт это из колонки уровня таблицы.
    */
@@ -14446,6 +14507,11 @@ export interface TableColumn<Row> {
    * `table` берёт это из колонки уровня таблицы.
    */
   filterable?: boolean;
+  /**
+   * Задержка записи фильтра после ввода, мс. По умолчанию у серверной таблицы `300`: запрос уходит
+   * после паузы в наборе, а не на каждую клавишу. У клиентской — `0`: строки фильтруются сразу.
+   */
+  filterDelay?: number;
   /** Плейсхолдер для фильтр-инпута колонки. По умолчанию — `id`. */
   filterPlaceholder?: string;
   /**
@@ -14554,7 +14620,7 @@ _Source: src/components/table/variants/base/table-base.tsx_
 **Signature:**
 ```typescript
 export interface TableSelection<Row> {
-  /** Ключи выбранных строк: `String(rowKey(row))`, без `rowKey` — индекс строки на странице. */
+  /** Ключи выбранных строк: `String(rowKey(row))`, без `rowKey` — индекс строки. */
   keys: string[];
   /** Сами выбранные строки (в том числе выбранные на других страницах — при заданном `rowKey`). */
   rows: Row[];
@@ -14580,7 +14646,7 @@ _Source: src/components/table/variants/data-grid/table-data-grid.tsx_
 
 **Kind:** `interface`
 
-Контракт настроек DataGrid (режим `settings`).
+Контракт настроек DataGrid (режим `settings`): серверная таблица.
 
 **Signature:**
 ```typescript

@@ -3,7 +3,8 @@
 //     TableFooter / TableRow / TableHead / TableCell / TableCaption) для ручной вёрстки.
 //  2) DataGrid — вид над уровнем таблицы `@reformer/core/table`: состояние (сортировка, фильтры,
 //     страницы, выбор, загрузка) держит уровень, грид рисует его и вызывает команды. Режимы:
-//     `settings` (серверная таблица из dataProvider) и `table` (готовая таблица из стора).
+//     `settings` (грид создаёт таблицу: серверную из dataProvider или клиентскую из data) и
+//     `table` (готовая таблица из стора).
 //     Loading/error/empty — через AsyncBoundary, навигация — Pagination.
 // Не form-control. SUBPATH-ONLY: импортируется через `@reformer/ui-kit/table`.
 export {
@@ -21,6 +22,7 @@ export { DataGrid } from './variants/data-grid/table-data-grid';
 export type {
   DataGridProps,
   TableSettings,
+  ClientTableSettings,
   TableColumn,
   TableQuery,
   TablePage,

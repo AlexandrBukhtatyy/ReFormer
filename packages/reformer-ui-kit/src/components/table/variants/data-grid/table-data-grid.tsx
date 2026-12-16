@@ -2,16 +2,19 @@ import { useKitMessages } from '@/i18n/messages';
 import * as React from 'react';
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
 import { createStore, watchField } from '@reformer/core/model';
-import { useSignalSnapshot, useStore } from '@reformer/core/react';
+import { useLevel, useStore } from '@reformer/core/react';
 import { signal } from '@reformer/core/signals';
 import {
   createTable,
+  type ColumnDef,
   type SelectionMode,
   type Table as TableLevel,
   type TableColumnFace,
   type TableFilters,
   type TablePage,
   type TableQuery,
+  type TableRow as TableRowFace,
+  type TableSelection as TableSelectionFace,
 } from '@reformer/core/table';
 
 import { cn } from '@/lib/utils';
@@ -29,10 +32,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 
 // DataGrid — вид над уровнем таблицы `@reformer/core/table` поверх презентационного Table
 // (variants/base). Не form-control. Состояние (сортировка, фильтры, страницы, выбор, загрузка)
-// держит уровень таблицы, вид только рисует его сигналы и вызывает команды. Два режима:
-// `settings` — грид сам создаёт серверную таблицу из `dataProvider`; `table` — грид рисует
-// готовую таблицу (клиентскую над массивом модели или серверную), созданную в сторе приложения.
-// Состояния loading / error / empty — через AsyncBoundary; навигация по страницам — Pagination.
+// держит уровень таблицы, вид только рисует его сигналы и вызывает команды. Режимы: `settings` —
+// грид сам создаёт таблицу: серверную из `dataProvider` или клиентскую из `data`; `table` — грид
+// рисует готовую таблицу (клиентскую над массивом модели или серверную), созданную в сторе
+// приложения. Состояния loading / error / empty — через AsyncBoundary; навигация — Pagination.
+//
+// Подписки — по частям: грид читает лицо таблицы одним `useLevel` (строки, статусы, страницы,
+// видимые колонки), а выбор, сортировку колонки и фильтр — свои компоненты (строка, флажок шапки,
+// заголовок, поле фильтра). Поэтому смена выбора перерисовывает только затронутые строки и флажок
+// шапки, а не весь грид.
 
 export type { TableFilters, TablePage, TableQuery };
 
@@ -48,6 +56,13 @@ export interface TableColumn<Row> {
   /** Извлекатель содержимого ячейки из строки. Если не задан — ячейка пустая. */
   accessor?: (row: Row) => React.ReactNode;
   /**
+   * Значение колонки для сортировки и фильтра клиентской таблицы из `settings.data`. По умолчанию
+   * — `row[id]`. Ячейку рисует `accessor`, а значение нужно, когда в ячейке разметка (`Badge`,
+   * ссылка), а сортировать надо по данным. Серверная таблица сортирует и фильтрует сама; режим
+   * `table` берёт значение из колонки уровня (`ColumnDef.value`).
+   */
+  value?: (row: Row) => unknown;
+  /**
    * Разрешить сортировку по колонке (кликабельный заголовок). По умолчанию `false`. Режим `table`
    * берёт это из колонки уровня таблицы.
    */
@@ -57,6 +72,11 @@ export interface TableColumn<Row> {
    * `table` берёт это из колонки уровня таблицы.
    */
   filterable?: boolean;
+  /**
+   * Задержка записи фильтра после ввода, мс. По умолчанию у серверной таблицы `300`: запрос уходит
+   * после паузы в наборе, а не на каждую клавишу. У клиентской — `0`: строки фильтруются сразу.
+   */
+  filterDelay?: number;
   /** Плейсхолдер для фильтр-инпута колонки. По умолчанию — `id`. */
   filterPlaceholder?: string;
   /**
@@ -72,13 +92,13 @@ export interface TableColumn<Row> {
 
 /** Выбранные строки DataGrid — аргумент `onSelectionChange`. */
 export interface TableSelection<Row> {
-  /** Ключи выбранных строк: `String(rowKey(row))`, без `rowKey` — индекс строки на странице. */
+  /** Ключи выбранных строк: `String(rowKey(row))`, без `rowKey` — индекс строки. */
   keys: string[];
   /** Сами выбранные строки (в том числе выбранные на других страницах — при заданном `rowKey`). */
   rows: Row[];
 }
 
-/** Контракт настроек DataGrid (режим `settings`). */
+/** Контракт настроек DataGrid (режим `settings`): серверная таблица. */
 export interface TableSettings<Row> {
   /**
    * Провайдер данных. Вызывается при монтировании и при любом изменении
@@ -111,11 +131,36 @@ export interface TableSettings<Row> {
   onSelectionChange?: (selection: TableSelection<Row>) => void;
 }
 
-/** Props {@link DataGrid}: настройки серверной таблицы или готовая таблица уровня. */
+/**
+ * Настройки клиентской таблицы DataGrid (режим `settings` с `data`): строки — в памяти, грид сам
+ * сортирует, фильтрует и режет их на страницы. Поля — как у {@link TableSettings}, вместо
+ * `dataProvider` — `data`; значение колонки для сортировки и фильтра — `TableColumn.value`.
+ */
+export interface ClientTableSettings<Row> extends Omit<
+  TableSettings<Row>,
+  'dataProvider' | 'rowKey'
+> {
+  /**
+   * Строки таблицы. Новый массив — новые строки: сортировка, фильтр и страница остаются, номер
+   * страницы — не дальше последней, ключи пропавших строк уходят из выбора.
+   */
+  data: readonly Row[];
+  /**
+   * Стабильный ключ строки (для React-key и выделения). По умолчанию — индекс строки в `data`:
+   * выбор переживает сортировку и страницы, но после вставки или удаления строк переходит на
+   * другие строки. С `rowKey` выбор держится за строку.
+   */
+  rowKey?: (row: Row) => string | number;
+}
+
+/** Props {@link DataGrid}: настройки таблицы или готовая таблица уровня. */
 export type DataGridProps<Row> =
   | {
-      /** Настройки грида (data-provider, колонки, пагинация, выделение). */
-      settings: TableSettings<Row>;
+      /**
+       * Настройки грида: колонки, пагинация, выделение и источник строк — `dataProvider`
+       * (серверная таблица) или `data` (клиентская).
+       */
+      settings: TableSettings<Row> | ClientTableSettings<Row>;
       /** Доп. className контейнера. */
       className?: string;
     }
@@ -129,6 +174,9 @@ export type DataGridProps<Row> =
       /** Доп. className контейнера. */
       className?: string;
     };
+
+/** Задержка фильтра серверной таблицы по умолчанию, мс: запрос — после паузы в наборе. */
+const SERVER_FILTER_DELAY = 300;
 
 /** Формирует набор индексов страниц с многоточиями для компактной навигации. */
 function pageWindow(pageIndex: number, pageCount: number): (number | 'ellipsis')[] {
@@ -155,10 +203,15 @@ const ALIGN_CLASS: Record<NonNullable<TableColumn<unknown>['align']>, string> = 
   right: 'text-right',
 };
 
+/** Классы заголовка и ячеек колонки: выравнивание и свой className. */
+const cellClass = (col: TableColumn<never>): string =>
+  cn(col.align ? ALIGN_CLASS[col.align] : undefined, col.className);
+
 /**
  * Data-driven таблица — вид над уровнем таблицы `@reformer/core/table` поверх презентационного
- * {@link Table}. Режим `settings` создаёт серверную таблицу из `dataProvider`; режим `table`
- * рисует готовую таблицу из стора приложения — клиентскую над массивом модели или серверную.
+ * {@link Table}. Режим `settings` создаёт таблицу сам: серверную из `dataProvider` или клиентскую из
+ * `data`; режим `table` рисует готовую таблицу из стора приложения — клиентскую над массивом
+ * модели или серверную.
  *
  * @example Server-driven список с сортировкой и пагинацией
  * ```tsx
@@ -179,6 +232,26 @@ const ALIGN_CLASS: Record<NonNullable<TableColumn<unknown>['align']>, string> = 
  * };
  *
  * <DataGrid settings={settings} />
+ * ```
+ *
+ * @example Клиентская таблица: строки в памяти, сортировка по значению колонки
+ * ```tsx
+ * <DataGrid
+ *   settings={{
+ *     data: users,
+ *     columns: [
+ *       { id: 'name', header: 'Имя', accessor: (u) => u.name, sortable: true, filterable: true },
+ *       {
+ *         id: 'role',
+ *         header: 'Роль',
+ *         accessor: (u) => <Badge>{u.role}</Badge>,
+ *         value: (u) => u.role, // сортировка — по тексту роли, а не по разметке ячейки
+ *         sortable: true,
+ *       },
+ *     ],
+ *     rowKey: (u) => u.id,
+ *   }}
+ * />
  * ```
  *
  * @example Таблица из стора приложения: строки — массив модели
@@ -220,45 +293,74 @@ export function DataGrid<Row>(props: DataGridProps<Row>): React.ReactNode {
   const { settings } = props;
   // Состав таблицы фиксируется при создании: сменился — новая таблица (ключ компонента).
   const shape = [
+    'data' in settings ? 'client' : 'server',
     settings.selection ?? 'none',
     settings.rowKey ? 'key' : 'index',
-    ...settings.columns.map((c) => `${c.id}:${c.sortable ? 's' : ''}${c.filterable ? 'f' : ''}`),
+    ...settings.columns.map(
+      (c) => `${c.id}:${c.sortable ? 's' : ''}${c.filterable ? 'f' : ''}${c.value ? 'v' : ''}`
+    ),
   ].join('|');
   return <SettingsDataGrid key={shape} settings={settings} className={props.className} />;
 }
 
-/** Режим `settings`: серверная таблица уровня, созданная гридом. */
+/** Колонка настроек по id — свежие колбэки колонки (значение) читаются через неё. */
+function columnOf<Row>(
+  settings: TableSettings<Row> | ClientTableSettings<Row>,
+  id: string
+): TableColumn<Row> | undefined {
+  return settings.columns.find((column) => column.id === id);
+}
+
+/** Режим `settings`: таблица уровня, созданная гридом, — серверная или клиентская. */
 function SettingsDataGrid<Row>({
   settings,
   className,
 }: {
-  settings: TableSettings<Row>;
+  settings: TableSettings<Row> | ClientTableSettings<Row>;
   className?: string;
 }): React.ReactNode {
   // Свежие колбэки — через ref: их идентичность меняется на каждый рендер родителя.
   const latest = React.useRef(settings);
   latest.current = settings;
-  // Загрузка — после монтирования: на сервере и в отброшенном рендере StrictMode запроса нет.
   const store = useStore(() =>
     createStore(() => {
-      const mounted = signal(false);
-      const table = createTable<Row, string>({
-        dataProvider: (query, ctx) => latest.current.dataProvider(query, ctx),
-        enabled: () => mounted.value,
-        columns: settings.columns.map((c) => ({
-          id: c.id,
-          sortable: c.sortable ?? false,
-          filterable: c.filterable ?? false,
-        })),
-        getRowKey: settings.rowKey ? (row) => latest.current.rowKey!(row) : undefined,
+      const columns: ColumnDef<Row, string>[] = settings.columns.map((c) => ({
+        id: c.id,
+        sortable: c.sortable ?? false,
+        filterable: c.filterable ?? false,
+        ...(c.value ? { value: (row: Row) => columnOf(latest.current, c.id)?.value?.(row) } : {}),
+      }));
+      const common = {
+        columns,
+        getRowKey: settings.rowKey ? (row: Row) => latest.current.rowKey!(row) : undefined,
         pageSize: settings.pageSize ?? 10,
         selection: settings.selection ?? 'none',
+      };
+      if ('data' in settings) {
+        // Клиентская таблица: строки — сигнал, новый массив из настроек пишется в него.
+        const data = signal<readonly Row[]>(settings.data);
+        return {
+          table: createTable<Row, string>({ ...common, data }),
+          mount: (): void => {},
+          setData: (rows: readonly Row[]): void => {
+            if (data.peek() !== rows) data.value = rows;
+          },
+        };
+      }
+      // Загрузка — после монтирования: на сервере и в отброшенном рендере StrictMode запроса нет.
+      const mounted = signal(false);
+      const table = createTable<Row, string>({
+        ...common,
+        dataProvider: (query, ctx) =>
+          (latest.current as TableSettings<Row>).dataProvider(query, ctx),
+        enabled: () => mounted.value,
       });
       return {
         table,
         mount: (): void => {
           mounted.value = true;
         },
+        setData: (): void => {},
       };
     })
   );
@@ -271,6 +373,12 @@ function SettingsDataGrid<Row>({
     if (table.pageSize.peek() !== pageSize) table.setPageSize(pageSize);
   }, [table, pageSize]);
 
+  // Новый массив строк клиентской таблицы — в её сигнал.
+  const data = 'data' in settings ? settings.data : undefined;
+  React.useEffect(() => {
+    if (data) store.setData(data);
+  }, [store, data]);
+
   return (
     <DataGridView
       table={table}
@@ -281,7 +389,7 @@ function SettingsDataGrid<Row>({
   );
 }
 
-/** Вид: рисует сигналы таблицы уровня и вызывает её команды. */
+/** Вид: рисует таблицу уровня и вызывает её команды. */
 function DataGridView<Row>({
   table,
   columns,
@@ -298,17 +406,16 @@ function DataGridView<Row>({
   // а Tab заходит в каждую строку по отдельности.
   const radioGroupName = React.useId();
 
-  const rows = useSignalSnapshot(table.rows);
-  const status = useSignalSnapshot(table.status);
-  const refreshing = useSignalSnapshot(table.refreshing);
-  const error = useSignalSnapshot(table.error);
-  const pageIndex = useSignalSnapshot(table.pageIndex);
-  const pageCount = useSignalSnapshot(table.pageCount);
-  const sorting = useSignalSnapshot(table.sorting);
-  const filters = useSignalSnapshot(table.filters);
-  const visibleIds = useSignalSnapshot(table.visibleColumns);
-  const selectedKeys = useSignalSnapshot(table.selection.keys);
-  const allOnPage = useSignalSnapshot(table.selection.allOnPage);
+  // Лицо таблицы — одним useLevel: перерисовка только при смене прочитанного. Выбор, сортировку
+  // колонки и фильтр читают свои компоненты ниже.
+  const view = useLevel(table);
+  const rows = view.rows;
+  const status = view.status;
+  const refreshing = view.refreshing;
+  const error = view.error;
+  const pageIndex = view.pageIndex;
+  const pageCount = view.pageCount;
+  const visibleIds = view.visibleColumns;
   const selection = table.selection.mode;
 
   // Выделение наружу — после каждого изменения выбора (не на старте).
@@ -328,19 +435,25 @@ function DataGridView<Row>({
   const faces = table.columns as Readonly<Record<string, TableColumnFace>>;
   const faceOf = (id: string): TableColumnFace | undefined =>
     Object.prototype.hasOwnProperty.call(faces, id) ? faces[id] : undefined;
-  // Колонка уровня видна по его состоянию; колонка без пары (действия) — всегда.
-  const shown = columns.filter((col) => !faceOf(col.id) || visibleIds.includes(col.id));
+  // Колонка уровня видна по его состоянию; колонка без пары (действия) — всегда. Тот же массив,
+  // пока не сменились колонки или видимость: строки (`React.memo`) не перерисовываются зря.
+  const shown = React.useMemo(
+    () =>
+      columns.filter(
+        (col) => !Object.prototype.hasOwnProperty.call(faces, col.id) || visibleIds.includes(col.id)
+      ),
+    [columns, faces, visibleIds]
+  );
   const filterable = shown.filter((col) => faceOf(col.id)?.filterable);
   const leafCount = shown.length + (selection === 'none' ? 0 : 1);
+  const defaultFilterDelay = table.mode === 'server' ? SERVER_FILTER_DELAY : 0;
 
   // Ни разу не грузили (`idle` до монтирования) — тот же индикатор, что и первая загрузка.
   const shownStatus = status === 'idle' ? 'loading' : status;
   const errorMessage = error instanceof Error && error.message ? error.message : null;
   const canPrev = pageIndex > 0;
   const canNext = pageIndex < pageCount - 1;
-
-  const cellClass = (col: TableColumn<Row>) =>
-    cn(col.align ? ALIGN_CLASS[col.align] : undefined, col.className);
+  const selectRowLabel = t('kit.table.selectRow');
 
   return (
     <div data-slot="data-grid" className={cn('w-full space-y-3', className)}>
@@ -353,16 +466,13 @@ function DataGridView<Row>({
                 ? String(col.header)
                 : col.id;
             return (
-              <input
+              <FilterInput
                 key={col.id}
-                type="text"
-                data-slot="data-grid-filter"
-                data-testid={`filter-${col.id}`}
-                aria-label={col.filterLabel ?? t('kit.table.filter', { column: headerText })}
+                face={faceOf(col.id)!}
+                columnId={col.id}
+                delay={col.filterDelay ?? defaultFilterDelay}
+                label={col.filterLabel ?? t('kit.table.filter', { column: headerText })}
                 placeholder={col.filterPlaceholder ?? col.id}
-                value={String(filters[col.id] ?? '')}
-                onChange={(e) => faceOf(col.id)!.setFilter(e.target.value || undefined)}
-                className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             );
           })}
@@ -385,45 +495,22 @@ function DataGridView<Row>({
                 {selection !== 'none' && (
                   <TableHead>
                     {selection === 'multiple' ? (
-                      <input
-                        type="checkbox"
-                        aria-label={t('kit.table.selectAll')}
-                        checked={allOnPage}
-                        onChange={() => table.selection.toggleAllOnPage()}
+                      <SelectAllCheckbox
+                        selection={table.selection}
+                        label={t('kit.table.selectAll')}
                       />
                     ) : null}
                   </TableHead>
                 )}
                 {shown.map((col) => {
                   const face = faceOf(col.id);
-                  const sortIndex = sorting.findIndex((entry) => entry.id === col.id);
-                  const sortDir =
-                    sortIndex === -1 ? null : sorting[sortIndex]!.desc ? 'desc' : 'asc';
-                  // aria-sort — только у главной колонки сортировки: по ARIA он ставится на
-                  // один заголовок за раз.
-                  const ariaSort =
-                    sortIndex === 0 ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined;
-                  return (
-                    <TableHead key={col.id} aria-sort={ariaSort} className={cellClass(col)}>
-                      {face?.sortable ? (
-                        <button
-                          type="button"
-                          data-slot="data-grid-sort"
-                          onClick={(e) => face.toggleSort({ multi: e.shiftKey })}
-                          className="inline-flex items-center gap-1 select-none hover:text-foreground"
-                        >
-                          {col.header}
-                          {sortDir === 'asc' ? (
-                            <ArrowUp className="size-3.5" />
-                          ) : sortDir === 'desc' ? (
-                            <ArrowDown className="size-3.5" />
-                          ) : (
-                            <ChevronsUpDown className="size-3.5 opacity-50" />
-                          )}
-                        </button>
-                      ) : (
-                        col.header
-                      )}
+                  return face?.sortable ? (
+                    <SortableHead key={col.id} face={face} className={cellClass(col)}>
+                      {col.header}
+                    </SortableHead>
+                  ) : (
+                    <TableHead key={col.id} className={cellClass(col)}>
+                      {col.header}
                     </TableHead>
                   );
                 })}
@@ -437,31 +524,16 @@ function DataGridView<Row>({
                   </TableCell>
                 </TableRow>
               ) : (
-                rows.map((row) => {
-                  const selected = selectedKeys.has(row.key);
-                  return (
-                    <TableRow key={row.key} data-state={selected ? 'selected' : undefined}>
-                      {selection !== 'none' && (
-                        <TableCell>
-                          <input
-                            type={selection === 'multiple' ? 'checkbox' : 'radio'}
-                            name={selection === 'single' ? radioGroupName : undefined}
-                            aria-label={t('kit.table.selectRow')}
-                            checked={selected}
-                            onChange={() =>
-                              selection === 'multiple' ? row.toggle() : row.select()
-                            }
-                          />
-                        </TableCell>
-                      )}
-                      {shown.map((col) => (
-                        <TableCell key={col.id} className={cellClass(col)}>
-                          {col.accessor?.(row.value) ?? null}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  );
-                })
+                rows.map((row) => (
+                  <DataGridRow
+                    key={row.key}
+                    row={row}
+                    columns={shown}
+                    selection={selection}
+                    radioGroupName={radioGroupName}
+                    selectLabel={selectRowLabel}
+                  />
+                ))
               )}
             </TableBody>
           </Table>
@@ -517,5 +589,177 @@ function DataGridView<Row>({
         </div>
       </AsyncBoundary>
     </div>
+  );
+}
+
+/** Props строки грида. */
+interface DataGridRowProps<Row> {
+  row: TableRowFace<Row>;
+  columns: readonly TableColumn<Row>[];
+  selection: SelectionMode;
+  radioGroupName: string;
+  selectLabel: string;
+}
+
+/**
+ * Строка грида. Выбор строки — своя подписка (`row.selected`): смена выбора перерисовывает только
+ * эту строку. `React.memo`: перерисовка грида (загрузка поверх страницы, другая страница) не трогает
+ * строки, лицо которых не сменилось.
+ */
+const DataGridRow = React.memo(function DataGridRow<Row>({
+  row,
+  columns,
+  selection,
+  radioGroupName,
+  selectLabel,
+}: DataGridRowProps<Row>): React.ReactNode {
+  const values = useLevel(row);
+  // Без колонки выбора `selected` не читается — и не подписывает строку.
+  const selected = selection !== 'none' && values.selected;
+  return (
+    <TableRow data-state={selected ? 'selected' : undefined}>
+      {selection !== 'none' && (
+        <TableCell>
+          <input
+            type={selection === 'multiple' ? 'checkbox' : 'radio'}
+            name={selection === 'single' ? radioGroupName : undefined}
+            aria-label={selectLabel}
+            checked={selected}
+            onChange={() => (selection === 'multiple' ? row.toggle() : row.select())}
+          />
+        </TableCell>
+      )}
+      {columns.map((col) => (
+        <TableCell key={col.id} className={cellClass(col)}>
+          {col.accessor?.(row.value) ?? null}
+        </TableCell>
+      ))}
+    </TableRow>
+  );
+}) as <Row>(props: DataGridRowProps<Row>) => React.ReactNode;
+
+/**
+ * Флажок «выбрать все на странице». Выбрана часть строк страницы — неопределённое состояние
+ * (`indeterminate`): это свойство элемента, а не атрибут, его ставит ref.
+ */
+function SelectAllCheckbox({
+  selection,
+  label,
+}: {
+  selection: TableSelectionFace<unknown>;
+  label: string;
+}): React.ReactNode {
+  const { allOnPage, someOnPage } = useLevel(selection);
+  // Ref-колбэк — в фиксации, до отрисовки кадра: флажок не мигает прежним состоянием.
+  const mark = React.useCallback(
+    (element: HTMLInputElement | null) => {
+      if (element) element.indeterminate = someOnPage;
+    },
+    [someOnPage]
+  );
+  return (
+    <input
+      ref={mark}
+      type="checkbox"
+      aria-label={label}
+      checked={allOnPage}
+      onChange={() => selection.toggleAllOnPage()}
+    />
+  );
+}
+
+/**
+ * Заголовок сортируемой колонки. Направление и приоритет — из колонки уровня (`sort`,
+ * `sortIndex`): своей копии сортировки у вида нет.
+ */
+function SortableHead({
+  face,
+  className,
+  children,
+}: {
+  face: TableColumnFace;
+  className: string;
+  children: React.ReactNode;
+}): React.ReactNode {
+  const { sort, sortIndex } = useLevel(face);
+  // aria-sort — только у главной колонки сортировки: по ARIA он ставится на один заголовок за раз.
+  const ariaSort =
+    sortIndex === 0 && sort !== null ? (sort === 'asc' ? 'ascending' : 'descending') : undefined;
+  return (
+    <TableHead aria-sort={ariaSort} className={className}>
+      <button
+        type="button"
+        data-slot="data-grid-sort"
+        onClick={(e) => face.toggleSort({ multi: e.shiftKey })}
+        className="inline-flex items-center gap-1 select-none hover:text-foreground"
+      >
+        {children}
+        {sort === 'asc' ? (
+          <ArrowUp className="size-3.5" />
+        ) : sort === 'desc' ? (
+          <ArrowDown className="size-3.5" />
+        ) : (
+          <ChevronsUpDown className="size-3.5 opacity-50" />
+        )}
+      </button>
+    </TableHead>
+  );
+}
+
+/**
+ * Поле фильтра колонки. Ввод — в своё состояние, в фильтр таблицы — после паузы `delay`: у
+ * серверной таблицы запрос уходит не на каждую клавишу. Фильтр, сменившийся не вводом (сброс,
+ * адрес, поле модели), поле показывает сразу, а отложенную запись отменяет.
+ */
+function FilterInput({
+  face,
+  columnId,
+  delay,
+  label,
+  placeholder,
+}: {
+  face: TableColumnFace;
+  columnId: string;
+  delay: number;
+  label: string;
+  placeholder: string;
+}): React.ReactNode {
+  const { filter } = useLevel(face);
+  const applied = filter === undefined || filter === null ? '' : String(filter);
+  const [draft, setDraft] = React.useState(applied);
+  /** Последнее значение, которое поле записало в фильтр, — его возврат от уровня не внешний. */
+  const written = React.useRef(applied);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  React.useEffect(() => {
+    if (applied === written.current) return;
+    written.current = applied;
+    clearTimeout(timer.current);
+    setDraft(applied);
+  }, [applied]);
+  React.useEffect(() => () => clearTimeout(timer.current), []);
+
+  const write = (text: string): void => {
+    written.current = text;
+    face.setFilter(text || undefined);
+  };
+
+  return (
+    <input
+      type="text"
+      data-slot="data-grid-filter"
+      data-testid={`filter-${columnId}`}
+      aria-label={label}
+      placeholder={placeholder}
+      value={draft}
+      onChange={(e) => {
+        const text = e.target.value;
+        setDraft(text);
+        clearTimeout(timer.current);
+        if (delay > 0) timer.current = setTimeout(() => write(text), delay);
+        else write(text);
+      }}
+      className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    />
   );
 }
