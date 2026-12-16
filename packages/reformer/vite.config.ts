@@ -90,6 +90,9 @@ export default defineConfig({
         // приложением (события команд, часы) — модуль `levels/app-link` без зависимостей, общий с
         // контейнером, а не сам контейнер и не набор уровня.
         undo: resolve(__dirname, 'src/undo/index.ts'),
+        // Инструменты отладки приложения: плагин Redux DevTools и обзор. Стоят над контейнером и
+        // берут только его публичный контракт — в бандл приложения без devtools не попадают.
+        devtools: resolve(__dirname, 'src/devtools/index.ts'),
         // Декларативный контракт схемы поведения. Импортирует примитивы из index → общий chunk
         // (единый реестр сигнал→нода и единый ambient-сток).
         behaviors: resolve(__dirname, 'src/form/behaviors/index.ts'),

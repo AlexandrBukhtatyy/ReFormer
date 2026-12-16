@@ -93,6 +93,7 @@ const built = existsSync(distIndex) && existsSync(distModel) && existsSync(distS
         'app',
         'persist',
         'undo',
+        'devtools',
         'render',
       ]) {
         await import(pathToFileURL(resolve(__dirname, `../../dist/${entry}.js`)).href);

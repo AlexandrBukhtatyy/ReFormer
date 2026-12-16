@@ -232,6 +232,16 @@ exports[`public API — входы сабпатов > PA-02 · ./behaviors — �
 }
 `;
 
+exports[`public API — входы сабпатов > PA-02 · ./devtools — имена и виды экспортов 1`] = `
+{
+  "InspectedApp": "тип",
+  "InspectedLevel": "тип",
+  "ReduxDevtoolsOptions": "тип",
+  "inspectApp": "функция",
+  "reduxDevtools": "функция",
+}
+`;
+
 exports[`public API — входы сабпатов > PA-02 · ./i18n — имена и виды экспортов 1`] = `
 {
   "DEFAULT_LOCALE": "объект, заморожен",

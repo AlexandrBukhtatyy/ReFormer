@@ -58,6 +58,7 @@
 - 52-router.md — Маршрутизатор — routerLevel, createRouter, bindQuery
 - 53-persist.md — Сохранение в хранилище — persist
 - 54-undo.md — Отмена правок — createUndo
+- 55-devtools.md — Отладка приложения — reduxDevtools, inspectApp
 - 57-vue-angular-bindings.md — Привязки Vue и Angular — @reformer/core/vue, @reformer/core/angular
 - API Reference (auto-generated from JSDoc)
 
@@ -104,6 +105,7 @@
 | `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage`, `LevelContext`, `AppEnv` | `@reformer/core/app`                             |
 | `serializeSnapshot`, `readSnapshot`, `encodeSnapshot`, `decodeSnapshot`, `AppSnapshot` (снимок SSR)   | `@reformer/core/app`                             |
 | `createUndo`, `Undo`, `UndoOptions`, `UndoCoalesce` (отмена правок поддерева модели)            | `@reformer/core/undo`                            |
+| `reduxDevtools` (плагин Redux DevTools: журнал, перемотка), `inspectApp` (обзор приложения)          | `@reformer/core/devtools`                        |
 | `required`, `min`, `max`, `minLength`, `maxLength`, `email`, `pattern`, `url`, `phone`                 | `@reformer/core/validators`                      |
 | `isNumber`, `integer`, `multipleOf`, `nonNegative`, `nonZero`                                          | `@reformer/core/validators`                      |
 | `isDate`, `minDate`, `maxDate`, `pastDate`, `futureDate`, `minAge`, `maxAge`                           | `@reformer/core/validators`                      |
@@ -1450,6 +1452,12 @@ import {
 
 // Отмена правок поддерева модели — из /undo
 import { createUndo, type Undo } from '@reformer/core/undo';
+
+// Отладка приложения — из /devtools
+import {
+  reduxDevtools, // плагин Redux DevTools: команды и записи модели в журнале, перемотка app.hydrate
+  inspectApp, // обзор: жизненный цикл, уровни с зависимостями и значениями, дети
+} from '@reformer/core/devtools';
 ```
 
 ### Форма данных — `interface` или `type`
@@ -8219,6 +8227,7 @@ npm install @reformer/core
 | `@reformer/core/router`                            | `routerLevel`, `createRouter` — маршрутизатор: адрес сигналами, `navigate` с итогом, защита `meta.auth` и `meta.can`, `bindQuery` (параметр адреса ↔ поле модели), `scope(base)` для микрофронтенда; `browserHistory`, `hashHistory`, `memoryHistory`, `codecs` |
 | `@reformer/core/app`                               | `createApp` — приложение: модель, уровни по зависимостям, старт со счётчиком, снимок и гидратация; `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart`; `serializeSnapshot` и `readSnapshot` — снимок SSR с сервера на клиент |
 | `@reformer/core/undo`                              | `createUndo` — отмена и возврат правок поддерева модели: шаги-снимки, шаг на тик, команду уровня или окно времени |
+| `@reformer/core/devtools`                          | `reduxDevtools` — плагин приложения для Redux DevTools: команды уровней и записи модели в журнале, перемотка живой гидратацией, секреты и поля по маске не отправляются; `inspectApp` — обзор приложения со значениями |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
 | `@reformer/core/locale`                            | `loadCoreLocale` — загрузчик встроенных локалей (`en`, `ru`) по чанку на язык                                       |
 | `@reformer/core/locale/en`, `/locale/ru`           | синхронные модули локали — для SSR и тестов                                                                         |
@@ -12508,6 +12517,176 @@ const load = ctx.command('load', async () => {
 
 ## 211. Purpose
 
+**Отладка приложения — reduxDevtools, inspectApp**
+
+`@reformer/core/devtools` — инструменты отладки приложения `createApp` (`48-app.md`):
+
+- **`reduxDevtools(options)`** — плагин приложения для расширения браузера Redux DevTools. Журнал
+  показывает команды уровней и записи модели со снимком приложения после каждой, а кнопки
+  монитора перематывают приложение к любому снимку журнала.
+- **`inspectApp(app)`** — обзор приложения для консоли и тестов: жизненный цикл, уровни с
+  зависимостями и значениями состояния, значения модели, дочерние приложения.
+
+Инструменты стоят над контейнером: им нужен только публичный контракт приложения — события
+плагинов, снимок, гидратация и обзор. В бандл приложения без них они не попадают.
+
+## 212. Key Concepts
+
+- **Подключение.** Плагин говорит с расширением через `window.__REDUX_DEVTOOLS_EXTENSION__.connect`
+  — тот же протокол, что у сторов без Redux. Без расширения на странице и на сервере
+  (`env: { ssr: true }`) плагин ничего не делает.
+- **Команда уровня** — запись `уровень/команда` с аргументами: `{ type: 'users/setPage', args: [2]
+}`. Асинхронная команда попадает в журнал, когда её промис выполнился; упавшая — с полем `error`.
+  Вложенная команда отдельной записи не даёт: её итог — в записи внешней.
+- **Запись модели вне команд** (поле формы, `app.model.x = …`) — запись `model/<ключ>` на каждый
+  изменённый верхний ключ модели, одна за микрозадачу: десять нажатий клавиш в одном тике — одна
+  запись `model/profile`. Записи модели внутри команды — часть записи команды. Запись, сделанная до
+  команды, попадает в журнал раньше неё. Записи модели вне команд относятся к верхнему ключу, а не к
+  точному полю.
+- **Гидратация не из devtools** (`app.hydrate(снимок)` в коде) — запись `@hydrate`.
+- **Дочерние приложения** (`createApp({ parent })`) — в одном подключении с корнем: их записи с
+  меткой по порядку создания (`#1/users/setPage`, `#2/model/draft`), их снимки — в `children`
+  состояния. Снятый ребёнок из журнала выходит.
+- **Перемотка.** `Jump` в мониторе (`JUMP_TO_STATE`, `JUMP_TO_ACTION`) — живая гидратация
+  `app.hydrate(снимок)` по снимку, который плагин сохранил вместе с записью. Поэтому типы листьев
+  (`Date`, `Map`, `Set`) не теряются, а операторы модели (`watchField`, `copyFrom`,
+  `transformValue`) и правила уровней на перемотку не отвечают (флаг `ctx.replaying`). Перемотка
+  записей журнала не добавляет. `Commit` фиксирует текущее состояние начальным, `Revert`
+  (`ROLLBACK`) возвращает к нему, `Reset` — к состоянию при подключении.
+- **Длина журнала** — `maxAge` (по умолчанию 50) состояний, считая начальное. Старшие записи, как в
+  самом расширении, сливаются в начальное состояние. Состояние старше журнала или импортированное в
+  расширение плагин не перематывает — в режиме разработки предупреждение.
+- **Секреты в расширение не уходят.**
+  - Снимок журнала — серверный (`app.snapshot({ for: 'ssr' })`): состояние уровня с
+    `ctx.state(name, s, { ssr: false })` — сессия входа, токены — в нём отсутствует, и перемотка
+    его не трогает.
+  - Аргументы команд `login` любого уровня — всегда `'[masked]'`: в них пароль.
+  - `mask` — свои пути. Путь состояния через точку: `model.card.number`, `levels.profile.phone`,
+    `children.#1.model.token`; `*` — любой ключ или индекс: `model.users.*.password`. Аргументы
+    команды — `уровень/команда`: `billing/pay`, `*/charge`. Значение заменяется на `'[masked]'`
+    только в отправленном: перемотка возвращает настоящее.
+- **Память.** Журнал держит до `maxAge` снимков на странице. Подключайте плагин в разработке.
+
+## 213. API Reference
+
+```typescript
+import { inspectApp, reduxDevtools } from '@reformer/core/devtools';
+
+reduxDevtools({
+  name?: string,               // имя экземпляра в расширении
+  maxAge?: number,             // состояний в журнале, считая начальное; по умолчанию 50
+  mask?: readonly string[],    // 'model.card.number', 'model.users.*.password', 'billing/pay'
+}): AppPlugin;                 // для createApp({ plugins })
+
+inspectApp(app): InspectedApp;
+interface InspectedApp {       // app.inspect() + значения
+  status: 'idle' | 'running' | 'disposed';
+  starts: number; ssr: boolean; hydrated: boolean;
+  model: unknown;              // значения модели
+  levels: InspectedLevel[];    // в порядке сборки, затем локальные
+  children: AppInspection[];   // обзоры дочерних приложений; значения — inspectApp(child)
+}
+interface InspectedLevel extends AppLevelInspection {
+  // key, id, provides, local, deps (имя → ключ уровня; у родителя — '../ключ'), state
+  values: Record<string, unknown>;  // ctx.state по именам; секрет (ssr: false) — '[masked]'
+}
+```
+
+Журнал расширения:
+
+| Запись            | Когда                                                     |
+| ----------------- | --------------------------------------------------------- |
+| `уровень/команда` | команда уровня завершилась; `args`, у упавшей — `error`   |
+| `model/<ключ>`    | запись модели вне команд под верхним ключом — одна за тик |
+| `@hydrate`        | `app.hydrate(снимок)` вызван кодом, а не перемоткой       |
+| `#1/…`, `#2/…`    | то же у дочерних приложений — метка по порядку создания   |
+
+## 214. Examples
+
+### Плагин в разработке
+
+```typescript
+import { createApp } from '@reformer/core/app';
+import { reduxDevtools } from '@reformer/core/devtools';
+
+export const createShopApp = () =>
+  createApp({
+    model: {
+      card: { number: '', holder: '' },
+      users: [] as User[],
+    },
+    levels,
+    plugins: import.meta.env.DEV
+      ? [
+          reduxDevtools({
+            name: 'shop',
+            maxAge: 100,
+            mask: ['model.card.number', 'model.users.*.password', 'billing/pay'],
+          }),
+        ]
+      : [],
+  });
+
+// Журнал: users/setPage { args: [2] } → model/card → billing/pay { args: '[masked]' }
+```
+
+### Обзор в консоли и в тесте
+
+```typescript
+import { inspectApp } from '@reformer/core/devtools';
+
+const view = inspectApp(app);
+view.status; // 'running'
+view.levels.find((level) => level.key === 'users')?.deps; // { language: 'language' }
+view.levels.find((level) => level.key === 'auth')?.values; // { user: {…}, session: '[masked]' }
+console.dir(view, { depth: null });
+
+// В тесте — устройство приложения без доступа к его внутренностям
+expect(inspectApp(app).levels.map((level) => level.key)).toEqual(['language', 'users']);
+```
+
+### Микрофронтенд: одно подключение на хост
+
+```typescript
+// Плагин — только у корневого приложения: дочерние приходят в его журнал с меткой.
+const host = createApp({ levels, plugins: [reduxDevtools({ name: 'host' })] });
+const billing = createApp({ parent: host, levels: billingLevels, storageKey: 'billing' });
+billing.invoices.reload(); // в журнале хоста: #1/invoices/reload, снимок — в children['#1']
+```
+
+## 215. Anti-patterns
+
+### Плагин у каждого дочернего приложения
+
+```typescript
+// ❌ createApp({ parent: host, plugins: [reduxDevtools()] }) — второй экземпляр в расширении,
+//    и записи ребёнка придут дважды: и в свой журнал, и в журнал хоста
+// ✅ reduxDevtools() — у корня; дочерние приложения — в его журнале с меткой #1, #2
+```
+
+### Секрет в модели или в обычном состоянии уровня
+
+```typescript
+// ❌ model: { session: { token: '' } } — модель уходит в журнал целиком
+// ❌ ctx.state('token', token) — состояние для снимка SSR видно и devtools
+// ✅ ctx.state('token', token, { ssr: false }) — ни в HTML, ни в расширение
+// ✅ reduxDevtools({ mask: ['model.session.token'] }) — поле, которое должно жить в модели
+```
+
+### Плагин в production
+
+```typescript
+// ❌ plugins: [reduxDevtools()] — журнал снимков в памяти у каждого пользователя
+// ✅ plugins: import.meta.env.DEV ? [reduxDevtools()] : []
+```
+
+## 216. See also
+
+- `48-app.md` — приложение: события плагинов, снимок, живая гидратация, обзор `app.inspect()`.
+- `47-custom-level.md` — `ctx.command` (трассировка команд) и `ctx.state(…, { ssr: false })`.
+
+## 217. Purpose
+
 **Привязки Vue и Angular — @reformer/core/vue, @reformer/core/angular**
 
 Модуль приложения (`createApp`, рецепт `48-app.md`) один для React, Vue и Angular: уровни, снимок
@@ -12520,7 +12699,7 @@ const load = ctx.command('load', async () => {
 только тому, кто импортирует `@reformer/core/vue`, `@angular/core` — только тому, кто импортирует
 `@reformer/core/angular`.
 
-## 212. Key Concepts
+## 218. Key Concepts
 
 - **Старт после монтирования.** Провайдер вызывает `app.start()`, когда дерево смонтировано, и
   останавливает свой запуск при размонтировании. Приложение со снимком сервера (`initialState`)
@@ -12543,7 +12722,7 @@ const load = ctx.command('load', async () => {
   (`@reformer/core/app`, `/signals`, `/i18n`), поэтому ремоут микрофронтенда вшивает мост к своему
   фреймворку, а рантайм получает общим модулем хоста.
 
-## 213. Vue
+## 219. Vue
 
 ### API
 
@@ -12671,7 +12850,7 @@ const BillingPage = defineComponent({
 `/signals`, `/i18n` — и `@preact/signals-core`; корень `@reformer/core` (форма целиком) — только
 если ремоут сам строит формы.
 
-## 214. Angular
+## 220. Angular
 
 Вход `@reformer/core/angular` — только функции рантайма, без компонентов и директив: его собирает
 Vite ядра, ng-packagr и метаданные Ivy не нужны, AOT-сборка Angular CLI (`@angular/build`) берёт его
@@ -12727,7 +12906,7 @@ Vite ядра, ng-packagr и метаданные Ivy не нужны, AOT-сб�
   инициализаторы — вручную (`injector.get(APP_INITIALIZER)`). У такого инжектора нет приложения
   Angular, и «после первой отрисовки» исполняется сразу.
 
-## 215. Examples
+## 221. Examples
 
 ### Vue: приложение, переключатель темы и язык
 
@@ -12865,7 +13044,7 @@ export async function mount(element: HTMLElement, { app }: { app: HostApp & AppS
 }
 ```
 
-## 216. Anti-patterns
+## 222. Anti-patterns
 
 ### Vue: мост вне setup
 
@@ -12951,14 +13130,14 @@ protected readonly theme = injectLevel(injectApp().theme); // `{{ theme.resolved
 }
 ```
 
-## 217. See also
+## 223. See also
 
 - `48-app.md` — приложение `createApp`, привязка React, SSR и микрофронтенды.
 - `47-custom-level.md` — свой уровень: `defineLevel`, `onLoad`, `onStart`, `ctx.command`, снимок.
 - `44-ui-language.md` — уровень языка.
 - `40-app-state-store.md` — модель и стор.
 
-## 218. API Reference
+## 224. API Reference
 
 _Auto-generated from JSDoc on public exports._
 
@@ -19654,6 +19833,84 @@ import { injectApp, injectLevel } from '@reformer/core/angular';
 
 _Source: src/platforms/angular/level.ts_
 
+### inspectApp
+
+**Kind:** `function`
+
+Обзор приложения для отладки: жизненный цикл, уровни с зависимостями и значениями состояния,
+значения модели и дочерние приложения.
+
+Устройство — из `app.inspect()`: статус (`idle`, `running`, `disposed`), число запусков, сервер,
+гидратация, уровни (ключ, `id`, `provides`, зависимости: имя → ключ уровня, у родителя — с
+префиксом `../`) и обзоры дочерних приложений. Значения — из снимка приложения: секреты
+(`ctx.state(…, { ssr: false })`) не показываются, на их месте `'[masked]'`. Значения дочернего
+приложения — `inspectApp(child)`.
+
+Функция только читает: обзор — копия, правка которой приложение не меняет.
+
+**Signature:**
+```typescript
+export function inspectApp(app: AppApi): InspectedApp
+```
+
+**Parameters:**
+- `app` — - Приложение `createApp`.
+
+**Returns:** Обзор с текущими значениями.
+
+**Examples:**
+
+```typescript
+import { inspectApp } from '@reformer/core/devtools';
+
+const view = inspectApp(app);
+view.status; // 'running'
+view.levels.find((level) => level.key === 'users')?.deps; // { language: 'language' }
+view.levels.find((level) => level.key === 'auth')?.values; // { user: {…}, session: '[masked]' }
+console.dir(view, { depth: null });
+```
+
+_Source: src/devtools/inspect-app.ts_
+
+### InspectedApp
+
+**Kind:** `interface`
+
+Обзор приложения для отладки ({@link inspectApp}).
+
+**Signature:**
+```typescript
+export interface InspectedApp extends Omit<AppInspection, 'levels'> {
+  /** Значения модели (`app.snapshot().model`). */
+  readonly model: unknown;
+  /** Уровни в порядке сборки, затем локальные — со значениями состояния. */
+  readonly levels: readonly InspectedLevel[];
+}
+```
+
+_Source: src/devtools/inspect-app.ts_
+
+### InspectedLevel
+
+**Kind:** `interface`
+
+Уровень в обзоре отладки ({@link inspectApp}): ключ, определение, зависимости и значения его
+состояния.
+
+**Signature:**
+```typescript
+export interface InspectedLevel extends AppLevelInspection {
+  /**
+   * Состояние уровня для снимка (`ctx.state`) по именам, после `serialize`. Секрет
+   * (`ssr: false`) — заглушка `'[masked]'`. Локальный уровень без ключа в снимок не попадает, и
+   * его значений здесь нет.
+   */
+  readonly values: Readonly<Record<string, unknown>>;
+}
+```
+
+_Source: src/devtools/inspect-app.ts_
+
 ### integer
 
 **Kind:** `function`
@@ -24050,6 +24307,91 @@ hydrateRoot(root, <AppProvider app={app}><Root /></AppProvider>);
 ```
 
 _Source: src/app/snapshot-codec.ts_
+
+### reduxDevtools
+
+**Kind:** `function`
+
+Плагин приложения для расширения Redux DevTools: журнал команд и записей модели и перемотка.
+
+- **Команды уровней** — запись `уровень/команда` с аргументами (`{ type: 'users/setPage', args:
+  [2] }`) и снимком приложения после команды. Асинхронная — когда её промис выполнился; упавшая —
+  с полем `error`. Вложенная команда отдельной записи не даёт: её итог — в записи внешней.
+- **Записи модели вне команд** (поле формы, `model.x = …`) — запись `model/<ключ>` на каждый
+  изменённый верхний ключ модели (`model.$.<ключ>`), одна за микрозадачу, сколько бы полей под
+  ключом ни менялось. Записи до команды попадают в журнал до неё.
+- **Дочерние приложения** (`createApp({ parent })`) — в том же подключении: их записи с меткой
+  (`#1/users/setPage`), их снимки — в `children` состояния.
+- **Перемотка** (`JUMP_TO_STATE`, `JUMP_TO_ACTION`) — `app.hydrate(снимок)` по снимку,
+  который плагин сохранил вместе с записью: типы листьев (`Date`, `Map`) не теряются, а
+  операторы модели и правила уровней на перемотку не отвечают. `COMMIT` фиксирует текущее
+  состояние начальным, `ROLLBACK` возвращает к нему, `RESET` — к состоянию при подключении.
+- **Секреты** не уходят в расширение: снимок — серверный (`ssr: false` — сессия входа — в нём
+  нет, и перемотка его не трогает), а поля и аргументы команд по маске заменяются на
+  `'[masked]'`.
+
+Без расширения на странице и на сервере (`env.ssr`) плагин ничего не делает. Журнал держит до
+`maxAge` снимков в памяти страницы: подключайте плагин в разработке.
+
+**Signature:**
+```typescript
+export function reduxDevtools(options: ReduxDevtoolsOptions = {}): AppPlugin
+```
+
+**Parameters:**
+- `options` — - Имя в расширении, длина журнала, маска.
+
+**Returns:** Плагин для `createApp({ plugins })`.
+
+**Examples:**
+
+```typescript
+import { createApp } from '@reformer/core/app';
+import { reduxDevtools } from '@reformer/core/devtools';
+
+const app = createApp({
+  model: { card: { number: '', holder: '' }, users: [] as User[] },
+  levels,
+  plugins: import.meta.env.DEV
+    ? [reduxDevtools({ name: 'shop', maxAge: 100, mask: ['model.card.number'] })]
+    : [],
+});
+```
+
+_Source: src/devtools/redux-devtools.ts_
+
+### ReduxDevtoolsOptions
+
+**Kind:** `interface`
+
+Настройки {@link reduxDevtools}.
+
+**Signature:**
+```typescript
+export interface ReduxDevtoolsOptions {
+  /** Имя приложения в списке экземпляров расширения. По умолчанию его выбирает расширение. */
+  readonly name?: string;
+  /**
+   * Сколько состояний держит журнал, считая начальное. Старшие записи сливаются в начальное
+   * состояние — так же, как в самом расширении. По умолчанию 50.
+   */
+  readonly maxAge?: number;
+  /**
+   * Что не отправлять в расширение — на месте значения будет `'[masked]'`:
+   *
+   * - путь в состоянии через точку: `model.card.number`, `levels.profile.phone`,
+   *   `children.#1.model.token`; `*` — любой ключ или индекс: `model.users.*.password`;
+   * - аргументы команды — `уровень/команда`: `billing/pay`; `*` на месте уровня — команда с этим
+   *   именем у любого уровня.
+   *
+   * И без маски не отправляются секреты уровней (`ctx.state(…, { ssr: false })`: сессия входа) и
+   * аргументы команд `login` любого уровня — в них пароль.
+   */
+  readonly mask?: readonly string[];
+}
+```
+
+_Source: src/devtools/redux-devtools.ts_
 
 ### REFORMER_LANGUAGE
 

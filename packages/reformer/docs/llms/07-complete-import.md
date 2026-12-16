@@ -153,6 +153,12 @@ import {
 
 // Отмена правок поддерева модели — из /undo
 import { createUndo, type Undo } from '@reformer/core/undo';
+
+// Отладка приложения — из /devtools
+import {
+  reduxDevtools, // плагин Redux DevTools: команды и записи модели в журнале, перемотка app.hydrate
+  inspectApp, // обзор: жизненный цикл, уровни с зависимостями и значениями, дети
+} from '@reformer/core/devtools';
 ```
 
 ### Форма данных — `interface` или `type`

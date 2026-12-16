@@ -37,6 +37,7 @@ import * as permissions from '../../src/permissions/index';
 import * as auth from '../../src/auth/index';
 import * as router from '../../src/router/index';
 import * as app from '../../src/app/index';
+import * as devtools from '../../src/devtools/index';
 import * as persistEntry from '../../src/persist/index';
 import * as undo from '../../src/undo/index';
 import * as behaviors from '../../src/form/behaviors/index';
@@ -129,6 +130,11 @@ const ENTRIES: Readonly<Record<string, Entry>> = {
     source: 'src/undo/index.ts',
     module: undo,
     load: () => import('../../src/undo/index'),
+  },
+  './devtools': {
+    source: 'src/devtools/index.ts',
+    module: devtools,
+    load: () => import('../../src/devtools/index'),
   },
   './behaviors': {
     source: 'src/form/behaviors/index.ts',
