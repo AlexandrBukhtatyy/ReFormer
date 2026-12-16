@@ -10,7 +10,7 @@
 
 import type { Store } from '../model/scope';
 import { canReadNodeEnvironment } from '../runtime-environment';
-import { buildLevel, markCommand, type LevelContext } from './context';
+import { buildLevel, COMMAND_MARK, type LevelContext } from './context';
 import { resolveEnv, type AppEnv } from './env';
 import { tokenOf, type DepsMap, type ResolvedDeps, type Token } from './token';
 
@@ -226,17 +226,15 @@ export function createLevel<F extends object>(
  */
 export function attachDispose<F>(face: F, teardown: () => void): Store<F & object> {
   const own = (face as { dispose?: unknown }).dispose;
-  Object.defineProperty(face, 'dispose', {
-    configurable: true,
-    writable: true,
-    // Команда: привязки фреймворков отдают `dispose` как есть и не подписывают на него компонент.
-    value: markCommand((): void => {
-      try {
-        if (typeof own === 'function') own.call(face);
-      } finally {
-        teardown();
-      }
-    }),
-  });
+  const dispose = (): void => {
+    try {
+      if (typeof own === 'function') own.call(face);
+    } finally {
+      teardown();
+    }
+  };
+  // Команда: привязки фреймворков отдают `dispose` как есть и не подписывают на него компонент.
+  Object.defineProperty(dispose, COMMAND_MARK, { value: true });
+  Object.defineProperty(face, 'dispose', { configurable: true, writable: true, value: dispose });
   return face as Store<F & object>;
 }

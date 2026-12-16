@@ -384,21 +384,12 @@ export interface StateEntry {
 
 /**
  * Метка команды уровня ({@link LevelContext.command}) — общая для копий ядра (`Symbol.for`):
- * привязки фреймворков узнают по ней команды лица и не подписывают на них компонент.
- */
-const COMMAND_MARK = Symbol.for('reformer.command');
-
-/**
- * Пометить функцию лица командой: привязки фреймворков отдают её как есть и не подписывают на
- * неё компонент. Метка не перечисляется и вызов не меняет.
+ * привязки фреймворков узнают по ней команды лица и не подписывают на них компонент. Ею же помечен
+ * `dispose`, который хозяин уровня добавляет лицу (`attachDispose`).
  *
- * @param fn - Команда.
- * @returns Та же функция.
  * @internal
  */
-export function markCommand<T extends (...args: never[]) => unknown>(fn: T): T {
-  return Object.defineProperty(fn, COMMAND_MARK, { value: true });
-}
+export const COMMAND_MARK = Symbol.for('reformer.command');
 
 /**
  * Записать значение из снимка: `undefined` после `parse` — значение не годится.
@@ -591,7 +582,7 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
       };
       // Метка команды: привязки фреймворков отдают команды как есть, а чтение другой функции
       // лица (`t`, `can`) подписывает компонент на лицо целиком.
-      return markCommand(call);
+      return Object.defineProperty(call, COMMAND_MARK, { value: true });
     },
     target(target, read, fallback) {
       context.onStart(() => {
