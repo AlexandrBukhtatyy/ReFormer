@@ -77,6 +77,24 @@ describe('webStorage — localStorage в JSON', () => {
     expect(webStorage().set('k', 1)).toBeUndefined();
   });
 
+  it('отказ записи, который не ждут, не даёт необработанного отклонения', async () => {
+    const broken = {
+      getItem: () => null,
+      setItem: () => {
+        throw new DOMException('quota', 'QuotaExceededError');
+      },
+    } as unknown as Storage;
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      void webStorage(broken).set('k', 1); // прямой вызов без ожидания — как до промиса отказа
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
   it('remove удаляет ключ; у пустого хранилища — ничего', () => {
     const storage = webStorage();
     storage.set('k', 1);
