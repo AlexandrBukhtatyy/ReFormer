@@ -10,7 +10,7 @@
 
 import type { Store } from '../model/scope';
 import { canReadNodeEnvironment } from '../runtime-environment';
-import { buildLevel, type LevelContext } from './context';
+import { buildLevel, markCommand, type LevelContext } from './context';
 import { resolveEnv, type AppEnv } from './env';
 import { tokenOf, type DepsMap, type ResolvedDeps, type Token } from './token';
 
@@ -216,7 +216,7 @@ export function createLevel<F extends object>(
 /**
  * Добавить лицу уровня `dispose()`: своё `dispose` лица вызывается первым, затем `teardown` —
  * как у `createStore`. Не перечисляется (по умолчанию `defineProperty`): лицо раскладывают и
- * сравнивают без `dispose`.
+ * сравнивают без `dispose`. Помечен командой, как функции `ctx.command`.
  *
  * @param face - Лицо уровня.
  * @param teardown - Снятие уровня хозяином.
@@ -229,13 +229,14 @@ export function attachDispose<F>(face: F, teardown: () => void): Store<F & objec
   Object.defineProperty(face, 'dispose', {
     configurable: true,
     writable: true,
-    value: (): void => {
+    // Команда: привязки фреймворков отдают `dispose` как есть и не подписывают на него компонент.
+    value: markCommand((): void => {
       try {
         if (typeof own === 'function') own.call(face);
       } finally {
         teardown();
       }
-    },
+    }),
   });
   return face as Store<F & object>;
 }

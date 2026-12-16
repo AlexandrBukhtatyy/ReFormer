@@ -496,5 +496,9 @@ describe('команды уровня — метка для привязок ф�
     // Метка не меняет вызов и не перечисляется.
     expect(app.counter.add()).toBe(1);
     expect(Object.keys(app.counter.add)).toEqual([]);
+    // dispose, который хозяин добавляет лицу, — тоже команда: и у подготовленного уровня.
+    const prepared = app.prepare(counter());
+    expect((prepared.face.dispose as unknown as Record<symbol, unknown>)[mark]).toBe(true);
+    expect((app.create(counter()).dispose as unknown as Record<symbol, unknown>)[mark]).toBe(true);
   });
 });

@@ -389,6 +389,18 @@ export interface StateEntry {
 const COMMAND_MARK = Symbol.for('reformer.command');
 
 /**
+ * Пометить функцию лица командой: привязки фреймворков отдают её как есть и не подписывают на
+ * неё компонент. Метка не перечисляется и вызов не меняет.
+ *
+ * @param fn - Команда.
+ * @returns Та же функция.
+ * @internal
+ */
+export function markCommand<T extends (...args: never[]) => unknown>(fn: T): T {
+  return Object.defineProperty(fn, COMMAND_MARK, { value: true });
+}
+
+/**
  * Записать значение из снимка: `undefined` после `parse` — значение не годится.
  *
  * @internal
@@ -579,7 +591,7 @@ export function buildLevel<F>(spec: LevelSpec<F>, host: LevelHost): LevelInstanc
       };
       // Метка команды: привязки фреймворков отдают команды как есть, а чтение другой функции
       // лица (`t`, `can`) подписывает компонент на лицо целиком.
-      return Object.defineProperty(call, COMMAND_MARK, { value: true });
+      return markCommand(call);
     },
     target(target, read, fallback) {
       context.onStart(() => {

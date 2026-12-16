@@ -220,6 +220,23 @@ describe('useLevel — значения лица и подписка по про
     expect(reader.renders()).toBe(before.reader + 2);
   });
 
+  it('dispose лица — команда: чтение не подписывает ни у локального уровня, ни у createLevel', () => {
+    const app = createPrefApp();
+    const local = app.create(prefLevel()({}));
+    const free = createLevel(prefLevel()({}));
+    const hooks = [local, free].map((face) =>
+      renderHookCounting(() => useLevel(face).dispose, { wrapper: withApp(app) })
+    );
+    expect(hooks.map((hook) => hook.result.current)).toEqual([local.dispose, free.dispose]);
+    const before = hooks.map((hook) => hook.renders());
+    act(() => {
+      local.setMode('dark');
+      free.setMode('dark');
+    });
+    expect(hooks.map((hook) => hook.renders())).toEqual(before);
+    free.dispose();
+  });
+
   it('вид стабилен, пока прочитанное не сменилось; другое лицо — новая подписка', () => {
     const first = createLevel(prefLevel()({}));
     const second = createLevel(prefLevel()({ restore: 'dark' }));
