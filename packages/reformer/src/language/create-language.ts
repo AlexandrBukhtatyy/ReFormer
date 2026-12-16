@@ -38,6 +38,7 @@ import {
   type LanguageTarget,
   type TextDirection,
 } from './adapters';
+import { LanguageToken } from './token';
 import { canReadNodeEnvironment } from '../runtime-environment';
 
 /**
@@ -173,17 +174,19 @@ export interface Language {
  *   сервер, до этого не перезаписывается.
  * - В снимок попадает запрошенный язык своего сигнала; язык в поле модели берётся из модели.
  * - Команды: `set`, `retry`, `extend`, `initial` (начальный язык), `restore` (из хранилища).
+ * - Ключ — ключ {@link LanguageToken}: зависимость по токену находит этот уровень, а код уровня
+ *   в бандл зависимого уровня не попадает.
  *
  * @example
  * ```typescript
  * import { computed } from '@reformer/core/signals';
  * import { createLevel, defineLevel } from '@reformer/core/app';
- * import { languageLevel } from '@reformer/core/language';
+ * import { LanguageToken, languageLevel } from '@reformer/core/language';
  *
- * // Уровень, который говорит языком приложения: зависимость — определение уровня языка.
+ * // Уровень, который говорит языком приложения: зависимость — токен уровня языка.
  * const greetingLevel = defineLevel({
  *   id: 'acme/greeting@1',
- *   deps: { language: languageLevel },
+ *   deps: { language: LanguageToken },
  *   setup: (ctx) => ({ text: computed(() => ctx.deps.language.t('greeting')) }),
  * });
  *
@@ -195,7 +198,7 @@ export interface Language {
  * @group Language
  */
 export const languageLevel = defineLevel({
-  id: 'reformer/language@1',
+  id: LanguageToken.id,
   singleton: true,
   setup(ctx, options: LanguageOptions): Omit<Language, 'dispose'> {
     const fallback = options.fallback ?? 'en';

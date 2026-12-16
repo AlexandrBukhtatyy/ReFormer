@@ -7,6 +7,8 @@
  *   из `/i18n`).
  * - `languageLevel(options)` — то же определением уровня (`@reformer/core/app`): для приложения
  *   и зависимостей других уровней; `createLanguage` — оно же вне приложения.
+ * - `LanguageToken` — токен уровня языка (ключ `reformer/language@1`): зависимость других уровней
+ *   и микрофронтендов (`optional(LanguageToken)`) без кода уровня.
  * - Адаптеры: `browserLanguage` (язык браузера), `documentLang` (`<html lang dir>`),
  *   `textDirection`.
  * - Хранилище выбора: `webStorage()` и тип `StorageAdapter`.
@@ -20,6 +22,7 @@
 
 export { createLanguage, languageLevel } from './create-language';
 export type { Language, LanguageOptions } from './create-language';
+export { LanguageToken } from './token';
 export { browserLanguage, documentLang, textDirection } from './adapters';
 export type { LanguageTarget, TextDirection } from './adapters';
 export { webStorage } from '../levels/storage';

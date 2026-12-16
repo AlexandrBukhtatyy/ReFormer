@@ -16,6 +16,8 @@
 - `languageLevel(options)` — тот же уровень определением (`@reformer/core/app`, рецепт
   `47-custom-level.md`): для приложения и зависимостей других уровней. `createLanguage(options)` —
   это `createLevel(languageLevel(options))`: уровень вне приложения, собран и сразу запущен.
+- `LanguageToken` — токен уровня языка с тем же ключом, что у `languageLevel`: зависимость других
+  уровней (`optional(LanguageToken)`) и микрофронтендов без кода уровня в их бандле.
 
 ## API
 
@@ -35,6 +37,7 @@ createLanguage({
 // lang, code, locale, i18n, pending, error, status, dir, t, set, retry, extend, dispose
 
 languageLevel(options): LevelSpec; // то же для createLevel и приложения; id 'reformer/language@1'
+LanguageToken; // токен уровня языка: ключ 'reformer/language@1', лицо — Language без dispose
 ```
 
 `status` — `'loading'` (первой локали ещё нет), `'ready'` (локаль на экране; смена языка идёт поверх
@@ -114,11 +117,12 @@ await app.language.set('en'); // промис — язык показан
 ```typescript
 import { computed } from '@reformer/core/signals';
 import { createLevel, defineLevel } from '@reformer/core/app';
-import { languageLevel } from '@reformer/core/language';
+import { LanguageToken, languageLevel } from '@reformer/core/language';
 
+// Зависимость — токен, а не определение: код уровня языка не попадает в бандл уровня.
 const greetingLevel = defineLevel({
   id: 'acme/greeting@1',
-  deps: { language: languageLevel }, // определение уровня — токен зависимости
+  deps: { language: LanguageToken }, // optional(LanguageToken) — если языка может не быть
   setup: (ctx) => ({ text: computed(() => ctx.deps.language.t('greeting')) }),
 });
 

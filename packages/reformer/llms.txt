@@ -9176,6 +9176,8 @@ onServer.system.value; // 'light'
 - `languageLevel(options)` — тот же уровень определением (`@reformer/core/app`, рецепт
   `47-custom-level.md`): для приложения и зависимостей других уровней. `createLanguage(options)` —
   это `createLevel(languageLevel(options))`: уровень вне приложения, собран и сразу запущен.
+- `LanguageToken` — токен уровня языка с тем же ключом, что у `languageLevel`: зависимость других
+  уровней (`optional(LanguageToken)`) и микрофронтендов без кода уровня в их бандле.
 
 ## 142. API
 
@@ -9195,6 +9197,7 @@ createLanguage({
 // lang, code, locale, i18n, pending, error, status, dir, t, set, retry, extend, dispose
 
 languageLevel(options): LevelSpec; // то же для createLevel и приложения; id 'reformer/language@1'
+LanguageToken; // токен уровня языка: ключ 'reformer/language@1', лицо — Language без dispose
 ```
 
 `status` — `'loading'` (первой локали ещё нет), `'ready'` (локаль на экране; смена языка идёт поверх
@@ -9274,11 +9277,12 @@ await app.language.set('en'); // промис — язык показан
 ```typescript
 import { computed } from '@reformer/core/signals';
 import { createLevel, defineLevel } from '@reformer/core/app';
-import { languageLevel } from '@reformer/core/language';
+import { LanguageToken, languageLevel } from '@reformer/core/language';
 
+// Зависимость — токен, а не определение: код уровня языка не попадает в бандл уровня.
 const greetingLevel = defineLevel({
   id: 'acme/greeting@1',
-  deps: { language: languageLevel }, // определение уровня — токен зависимости
+  deps: { language: LanguageToken }, // optional(LanguageToken) — если языка может не быть
   setup: (ctx) => ({ text: computed(() => ctx.deps.language.t('greeting')) }),
 });
 
@@ -17922,6 +17926,8 @@ _Source: src/language/create-language.ts_
   сервер, до этого не перезаписывается.
 - В снимок попадает запрошенный язык своего сигнала; язык в поле модели берётся из модели.
 - Команды: `set`, `retry`, `extend`, `initial` (начальный язык), `restore` (из хранилища).
+- Ключ — ключ {@link LanguageToken}: зависимость по токену находит этот уровень, а код уровня
+  в бандл зависимого уровня не попадает.
 
 **Signature:**
 ```typescript
@@ -17933,12 +17939,12 @@ export const languageLevel
 ```typescript
 import { computed } from '@reformer/core/signals';
 import { createLevel, defineLevel } from '@reformer/core/app';
-import { languageLevel } from '@reformer/core/language';
+import { LanguageToken, languageLevel } from '@reformer/core/language';
 
-// Уровень, который говорит языком приложения: зависимость — определение уровня языка.
+// Уровень, который говорит языком приложения: зависимость — токен уровня языка.
 const greetingLevel = defineLevel({
   id: 'acme/greeting@1',
-  deps: { language: languageLevel },
+  deps: { language: LanguageToken },
   setup: (ctx) => ({ text: computed(() => ctx.deps.language.t('greeting')) }),
 });
 
@@ -18011,6 +18017,40 @@ export interface LanguageTarget {
 ```
 
 _Source: src/language/adapters.ts_
+
+### LanguageToken
+
+**Kind:** `const`
+
+Токен уровня языка: ключ `reformer/language@1`, лицо — уровень языка без `dispose` (уровень
+в приложении снимает контейнер).
+
+Ключ токена — ключ определения `languageLevel`, поэтому зависимость по токену находит уровень
+языка приложения. Нужен уровням, которые говорят языком приложения (уведомления, таблица), и
+микрофронтендам: зависимость по ключу находит язык хоста, не вшивая код уровня в бандл.
+
+**Signature:**
+```typescript
+export const LanguageToken: Token<Omit<Language, 'dispose'>>
+```
+
+**Examples:**
+
+```typescript
+import { computed } from '@reformer/core/signals';
+import { defineLevel, optional } from '@reformer/core/app';
+import { LanguageToken } from '@reformer/core/language';
+
+const greetingLevel = defineLevel({
+  id: 'acme/greeting@1',
+  deps: { language: optional(LanguageToken) },
+  setup: (ctx) => ({
+    text: computed(() => ctx.deps.language?.t('greeting') ?? 'Hello'),
+  }),
+});
+```
+
+_Source: src/language/token.ts_
 
 ### LevelContext
 

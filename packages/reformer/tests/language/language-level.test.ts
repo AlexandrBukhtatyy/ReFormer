@@ -17,15 +17,18 @@ import { createLocaleLoader } from '../../src/i18n/loader';
 import type { FormLocale } from '../../src/i18n/locale';
 import type { LocaleLoad } from '../../src/i18n/locale-store';
 import { buildLevel } from '../../src/levels/context';
+import { createApp } from '../../src/app/create-app';
 import { createLevel, defineLevel } from '../../src/levels/define-level';
 import { resolveEnv, type AppEnv } from '../../src/levels/env';
 import { hydrateLevel, levelReady, settleLevel, snapshotLevel } from '../../src/levels/host';
 import type { StorageAdapter } from '../../src/levels/storage';
+import { optional } from '../../src/levels/token';
 import { commandTracer, type CommandEvent } from '../../src/levels/trace';
 import {
   createLanguage,
   documentLang,
   languageLevel,
+  LanguageToken,
   webStorage,
   type LanguageOptions,
 } from '../../src/language/index';
@@ -572,6 +575,34 @@ describe('languageLevel — команды и зависимости', () => {
     expect(greeting.text.value).toBe('Profile');
     greeting.dispose();
     language.dispose();
+  });
+
+  it('LanguageToken — ключ определения: зависимость по токену находит язык приложения', async () => {
+    expect(LanguageToken).toEqual({ id: languageLevel.id });
+    expect(Object.isFrozen(LanguageToken)).toBe(true);
+    const titleLevel = defineLevel({
+      id: 'test/title@1',
+      deps: { language: optional(LanguageToken) },
+      setup: (ctx) => ({ text: computed(() => ctx.deps.language?.t('app.title') ?? 'Title') }),
+    });
+    const app = createApp({
+      levels: () => ({
+        language: languageLevel({ load: instant({ ru: RU, en: EN }), initial: 'ru', detect: null }),
+        title: titleLevel(),
+      }),
+    });
+    await app.ready;
+    expect(app.title.text.value).toBe('Профиль');
+    await app.language.set('en');
+    expect(app.title.text.value).toBe('Profile');
+    expect(app.get(LanguageToken)).toBe(app.language);
+    app.dispose();
+
+    // Без уровня языка необязательная зависимость — undefined.
+    const alone = createApp({ levels: () => ({ title: titleLevel() }) });
+    expect(alone.title.text.value).toBe('Title');
+    expect(alone.get(LanguageToken)).toBeUndefined();
+    alone.dispose();
   });
 
   it('set внутри эффекта не подписывает эффект на то, что читает загрузчик', () => {

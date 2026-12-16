@@ -265,6 +265,7 @@ exports[`public API — входы сабпатов > PA-02 · ./language — и
   "Language": "тип",
   "LanguageOptions": "тип",
   "LanguageTarget": "тип",
+  "LanguageToken": "объект, заморожен",
   "StorageAdapter": "тип",
   "TextDirection": "тип",
   "browserLanguage": "функция",
