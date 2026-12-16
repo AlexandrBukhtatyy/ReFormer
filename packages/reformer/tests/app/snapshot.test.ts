@@ -19,6 +19,7 @@ import { defineLevel } from '../../src/levels/define-level';
 import { persistSignal } from '../../src/levels/persist-signal';
 import type { StorageAdapter } from '../../src/levels/storage';
 import { watchField } from '../../src/model/behaviors-value';
+import { arrayOf, nullable, opaque } from '../../src/model/model-nodes';
 import { runOutsideEffect } from '../../src/model/safe-effect';
 import { createForm } from '../../src/form/form-bundle';
 import { resourceLevel } from '../../src/resource/resource';
@@ -320,5 +321,91 @@ describe('hydrate — живая гидратация', () => {
     });
     expect(() => app.hydrate(broken)).toThrow('битый снимок');
     expect(context?.replaying).toBe(false);
+  });
+});
+
+describe('снимок модели с ключевым массивом и пометками', () => {
+  interface Row {
+    id: number;
+    title: string;
+  }
+  /** Начальное значение модели: поле «группа или null», лист opaque, ключевой массив. */
+  const initial = () => ({
+    owner: nullable(() => ({ name: '' })),
+    endpoint: opaque(new URL('https://api.example.com')),
+    rows: arrayOf((): Row => ({ id: 0, title: '' }), [], { key: 'id' }),
+  });
+
+  it('snapshot → initialState: вид узлов прежний, точка отсчёта — снимок', () => {
+    const server = createApp({ model: initial(), start: 'manual' });
+    const backup = new URL('https://backup.example.com');
+    server.model.owner = { name: 'Ann' };
+    server.model.endpoint = backup;
+    server.model.$.rows.value = [
+      { id: 1, title: 'a' },
+      { id: 2, title: 'b' },
+    ];
+
+    const client = createApp({
+      model: initial(),
+      initialState: server.snapshot(),
+      start: 'manual',
+    });
+    const owner = client.model.$.owner as unknown as { name?: { value: string } };
+
+    expect({
+      value: client.model.get(),
+      ownerField: owner.name?.value,
+      endpoint: client.model.endpoint === backup,
+      dirty: client.model.isDirty(),
+    }).toEqual({
+      value: {
+        owner: { name: 'Ann' },
+        endpoint: backup,
+        rows: [
+          { id: 1, title: 'a' },
+          { id: 2, title: 'b' },
+        ],
+      },
+      ownerField: 'Ann',
+      endpoint: true,
+      dirty: false,
+    });
+  });
+
+  it('hydrate ключевого массива сохраняет строки по ключу; null в поле nullable снимает группу', () => {
+    const app = createApp({ model: initial(), start: 'manual' });
+    app.model.owner = { name: 'Ann' };
+    app.model.$.rows.value = [
+      { id: 1, title: 'a' },
+      { id: 2, title: 'b' },
+    ];
+    const second = app.model.$.rows[1];
+
+    app.hydrate({
+      v: 1,
+      model: {
+        owner: null,
+        rows: [
+          { id: 2, title: 'b2' },
+          { id: 1, title: 'a' },
+        ],
+      },
+    });
+
+    expect({
+      kept: app.model.$.rows[0] === second,
+      owner: app.model.owner,
+      ownerFields: Object.keys(app.model.$.owner),
+      rows: app.model.get().rows,
+    }).toEqual({
+      kept: true,
+      owner: null,
+      ownerFields: [],
+      rows: [
+        { id: 2, title: 'b2' },
+        { id: 1, title: 'a' },
+      ],
+    });
   });
 });
