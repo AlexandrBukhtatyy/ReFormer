@@ -193,20 +193,32 @@ function setupAuth(ctx: LevelContext<unknown>, options: AuthOptions): AuthState 
   let broadcast: ((message: string) => void) | undefined;
 
   const call = (abort: AbortSignal): AuthCall => ({ signal: abort, fetch: env.fetch });
-  const track = <R>(task: Promise<R>): Promise<R> => {
-    const promise = task.finally(() => {
+  /**
+   * Учесть операцию в `pending` и ожидании `app.settled()`. Отменённая операция уже ничего не
+   * меняет и выбывает сразу — даже если транспорт не слушает сигнал отмены и ещё не ответил.
+   */
+  const track = <R>(task: Promise<R>, abort?: AbortSignal): Promise<R> => {
+    const leave = (): void => {
       running.delete(promise);
       busy.value = running.size;
-    });
+    };
+    const promise = task.finally(leave);
     running.add(promise);
     busy.value = running.size;
+    abort?.addEventListener('abort', leave);
     return promise;
   };
   ctx.settle(() => (running.size > 0 ? Promise.allSettled(running) : undefined));
 
-  /** Пользователь ответа, а если его нет — от `transport.user`; без него — `undefined`. */
+  /**
+   * Пользователь ответа, а если его нет — от `transport.user`; без него и после отмены —
+   * `undefined`: ответ отменённой операции уже ничего не меняет, лишний запрос не нужен.
+   */
   const identify = async (result: AuthResult, abort: AbortSignal): Promise<unknown> =>
-    result.user ?? (transport.user && (await transport.user(result.session, call(abort))));
+    result.user ??
+    (transport.user && !abort.aborted
+      ? await transport.user(result.session, call(abort))
+      : undefined);
   /** Вошёл: сессия, пользователь (`undefined` — прежний) и статус — одной записью. */
   const signIn = (result: AuthResult, who: unknown): void =>
     batch(() => {
@@ -229,7 +241,8 @@ function setupAuth(ctx: LevelContext<unknown>, options: AuthOptions): AuthState 
           if (!abort.aborted) fail(reason);
           return false;
         }
-      })()
+      })(),
+      abort
     )
   );
   /** Отменить идущие вход, восстановление и обновление: их ответ уже ничего не меняет. */
@@ -261,6 +274,9 @@ function setupAuth(ctx: LevelContext<unknown>, options: AuthOptions): AuthState 
 
   const restore = ctx.command('restore', (): Promise<void> => {
     const abort = begin();
+    // Отменённое восстановление (вход, выход, снятие) уже ничего не решает: `ready` и `fetch` не
+    // ждут ответа транспорта, который не слушает сигнал отмены.
+    abort.addEventListener('abort', done);
     return track(
       (async () => {
         try {
@@ -272,7 +288,8 @@ function setupAuth(ctx: LevelContext<unknown>, options: AuthOptions): AuthState 
         } catch (reason) {
           if (!abort.aborted) fail(reason);
         }
-      })()
+      })(),
+      abort
     ).finally(done);
   });
   // Сессия кончилась без участия пользователя: выход в другой вкладке, 401 или срок сессии без
@@ -362,7 +379,8 @@ function setupAuth(ctx: LevelContext<unknown>, options: AuthOptions): AuthState 
             });
             throw reason;
           }
-        })()
+        })(),
+        abort
       );
     }),
     logout: ctx.command('logout', (): Promise<void> => {

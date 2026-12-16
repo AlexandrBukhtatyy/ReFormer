@@ -391,20 +391,51 @@ describe('auth — гонки операций', () => {
     level.dispose();
   });
 
-  it('вход во время восстановления прерывает восстановление; ready выполняется', async () => {
+  it('вход во время восстановления прерывает его; ready и pending не ждут ответа транспорта', async () => {
     const manual = manualTransport({ restore: true });
-    const level = auth({ transport: manual.transport });
+    const net = fakeFetch();
+    const level = auth({ transport: manual.transport }, { fetch: net.fetch });
     const restoreCall = manual.calls[0]!.args[0] as { signal: AbortSignal };
     const login = level.login(CREDENTIALS);
     expect(restoreCall.signal.aborted).toBe(true);
-    manual.restore[0]!.resolve({ session: sessionOf('restored'), user: BOB });
+    // Транспорт не слушает сигнал отмены и молчит, а ready уже выполнен.
     await level.ready;
     expect(level.status.value).toBe('authenticating');
+    expect(level.pending.value).toBe(true);
 
     manual.login[0]!.resolve({ session: sessionOf('a1'), user: ANN });
     await login;
     expect(level.user.value).toEqual(ANN);
     expect(level.session.value).toEqual(sessionOf('a1'));
+    expect(level.pending.value).toBe(false);
+    // Запрос не ждёт отменённого восстановления и уходит с сессией входа.
+    await level.fetch('/api/orders');
+    expect(net.requests[0]!.headers.get('Authorization')).toBe('Bearer a1');
+
+    // Поздний ответ отменённого восстановления ничего не меняет.
+    manual.restore[0]!.resolve({ session: sessionOf('restored'), user: BOB });
+    await flushMicrotasks();
+    expect(level.user.value).toEqual(ANN);
+    level.dispose();
+  });
+
+  it('отменённая операция не спрашивает transport.user', async () => {
+    const manual = manualTransport({ restore: true });
+    const user = vi.fn(async () => ANN);
+    manual.transport.user = user;
+    const level = auth({ transport: manual.transport });
+    const login = level.login(CREDENTIALS);
+    // Восстановление отменено входом, его ответ — без пользователя.
+    manual.restore[0]!.resolve({ session: sessionOf('restored') });
+    await flushMicrotasks();
+    expect(user).not.toHaveBeenCalled();
+
+    // Вход отменён выходом, ответ — тоже без пользователя.
+    void level.logout();
+    manual.login[0]!.resolve({ session: sessionOf('a1') });
+    await login;
+    expect(user).not.toHaveBeenCalled();
+    expect(level.status.value).toBe('anonymous');
     level.dispose();
   });
 
