@@ -9,9 +9,10 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { batch, signal } from '@preact/signals-core';
+import { batch, effect, signal } from '@preact/signals-core';
 import {
   computeFrom,
+  resetWhen,
   syncFields,
   transformValue,
   watchField,
@@ -611,6 +612,53 @@ describe('createUndo — ошибки опций', () => {
     expect(() => createUndo(model.$.doc, { app: {} })).toThrow(
       /^\[@reformer\/core\] createUndo: app$/
     );
+  });
+
+  it('limit меньше 1 или не число: RangeError, в production — коротко; Infinity — без предела', () => {
+    const model = documentModel();
+    for (const limit of [Number.NaN, -1, 0]) {
+      expect(() => createUndo(model.$.doc, { limit })).toThrow(RangeError);
+    }
+    expect(() => createUndo(model.$.doc, { limit: -1 })).toThrow(/-1: нужно число шагов/);
+    expect(createUndo(model.$.doc, { limit: Infinity }).depth.value).toBe(0);
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(() => createUndo(model.$.doc, { limit: Number.NaN })).toThrow(
+      /^\[@reformer\/core\] createUndo: limit$/
+    );
+  });
+
+  it('undo внутри effect: предупреждение в разработке; записи правил эффект не подписывают', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const model = documentModel();
+    const history = createUndo(model.$.doc);
+    // Отложенная запись правила читает title через .value — в чужом эффекте она бы его подписала.
+    const stopReset = resetWhen(model.$.doc.body, () => model.doc.title === 'Сброс', {
+      resetValue: '',
+    });
+    await flushMicrotasks();
+    model.doc.title = 'Отчёт';
+    const trigger = signal(0);
+    let runs = 0;
+    const stop = effect(() => {
+      void trigger.value;
+      if (++runs > 1) history.undo();
+    });
+    trigger.value = 1;
+
+    expect(model.doc.title).toBe('Черновик');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('внутри effect или computed'));
+    model.doc.title = 'Ещё';
+    expect(runs).toBe(2); // эффект на поддерево не подписан
+
+    warn.mockClear();
+    history.undo(); // вне эффекта — без предупреждения
+    expect(warn).not.toHaveBeenCalled();
+    vi.stubEnv('NODE_ENV', 'production');
+    trigger.value = 2; // снова внутри эффекта, но в production — молча
+    expect(runs).toBe(3);
+    expect(warn).not.toHaveBeenCalled();
+    stop();
+    stopReset();
   });
 
   it("'command' без приложения: предупреждение в разработке, шаги — как 'tick'", () => {

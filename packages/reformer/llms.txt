@@ -10763,7 +10763,7 @@ saved.dispose();
 createUndo(
   target: model.$.<группа | массив | поле> | model.$ | Signal<T>,
   options?: {
-    limit?: number;                              // шагов в стеке; по умолчанию 200
+    limit?: number;                              // шагов в стеке, ≥ 1; по умолчанию 200
     coalesce?: 'tick' | 'command' | number;      // по умолчанию 'tick'; число — окно, мс
     app?: AppState;                              // приложение: команды и часы окружения
   }
@@ -10785,7 +10785,9 @@ interface Undo {
 ```
 
 Ошибки: `target` — не ручка модели и не сигнал, `app` — не приложение `createApp` этой копии ядра —
-`TypeError`. В production сообщения короткие: `createUndo: target`, `createUndo: app`.
+`TypeError`; `limit` меньше 1 или `NaN` — `RangeError` (`Infinity` — без предела). В production
+сообщения короткие: `createUndo: target`, `createUndo: app`, `createUndo: limit`. `undo()` и
+`redo()` внутри `effect` или `computed` в режиме разработки предупреждают.
 
 ## 181. Examples
 
@@ -10937,6 +10939,15 @@ const load = ctx.command('load', async () => {
 ```typescript
 // ❌ createUndo(...) в компоненте при каждом рендере — эффект и стек на каждый рендер
 // ✅ в setup уровня (снимается с уровнем) или в useMemo/onMounted с dispose() при размонтировании
+```
+
+### Отмена внутри эффекта
+
+```typescript
+// ❌ effect(() => { if (shortcut.value === 'mod+z') history.undo(); })
+//    отмена пишет модель и выполняет записи правил в чужом эффекте; эффект, читающий поддерево,
+//    сработает снова (в разработке — предупреждение)
+// ✅ onKeyDown={(event) => isUndo(event) && history.undo()} или команда уровня
 ```
 
 ## 183. See also
@@ -22031,6 +22042,11 @@ export interface Undo {
   /**
    * Отменить последний шаг: вернуть поддерево к состоянию до него.
    *
+   * Вызывайте из обработчика события, команды или кода приложения, а не внутри `effect` и
+   * `computed`: отмена пишет модель и выполняет отложенные записи правил. Внутри эффекта она
+   * работает, но эффект, который сам читает поддерево, сработает на её запись снова; в режиме
+   * разработки такой вызов предупреждает. То же — для {@link Undo.redo}.
+   *
    * @returns `false` — отменять нечего.
    */
   undo(): boolean;
@@ -22104,7 +22120,10 @@ _Source: src/undo/create-undo.ts_
 **Signature:**
 ```typescript
 export interface UndoOptions {
-  /** Сколько шагов отмены держать; самые старые вытесняются. По умолчанию — 200. */
+  /**
+   * Сколько шагов отмены держать, не меньше 1; самые старые вытесняются. По умолчанию — 200,
+   * `Infinity` — без предела.
+   */
   readonly limit?: number;
   /** Как записи складываются в шаги. По умолчанию — `'tick'`. */
   readonly coalesce?: UndoCoalesce;

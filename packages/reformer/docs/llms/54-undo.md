@@ -72,7 +72,7 @@
 createUndo(
   target: model.$.<группа | массив | поле> | model.$ | Signal<T>,
   options?: {
-    limit?: number;                              // шагов в стеке; по умолчанию 200
+    limit?: number;                              // шагов в стеке, ≥ 1; по умолчанию 200
     coalesce?: 'tick' | 'command' | number;      // по умолчанию 'tick'; число — окно, мс
     app?: AppState;                              // приложение: команды и часы окружения
   }
@@ -94,7 +94,9 @@ interface Undo {
 ```
 
 Ошибки: `target` — не ручка модели и не сигнал, `app` — не приложение `createApp` этой копии ядра —
-`TypeError`. В production сообщения короткие: `createUndo: target`, `createUndo: app`.
+`TypeError`; `limit` меньше 1 или `NaN` — `RangeError` (`Infinity` — без предела). В production
+сообщения короткие: `createUndo: target`, `createUndo: app`, `createUndo: limit`. `undo()` и
+`redo()` внутри `effect` или `computed` в режиме разработки предупреждают.
 
 ## Examples
 
@@ -246,6 +248,15 @@ const load = ctx.command('load', async () => {
 ```typescript
 // ❌ createUndo(...) в компоненте при каждом рендере — эффект и стек на каждый рендер
 // ✅ в setup уровня (снимается с уровнем) или в useMemo/onMounted с dispose() при размонтировании
+```
+
+### Отмена внутри эффекта
+
+```typescript
+// ❌ effect(() => { if (shortcut.value === 'mod+z') history.undo(); })
+//    отмена пишет модель и выполняет записи правил в чужом эффекте; эффект, читающий поддерево,
+//    сработает снова (в разработке — предупреждение)
+// ✅ onKeyDown={(event) => isUndo(event) && history.undo()} или команда уровня
 ```
 
 ## See also

@@ -17,7 +17,15 @@
  * @module undo/create-undo
  */
 
-import { batch, computed, effect, type ReadonlySignal, type Signal } from '@preact/signals-core';
+import {
+  batch,
+  computed,
+  effect,
+  signal,
+  untracked,
+  type ReadonlySignal,
+  type Signal,
+} from '@preact/signals-core';
 import { activeCommandId, appLinkOf } from '../levels/app-link';
 import type { CommandEvent } from '../levels/trace';
 import { containerNodeOf } from '../model/model-signals-proxy';
@@ -52,7 +60,10 @@ export type UndoCoalesce = 'tick' | 'command' | number;
  * @group Undo
  */
 export interface UndoOptions {
-  /** Сколько шагов отмены держать; самые старые вытесняются. По умолчанию — 200. */
+  /**
+   * Сколько шагов отмены держать, не меньше 1; самые старые вытесняются. По умолчанию — 200,
+   * `Infinity` — без предела.
+   */
   readonly limit?: number;
   /** Как записи складываются в шаги. По умолчанию — `'tick'`. */
   readonly coalesce?: UndoCoalesce;
@@ -78,6 +89,11 @@ export interface Undo {
   readonly depth: ReadonlySignal<number>;
   /**
    * Отменить последний шаг: вернуть поддерево к состоянию до него.
+   *
+   * Вызывайте из обработчика события, команды или кода приложения, а не внутри `effect` и
+   * `computed`: отмена пишет модель и выполняет отложенные записи правил. Внутри эффекта она
+   * работает, но эффект, который сам читает поддерево, сработает на её запись снова; в режиме
+   * разработки такой вызов предупреждает. То же — для {@link Undo.redo}.
    *
    * @returns `false` — отменять нечего.
    */
@@ -127,6 +143,17 @@ interface Step {
 const DEFAULT_LIMIT = 200;
 
 /**
+ * Идёт ли сейчас эффект или отслеживаемый `computed`: чтение сигнала там подписывает читающего, и
+ * сигнал узнаёт о первом подписчике (`watched`). Только для предупреждения в разработке: пробный
+ * сигнал остаётся в зависимостях эффекта до его следующего прогона.
+ */
+function insideTracking(): boolean {
+  let tracked = false;
+  void signal(0, { watched: () => (tracked = true) }).value;
+  return tracked;
+}
+
+/**
  * Отмена правок поддерева модели: стек снимков с отменой, возвратом и схлопыванием записей в шаги.
  *
  * - **Поддерево** — ручка модели: `model.$.<группа>`, `model.$.<массив>`, поле `nullable`, вся
@@ -158,6 +185,7 @@ const DEFAULT_LIMIT = 200;
  * @param options - Глубина, схлопывание и приложение.
  * @returns Отмена: стек и управление.
  * @throws `TypeError` — `target` не ручка модели и не сигнал; `app` — не приложение `createApp`.
+ *   `RangeError` — `limit` меньше 1 или не число.
  *
  * @example
  * ```typescript
@@ -192,6 +220,15 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
         'model.$.<массив> или model.$ целиком (не значение model.<поле>).';
     }
     throw new TypeError(`[@reformer/core] ${message}`);
+  }
+  // NaN и отрицательный предел ломали стек молча: сравнение с NaN ложно — стек без предела, а с
+  // отрицательным истинно всегда — стек пуст.
+  if (!(limit >= 1)) {
+    let message = 'createUndo: limit';
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      message += ` — ${String(limit)}: нужно число шагов не меньше 1 (Infinity — без предела).`;
+    }
+    throw new RangeError(`[@reformer/core] ${message}`);
   }
   const link = appLinkOf(app);
   if (app !== undefined && !link) {
@@ -310,29 +347,45 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
    * (реакции правил модели на последнюю правку), выполняются сразу и входят в последний шаг.
    * Поставленные самим восстановлением — тоже сразу и на паузе: иначе они пришли бы на микротаске
    * новым шагом и обрезали бы возврат.
+   *
+   * Всё — вне отслеживания: вызванная внутри эффекта отмена выполняет записи правил в его стеке, и
+   * сигналы, которые они читают, подписали бы этот эффект.
    */
   const move = (from: Step[], to: Step[]): boolean => {
     if (!live) return false;
-    flushDeferredWrites();
-    // Запись внутри незакрытого `batch` отмена ещё не видела: сначала она — шагом.
-    catchUp();
-    const step = from.pop();
-    if (!step) return false;
-    const before = current;
-    paused++;
-    try {
-      write(step.value);
-      flushDeferredWrites();
-    } finally {
-      paused--;
+    if (
+      /* @__PURE__ */ canReadNodeEnvironment() &&
+      process.env.NODE_ENV !== 'production' &&
+      insideTracking()
+    ) {
+      console.warn(
+        '[@reformer/core] createUndo: undo() или redo() внутри effect или computed — отмена пишет ' +
+          'модель и выполняет записи правил в чужом эффекте, а эффект, читающий поддерево, ' +
+          'сработает снова. Вызывайте из обработчика события или команды.'
+      );
     }
-    // Внутри внешнего `batch` эффект отмены сработает позже: значение он увидит уже прежним.
-    current = source.peek();
-    span = writeSpan();
-    to.push({ value: before, key: undefined });
-    closeTop();
-    sync();
-    return true;
+    return untracked(() => {
+      flushDeferredWrites();
+      // Запись внутри незакрытого `batch` отмена ещё не видела: сначала она — шагом.
+      catchUp();
+      const step = from.pop();
+      if (!step) return false;
+      const before = current;
+      paused++;
+      try {
+        write(step.value);
+        flushDeferredWrites();
+      } finally {
+        paused--;
+      }
+      // Внутри внешнего `batch` эффект отмены сработает позже: значение он увидит уже прежним.
+      current = source.peek();
+      span = writeSpan();
+      to.push({ value: before, key: undefined });
+      closeTop();
+      sync();
+      return true;
+    });
   };
 
   const stop = effect(() => observe(source.value));
