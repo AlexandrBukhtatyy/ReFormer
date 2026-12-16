@@ -192,9 +192,10 @@ function parentOf(parent: AppApi): AppRecord {
  *   копированием — на сервере нет общих ссылок), затем модель фиксирует точку отсчёта
  *   (`form.reset()` не стирает загруженное), затем уровни читают своё состояние из снимка.
  * - **Жизненный цикл.** На сервере (`env.ssr`) уровни сразу начинают первую загрузку
- *   (`await app.ready`). На клиенте без снимка приложение стартует само (`start: 'auto'`), со
- *   снимком — после монтирования, когда провайдер вызовет `app.start()`: до старта значения
- *   сигналов совпадают с серверными, и первый рендер гидратации не расходится с HTML.
+ *   (`await app.settled({ timeout })`). На клиенте без снимка приложение стартует само
+ *   (`start: 'auto'`), со снимком — после монтирования, когда провайдер вызовет `app.start()`: до
+ *   старта значения сигналов совпадают с серверными, и первый рендер гидратации не расходится с
+ *   HTML.
  * - **Дочернее приложение** (`parent`) — микрофронтенд со своим приложением: окружение — родителя
  *   (незаданные поля), зависимости — свои, затем родителя; уровни родителя ребёнок не снимает.
  *
@@ -556,22 +557,35 @@ export function createApp<
   /** Ключ уровня в обзоре: уровень предка — с префиксом `../` на каждый шаг вверх. */
   const shown = (link: Link | undefined): string | undefined =>
     link === undefined ? undefined : '../'.repeat(link.depth) + link.key;
+  /** Затихнуть: загрузки, отложенные записи модели и хуки `settle` — до предела раундов. */
+  const quiet = async (): Promise<void> => {
+    for (let round = 0; round < SETTLE_ROUNDS; round++) {
+      await whenReady();
+      const pending: PromiseLike<unknown>[] = [];
+      const writes = deferredWritesSettled();
+      if (writes) pending.push(writes);
+      for (const level of all()) pending.push(...settleLevel(level));
+      if (pending.length === 0) return;
+      await Promise.allSettled(pending);
+    }
+  };
 
   const app = {
     model,
     get ready(): Promise<void> {
       return whenReady();
     },
-    async settled(): Promise<void> {
-      for (let round = 0; round < SETTLE_ROUNDS; round++) {
-        await whenReady();
-        const pending: PromiseLike<unknown>[] = [];
-        const writes = deferredWritesSettled();
-        if (writes) pending.push(writes);
-        for (const level of all()) pending.push(...settleLevel(level));
-        if (pending.length === 0) return;
-        await Promise.allSettled(pending);
-      }
+    settled(settleOptions: { readonly timeout?: number } = {}): Promise<void> {
+      const { timeout } = settleOptions;
+      if (timeout === undefined) return quiet();
+      return new Promise<void>((resolve) => {
+        // Висящая загрузка не вешает ответ: по таймауту ожидание отпускает, загрузка идёт дальше.
+        const cancel = env.clock.setTimeout(resolve, timeout);
+        void quiet().then(() => {
+          cancel();
+          resolve();
+        });
+      });
     },
     snapshot(snapshotOptions: { readonly for?: 'ssr' | 'devtools' } = {}): AppSnapshot {
       const purpose = snapshotOptions.for ?? 'ssr';

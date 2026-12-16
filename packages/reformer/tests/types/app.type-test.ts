@@ -8,7 +8,7 @@
  * - `app.get(token)` — лицо токена или `undefined`, `app.create(spec)` — лицо со снятием.
  * - `RegisteredApp` — тип из регистрации, без неё — общий `AppState`.
  * - Конкретное приложение годится там, где ждут `AppState` (плагины, привязки).
- * - Родитель — любое приложение; события детей типизированы.
+ * - Родитель — любое приложение; `settled` принимает только `timeout`; события детей типизированы.
  * - `singleton` определения — необязательный флаг.
  */
 
@@ -149,6 +149,9 @@ export function appTypeChecks(snapshot: AppSnapshot): void {
   createApp({ parent: empty });
   // @ts-expect-error — родитель — приложение, а не модель
   createApp({ parent: model });
+  expectTypeOf(app.settled({ timeout: 2000 })).toEqualTypeOf<Promise<void>>();
+  // @ts-expect-error — у ожидания только timeout
+  void app.settled({ rounds: 2 });
   expectTypeOf(app.inspect().children).toEqualTypeOf<readonly AppInspection[]>();
   const onEvent = (event: AppEvent): void => {
     if (event.type === 'child') expectTypeOf(event.event).toEqualTypeOf<AppEvent>();
