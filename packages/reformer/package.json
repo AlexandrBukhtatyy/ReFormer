@@ -73,6 +73,10 @@
       "types": "./dist/notifications.d.ts",
       "import": "./dist/notifications.js"
     },
+    "./permissions": {
+      "types": "./dist/permissions.d.ts",
+      "import": "./dist/permissions.js"
+    },
     "./app": {
       "types": "./dist/app.d.ts",
       "import": "./dist/app.js"

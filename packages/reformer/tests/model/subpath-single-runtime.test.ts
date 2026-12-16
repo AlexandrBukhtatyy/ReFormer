@@ -87,6 +87,7 @@ const built = existsSync(distIndex) && existsSync(distModel) && existsSync(distS
         'language',
         'table',
         'notifications',
+        'permissions',
         'app',
         'persist',
         'undo',

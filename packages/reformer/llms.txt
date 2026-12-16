@@ -53,6 +53,7 @@
 - 47-custom-level.md — Свой уровень — defineLevel, createLevel
 - 48-app.md — Приложение — createApp
 - 49-notifications.md — Уровень уведомлений — createNotifications, notificationsLevel
+- 50-permissions.md — Уровень прав — createPermissions, permissionsLevel
 - 53-persist.md — Сохранение в хранилище — persist
 - 54-undo.md — Отмена правок — createUndo
 - 57-vue-angular-bindings.md — Привязки Vue и Angular — @reformer/core/vue, @reformer/core/angular
@@ -8178,12 +8179,12 @@ await credit.submission.submit(sendApplication);
 Модель живёт и без формы. В ней держат состояние приложения: стор с реакциями и их снятием —
 `createStore` (`40-app-state-store.md`). Над той же моделью стоят готовые уровни UI: загрузка
 `resource` (`41-resource.md`), тема, язык, таблица и уведомления (`43-ui-theme.md`,
-`44-ui-language.md`, `45-data-table.md`, `49-notifications.md`), правила между ними —
-`defineBehavior` (`46-cross-level-rules.md`). Свой уровень — `defineLevel` из `@reformer/core/app`
-(`47-custom-level.md`), приложение из модели и уровней с зависимостями, стартом и снимком SSR —
-`createApp` (`48-app.md`), отмена правок поддерева модели — `createUndo` (`54-undo.md`). Настройки
-и черновики помнит `persist` из `@reformer/core/persist` (`53-persist.md`). Форма собирается над
-частью этой модели: `createForm({ model: app.user })`.
+`44-ui-language.md`, `45-data-table.md`, `49-notifications.md`), права (`50-permissions.md`),
+правила между ними — `defineBehavior` (`46-cross-level-rules.md`). Свой уровень — `defineLevel` из
+`@reformer/core/app` (`47-custom-level.md`), приложение из модели и уровней с зависимостями, стартом
+и снимком SSR — `createApp` (`48-app.md`), отмена правок поддерева модели — `createUndo`
+(`54-undo.md`). Настройки и черновики помнит `persist` из `@reformer/core/persist`
+(`53-persist.md`). Форма собирается над частью этой модели: `createForm({ model: app.user })`.
 
 ## 119. Installation
 
@@ -8210,6 +8211,7 @@ npm install @reformer/core
 | `@reformer/core/language`                          | `createLanguage` и `languageLevel` — уровень языка: загрузка словаря, `<html lang>`, направление текста              |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим; `tableLevel` — то же определение для приложения и `createLevel` |
 | `@reformer/core/notifications`                     | `createNotifications`, `notificationsLevel` — очередь уведомлений без отрисовки: `max` на экране, остальные ждут; текст или ключ перевода, перевод заново при смене языка; таймеры по часам окружения |
+| `@reformer/core/permissions`                       | `createPermissions`, `permissionsLevel` — права: правила как данные в стиле CASL (`action`, `subject`, `fields`, `when`, `inverted`), `can` реактивен внутри `computed`; `PermissionsToken` — зависимость по токену |
 | `@reformer/core/app`                               | `createApp` — приложение: модель, уровни по зависимостям, старт со счётчиком, снимок и гидратация; `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart`; `serializeSnapshot` и `readSnapshot` — снимок SSR с сервера на клиент |
 | `@reformer/core/undo`                              | `createUndo` — отмена и возврат правок поддерева модели: шаги-снимки, шаг на тик, команду уровня или окно времени |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
@@ -10855,6 +10857,301 @@ expect(notifications.items.value).toEqual([]);
 
 ## 180. Purpose
 
+**Уровень прав — createPermissions, permissionsLevel**
+
+`createPermissions` из `@reformer/core/permissions` — уровень прав приложения: правила как данные в
+стиле CASL и проверки `can`, `cannot`, `explain`. Правило говорит, какое действие (`action`) над
+каким типом объектов (`subject`) разрешено или запрещено (`inverted`) — целиком или для полей
+(`fields`), всегда или по условию над объектом (`when`).
+
+- Проверка внутри `computed` реактивна: кнопка «Удалить» пропадает, когда сменились правила
+  (`set`) или пользователь (выход, вход под другим).
+- Пользователь для условий — `auth.user` уровня входа: зависимость по токену
+  (`optional(AuthToken)`), код уровня входа в бандл прав не попадает. Без уровня входа — опция
+  `user` или `null`.
+- `permissionsLevel(options)` — тот же уровень определением (`@reformer/core/app`, рецепт
+  `47-custom-level.md`); `createPermissions(options)` — это `createLevel(permissionsLevel(options))`.
+- `PermissionsToken` — токен с тем же ключом (`reformer/permissions@1`): зависимость других
+  уровней (маршрутизатор: `meta.can`) и микрофронтендов без кода уровня.
+
+Права на клиенте — интерфейс: скрыть кнопку, не пустить на страницу, объяснить запрет. Защита —
+на сервере: он проверяет каждое действие сам.
+
+## 181. Key Concepts
+
+- **Последнее совпадение решает.** Правила проверяются с конца: общее разрешение — в начале
+  списка, исключения — после него. Ни одно не совпало — запрещено (`explain` даёт `rule: null`).
+- **`manage` и `all`.** `manage` в правиле — любое действие, `all` — любой тип. Проверка самого
+  `can('manage', …)` находит только правила с `manage`. Действие и тип правила — строка или список.
+- **Объект с типом.** `can('update', { type: 'Article', value: article })`: тип задаётся явно, а не
+  угадывается по классу — значения модели простые объекты. Условие `when(value, user)` получает
+  `value` и пользователя.
+- **Без объекта — «хоть с каким-то».** `can('update', 'Article')`: разрешающее правило с `when`
+  разрешает, запрещающее с `when` не запрещает — условие нечем проверить. Так кнопка «Править»
+  в списке видна, а проверка конкретной статьи — строже.
+- **Без поля — «хоть какое-то поле».** `can('update', 'Article')` учитывает правила с `fields`:
+  разрешение части полей разрешает, запрет части — не запрещает. `can('update', 'Article',
+  'published')` смотрит только правила этого поля и правила без полей.
+- **`reason`** — причина запрета: `explain(…)` отдаёт итог, решившее правило и `reason`
+  запрещающего правила.
+- **Правила по роли — функцией от пользователя.** `rules: (user) => …` вызывается внутри `computed`
+  и пересчитывается при входе и выходе. Роль в `when` не годится: проверка без объекта такое
+  правило не проверяет и разрешает.
+- **`set(rules)`** — команда уровня (её видит трассировка, devtools): заменяет правила целиком, в
+  том числе функцию правил — после `set` правила за пользователем не следят.
+- **Снимок SSR.** Правила-данные (без `when`) уходят в снимок, и клиент гидратируется с ними —
+  например, правила, которые сервер загрузил и записал `set`. Правила с условиями и функция
+  правил — код: функцию не перенести в HTML, поэтому в снимке вместо них `null`, а сервер и клиент
+  строят их одинаково из опций. Пользователь едет снимком уровня входа, поэтому функция правил на
+  клиенте даёт те же правила, что на сервере.
+
+## 182. API Reference
+
+```typescript
+createPermissions<User>({
+  rules?: readonly PermissionRule[] | ((user: User | null) => readonly PermissionRule[]), // []
+  user?: ReadonlySignal<User | null> | (() => User | null), // не задан — auth.user или null
+}): PermissionSet & { dispose(): void };
+
+permissionsLevel(options?): LevelSpec<PermissionSet>; // для приложения, id 'reformer/permissions@1'
+permissionsLevel.with(deps, (faces) => options); // опции от других уровней
+PermissionsToken; // токен: ключ 'reformer/permissions@1', лицо — PermissionSet
+
+interface PermissionRule<Value, User> {
+  action: string | readonly string[]; // 'manage' — любое
+  subject: string | readonly string[]; // 'all' — любой
+  fields?: readonly string[];
+  when?(value: Value, user: User | null): boolean;
+  inverted?: boolean;
+  reason?: string;
+}
+
+interface PermissionSet {
+  rules: ReadonlySignal<readonly PermissionRule[]>;
+  can(action, subject: string | { type, value }, field?): boolean;
+  cannot(action, subject, field?): boolean;
+  explain(action, subject, field?): { allowed: boolean; rule: PermissionRule | null; reason?: string };
+  set(rules: readonly PermissionRule[]): void; // команда
+}
+```
+
+## 183. Examples
+
+### Права в приложении: роль из входа, условие над объектом
+
+```typescript
+import { computed } from '@reformer/core/signals';
+import { createApp } from '@reformer/core/app';
+import { permissionsLevel, type PermissionRule } from '@reformer/core/permissions';
+
+interface User {
+  id: number;
+  role: 'admin' | 'editor' | 'viewer';
+}
+interface Article {
+  authorId: number;
+}
+
+const rulesFor = (user: User | null): PermissionRule[] => {
+  if (user?.role === 'admin') return [{ action: 'manage', subject: 'all' }];
+  const rules: PermissionRule[] = [{ action: 'read', subject: 'Article' }];
+  if (user?.role === 'editor') {
+    rules.push(
+      { action: 'create', subject: 'Article' },
+      {
+        action: ['update', 'delete'],
+        subject: 'Article',
+        when: (article: Article, who: User | null) => article.authorId === who?.id,
+      },
+      {
+        action: 'update',
+        subject: 'Article',
+        fields: ['published'],
+        inverted: true,
+        reason: 'Публикует администратор',
+      }
+    );
+  }
+  return rules;
+};
+
+export const app = createApp({
+  levels: () => ({
+    auth: authLevel({ transport }), // уровень входа: пользователь для правил
+    permissions: permissionsLevel({ rules: rulesFor }),
+  }),
+});
+
+// Кнопка «Создать» — проверка без объекта; «Удалить» в строке — с объектом.
+const canCreate = computed(() => app.permissions.can('create', 'Article'));
+const canDelete = (article: Article) =>
+  app.permissions.can('delete', { type: 'Article', value: article });
+app.permissions.explain('update', 'Article', 'published').reason; // 'Публикует администратор'
+```
+
+### Кнопка в React
+
+```tsx
+import { useComputed } from '@reformer/core/react';
+
+function DeleteButton({ article }: { article: Article }) {
+  // Перерисуется при смене правил или пользователя, а не на каждый рендер родителя.
+  const allowed = useComputed(
+    () => app.permissions.can('delete', { type: 'Article', value: article }),
+    [article]
+  );
+  return allowed ? <Button onClick={() => remove(article)}>Удалить</Button> : null;
+}
+```
+
+### Правила с сервера
+
+```typescript
+import { defineLevel } from '@reformer/core/app';
+import { AuthToken } from '@reformer/core/auth';
+import { PermissionsToken } from '@reformer/core/permissions';
+
+// Свой уровень грузит правила-данные после входа и записывает их командой set.
+const aclLevel = defineLevel({
+  id: 'acme/acl@1',
+  deps: { auth: AuthToken, permissions: PermissionsToken },
+  setup(ctx) {
+    ctx.onLoad(async ({ signal, hydrated }) => {
+      // После гидратации правила уже из снимка сервера: повторно не грузим.
+      if (hydrated) return;
+      await ctx.deps.auth.ready;
+      const response = await ctx.deps.auth.fetch('/api/me/permissions', { signal });
+      if (response.ok) ctx.deps.permissions.set(await response.json());
+    });
+    return {};
+  },
+});
+```
+
+Правила из JSON — данные без `when`: они уходят в снимок SSR, и клиент начинает с ними. Условия над
+объектом с сервера не приходят (функцию не передать JSON) — их держит код приложения в `rules`.
+
+### Зависимость другого уровня по токену
+
+```typescript
+import { computed } from '@reformer/core/signals';
+import { defineLevel, optional } from '@reformer/core/app';
+import { PermissionsToken } from '@reformer/core/permissions';
+
+// Без уровня прав панель показывает только чтение.
+const toolbarLevel = defineLevel({
+  id: 'acme/toolbar@1',
+  deps: { permissions: optional(PermissionsToken) },
+  setup: (ctx) => ({
+    canDelete: computed(() => ctx.deps.permissions?.can('delete', 'Article') ?? false),
+  }),
+});
+```
+
+### Реестр форм: права для FormRegistryProvider
+
+`FormRegistryProvider` из `@reformer/form-registry/react` ждёт `context` с
+`permissions: ReadonlySet<string>` — именами прав из `access.permissions` записей. Соответствие
+имени реестра паре «действие, тип» — решение приложения, поэтому адаптер — `computed` над уровнем
+прав и языка, а не ручные множества:
+
+```tsx
+import { computed } from '@reformer/core/signals';
+import { useSignalSnapshot } from '@reformer/core/react';
+import type { ResolveContext } from '@reformer/form-registry';
+import { FormRegistryProvider } from '@reformer/form-registry/react';
+
+// Имя права в записях реестра → проверка уровня прав.
+const REGISTRY_PERMISSIONS: Record<string, readonly [action: string, subject: string]> = {
+  'loans.apply': ['create', 'LoanApplication'],
+  'loans.approve': ['approve', 'LoanApplication'],
+};
+const FLAGS: ReadonlySet<string> = new Set(['new-checkout']);
+
+// Новый объект — только когда сменились права или язык: провайдер не пересобирает контекст зря.
+const registryContext = computed<ResolveContext>(() => ({
+  permissions: new Set(
+    Object.keys(REGISTRY_PERMISSIONS).filter((name) => {
+      const [action, subject] = REGISTRY_PERMISSIONS[name]!;
+      return app.permissions.can(action, subject);
+    })
+  ),
+  flags: FLAGS,
+  locale: app.language.code.value,
+}));
+
+export function RegistryHost({ children }: { children: ReactNode }) {
+  const context = useSignalSnapshot(registryContext);
+  return (
+    <FormRegistryProvider registry={registry} baseRegistry={baseRegistry} context={context}>
+      {children}
+    </FormRegistryProvider>
+  );
+}
+```
+
+### Вне приложения и в тестах
+
+```typescript
+import { signal } from '@reformer/core/signals';
+import { createLevel } from '@reformer/core/app';
+import { createPermissions, permissionsLevel } from '@reformer/core/permissions';
+
+// Пользователь — опцией: уровня входа здесь нет.
+const user = signal<User | null>({ id: 7, role: 'editor' });
+const permissions = createPermissions({ user, rules: rulesFor });
+permissions.can('update', { type: 'Article', value: { authorId: 7 } }); // true
+permissions.dispose();
+
+// Или лицо входа зависимостью по имени.
+const withAuth = createLevel(permissionsLevel({ rules: rulesFor }), { deps: { auth } });
+```
+
+## 184. Anti-patterns
+
+### Роль в условии when
+
+```typescript
+// ❌ { action: 'delete', subject: 'Article', when: (_, user) => user?.role === 'admin' }
+//    can('delete', 'Article') без объекта условие не проверяет и разрешает всем
+// ✅ rules: (user) => (user?.role === 'admin' ? [{ action: 'delete', subject: 'Article' }] : [])
+```
+
+### Значение модели вместо объекта с типом
+
+```typescript
+// ❌ permissions.can('delete', article as never) — у значения нет type: совпадут только правила
+//    с subject 'all' (в режиме разработки — предупреждение в консоли)
+// ✅ permissions.can('delete', { type: 'Article', value: article })
+```
+
+### Права пропсами и своим контекстом
+
+```tsx
+// ❌ <Toolbar canDelete={user.role === 'admin'} /> — проверки роли размазаны по компонентам
+// ✅ useComputed(() => app.permissions.can('delete', 'Article')) — одни правила на всё приложение
+```
+
+### Правка массива правил на месте
+
+```typescript
+// ❌ app.permissions.rules.value.push(rule) — сигнал не узнает о правке, проверки не пересчитаются
+// ✅ app.permissions.set([...app.permissions.rules.value, rule])
+```
+
+### Права на клиенте как защита
+
+```typescript
+// ❌ if (permissions.can('delete', 'Article')) await api.deleteArticle(id) — и сервер не проверяет
+// ✅ сервер проверяет каждое действие; клиентские права — только интерфейс
+```
+
+## 185. See also
+
+- `47-custom-level.md`, `48-app.md`, `44-ui-language.md`, `46-cross-level-rules.md`.
+
+## 186. Purpose
+
 **Сохранение в хранилище — persist**
 
 `persist(target, { key, … })` из `@reformer/core/persist` помнит сигнал или ручку модели в
@@ -10867,7 +11164,7 @@ expect(notifications.items.value).toEqual([]);
 окружения с префиксом `storageKey`, восстановление — при старте на клиенте (после гидратации SSR),
 на сервере хранилище не трогается.
 
-## 181. Key Concepts
+## 187. Key Concepts
 
 - **Цель** — сигнал или ручка модели: лист (`model.$.settings.theme`), группа (`model.$.settings`),
   массив (`model.$.users`). Сигнал, лист и массив восстанавливаются целиком (ключевой `arrayOf`
@@ -10910,7 +11207,7 @@ expect(notifications.items.value).toEqual([]);
   ключ без `storageKey`). Сохранение объявляйте в `setup` или `onStart`, а в остальных местах
   передавайте `storage` явно.
 
-## 182. API Reference
+## 188. API Reference
 
 ```typescript
 import { persist, webStorage, type Persistence, type StorageAdapter } from '@reformer/core/persist';
@@ -10949,7 +11246,7 @@ interface StorageAdapter {
 | `onStart` уровня                                 | `env.storage` (`storageKey:`) | сразу (уровень запущен)                         | `onStart` не идёт     | остановка                            |
 | `onLoad`, команда уровня                         | `env.storage` (`storageKey:`) | при старте; уровень уже запущен — сразу         | ничего, `ready` сразу | область вызова, без неё — уровень    |
 
-## 183. Examples
+## 189. Examples
 
 ### Настройки приложения
 
@@ -11078,7 +11375,7 @@ data.get('color'); // { v: 0, data: 'blue' }
 saved.dispose();
 ```
 
-## 184. Anti-patterns
+## 190. Anti-patterns
 
 ### Чтение хранилища в setup
 
@@ -11122,14 +11419,14 @@ saved.dispose();
 `debounce` экономит записи, но последнее изменение ждёт таймера. Скрытие страницы и `dispose()`
 пишут отложенное сами; перед отправкой формы или переходом без снятия — `await saved.flush()`.
 
-## 185. See also
+## 191. See also
 
 - `48-app.md` — приложение: `env.storage`, `storageKey`, `rules`, гидратация и старт.
 - `47-custom-level.md` — `persistSignal(ctx, …)`: хранилище выбора уровня (тема, язык) без
   конверта — тот же механизм и тот же хаб.
 - `40-app-state-store.md` — модель, ручки `model.$`, `modelOf`, ключевой `arrayOf`.
 
-## 186. Purpose
+## 192. Purpose
 
 **Отмена правок — createUndo**
 
@@ -11143,7 +11440,7 @@ saved.dispose();
 нетронутые ветки и строки остаются теми же объектами. Поэтому шаг — ссылка на прежнее значение, а
 не копия, и сто шагов над таблицей в тысячу строк делят почти всё.
 
-## 187. Key Concepts
+## 193. Key Concepts
 
 - **Поддерево** — ручка модели: `model.$.<группа>`, `model.$.<массив>`, поле `nullable`, вся модель
   (`model.$`) или лист. Правки вне поддерева отмену не касаются. Вешайте отмену на то, что правит
@@ -11202,7 +11499,7 @@ saved.dispose();
   строк при сверке по ключу). Это далеко от порога 2 мс, но обход растёт с размером поддерева:
   отмена на всю модель большого приложения платит за все её листья.
 
-## 188. API Reference
+## 194. API Reference
 
 ```typescript
 createUndo(
@@ -11234,7 +11531,7 @@ interface Undo {
 сообщения короткие: `createUndo: target`, `createUndo: app`, `createUndo: limit`. `undo()` и
 `redo()` внутри `effect` или `computed` в режиме разработки предупреждают.
 
-## 189. Examples
+## 195. Examples
 
 ### Отмена над строками таблицы
 
@@ -11367,7 +11664,7 @@ const model = createModel({ doc: { title: '', body: '' } });
 const app = createApp({ model, plugins: [undoPlugin(model.$.doc)] });
 ```
 
-## 190. Anti-patterns
+## 196. Anti-patterns
 
 ### Отмена на всю модель приложения
 
@@ -11420,13 +11717,13 @@ const load = ctx.command('load', async () => {
 // ✅ onKeyDown={(event) => isUndo(event) && history.undo()} или команда уровня
 ```
 
-## 191. See also
+## 197. See also
 
 - `40-app-state-store.md` — модель как стор приложения, агрегат `model.$` и структурный шаринг.
 - `47-custom-level.md` — свой уровень: `setup`, команды, `onStart`.
 - `48-app.md` — приложение: команды, события плагинов, гидратация.
 
-## 192. Purpose
+## 198. Purpose
 
 **Привязки Vue и Angular — @reformer/core/vue, @reformer/core/angular**
 
@@ -11440,7 +11737,7 @@ const load = ctx.command('load', async () => {
 только тому, кто импортирует `@reformer/core/vue`, `@angular/core` — только тому, кто импортирует
 `@reformer/core/angular`.
 
-## 193. Key Concepts
+## 199. Key Concepts
 
 - **Старт после монтирования.** Провайдер вызывает `app.start()`, когда дерево смонтировано, и
   останавливает свой запуск при размонтировании. Приложение со снимком сервера (`initialState`)
@@ -11463,7 +11760,7 @@ const load = ctx.command('load', async () => {
   (`@reformer/core/app`, `/signals`, `/i18n`), поэтому ремоут микрофронтенда вшивает мост к своему
   фреймворку, а рантайм получает общим модулем хоста.
 
-## 194. Vue
+## 200. Vue
 
 ### API
 
@@ -11591,7 +11888,7 @@ const BillingPage = defineComponent({
 `/signals`, `/i18n` — и `@preact/signals-core`; корень `@reformer/core` (форма целиком) — только
 если ремоут сам строит формы.
 
-## 195. Angular
+## 201. Angular
 
 Вход `@reformer/core/angular` — только функции рантайма, без компонентов и директив: его собирает
 Vite ядра, ng-packagr и метаданные Ivy не нужны, AOT-сборка Angular CLI (`@angular/build`) берёт его
@@ -11647,7 +11944,7 @@ Vite ядра, ng-packagr и метаданные Ivy не нужны, AOT-сб�
   инициализаторы — вручную (`injector.get(APP_INITIALIZER)`). У такого инжектора нет приложения
   Angular, и «после первой отрисовки» исполняется сразу.
 
-## 196. Examples
+## 202. Examples
 
 ### Vue: приложение, переключатель темы и язык
 
@@ -11785,7 +12082,7 @@ export async function mount(element: HTMLElement, { app }: { app: HostApp & AppS
 }
 ```
 
-## 197. Anti-patterns
+## 203. Anti-patterns
 
 ### Vue: мост вне setup
 
@@ -11871,14 +12168,14 @@ protected readonly theme = injectLevel(injectApp().theme); // `{{ theme.resolved
 }
 ```
 
-## 198. See also
+## 204. See also
 
 - `48-app.md` — приложение `createApp`, привязка React, SSR и микрофронтенды.
 - `47-custom-level.md` — свой уровень: `defineLevel`, `onLoad`, `onStart`, `ctx.command`, снимок.
 - `44-ui-language.md` — уровень языка.
 - `40-app-state-store.md` — модель и стор.
 
-## 199. API Reference
+## 205. API Reference
 
 _Auto-generated from JSDoc on public exports._
 
@@ -14500,6 +14797,52 @@ await notifications.promise(save(), {
 ```
 
 _Source: src/notifications/create-notifications.ts_
+
+### createPermissions
+
+**Kind:** `function`
+
+Создать уровень прав вне приложения: собирается и сразу стартует (стартовать уровню нечего).
+
+Пользователя для условий `when` здесь не даёт уровень входа — передайте его опцией `user` или
+лицо входа зависимостью: `createLevel(permissionsLevel(options), { deps: { auth } })`. Уровень
+принадлежит текущей области (`createStore`) и снимается вместе с ней. В приложении тот же
+уровень подключается определением {@link permissionsLevel}.
+
+**Signature:**
+```typescript
+export function createPermissions<User = unknown>(
+  options: PermissionsOptions<User> = {}
+): Store<PermissionSet>
+```
+
+**Parameters:**
+- `options` — - См. {@link PermissionsOptions}.
+
+**Returns:** Лицо уровня прав с `dispose()`.
+
+**Examples:**
+
+```typescript
+import { signal } from '@reformer/core/signals';
+import { createPermissions } from '@reformer/core/permissions';
+
+const user = signal<User | null>({ id: 7 });
+const permissions = createPermissions({
+  user,
+  rules: [
+    { action: 'read', subject: 'Article' },
+    { action: 'update', subject: 'Article', when: (a: Article, u: User | null) => a.authorId === u?.id },
+    { action: 'update', subject: 'Article', fields: ['published'], inverted: true,
+      reason: 'Публикует редактор' },
+  ],
+});
+
+permissions.can('update', { type: 'Article', value: { authorId: 7 } }); // true
+permissions.explain('update', 'Article', 'published').reason; // 'Публикует редактор'
+```
+
+_Source: src/permissions/create-permissions.ts_
 
 ### createSchemaController
 
@@ -21078,6 +21421,320 @@ validate(model.$.phone, [required(), pattern(/^\+7 \(\d{3}\) \d{3}-\d{2}-\d{2}$/
 ```
 
 _Source: src/form/validators/pattern.ts_
+
+### PermissionObject
+
+**Kind:** `interface`
+
+Объект проверки с типом: `{ type: 'Article', value: article }`.
+
+Тип задаётся явно, а не угадывается по классу или полю объекта: значения модели — простые
+объекты без класса.
+
+**Signature:**
+```typescript
+export interface PermissionObject<T = unknown> {
+  /** Тип объекта — `subject` правил. */
+  readonly type: string;
+  /** Сам объект — его получает условие `when`. */
+  readonly value: T;
+}
+```
+
+_Source: src/permissions/token.ts_
+
+### PermissionRule
+
+**Kind:** `interface`
+
+Правило прав.
+
+Действие `manage` совпадает с любым действием, тип `all` — с любым типом объекта.
+
+**Signature:**
+```typescript
+export interface PermissionRule<Value = unknown, User = unknown> {
+  /** Действие или несколько: `'read'`, `['update', 'delete']`; `'manage'` — любое. */
+  readonly action: string | readonly string[];
+  /** Тип объекта или несколько: `'Article'`; `'all'` — любой. */
+  readonly subject: string | readonly string[];
+  /** Поля, к которым относится правило; без полей — к объекту целиком. */
+  readonly fields?: readonly string[];
+  /**
+   * Условие: правило действует, только если вернуло `true`. Получает объект проверки
+   * (`can(action, { type, value })`) и пользователя — по умолчанию `auth.user` приложения.
+   *
+   * @param value - Объект проверки.
+   * @param user - Пользователь, для которого идёт проверка; `null` — никто не вошёл (или в
+   *   приложении нет уровня входа, а пользователь не задан уровню прав явно).
+   */
+  when?(value: Value, user: User | null): boolean;
+  /** Запрещающее правило: совпав последним, запрещает. */
+  readonly inverted?: boolean;
+  /** Почему запрещено — для {@link PermissionSet.explain} и сообщения пользователю. */
+  readonly reason?: string;
+}
+```
+
+**Examples:**
+
+```typescript
+const rules: PermissionRule<Article, User>[] = [
+  { action: 'read', subject: 'Article' },
+  { action: ['update', 'delete'], subject: 'Article', when: (a, u) => a.authorId === u?.id },
+  { action: 'update', subject: 'Article', fields: ['published'], inverted: true,
+    reason: 'Публикует редактор' },
+];
+```
+
+_Source: src/permissions/token.ts_
+
+### PermissionRules
+
+**Kind:** `type`
+
+Правила уровня: список или функция от пользователя.
+
+Функция — правила по роли: `(user) => (user?.role === 'admin' ? ADMIN : VIEWER)`. Она
+вызывается внутри `computed`, поэтому правила пересчитываются при смене пользователя (вход,
+выход) и сигналов, которые она читает. Условие `when` для этого не годится: проверка без объекта
+(`can('delete', 'Article')`) разрешающее правило с условием не проверяет — оно разрешает.
+
+**Signature:**
+```typescript
+export type PermissionRules<User = unknown> =
+  | readonly PermissionRule<unknown, User>[]
+  | ((user: User | null) => readonly PermissionRule<unknown, User>[]);
+```
+
+_Source: src/permissions/create-permissions.ts_
+
+### PermissionSet
+
+**Kind:** `interface`
+
+Лицо уровня прав.
+
+`can`, `cannot` и `explain` читают сигналы правил и пользователя, поэтому внутри `computed` и
+эффектов они реактивны: кнопка «Удалить» пропадает, когда сменились правила (`set`) или
+пользователь (выход, вход под другим).
+
+Проверка без объекта (`can('update', 'Article')`) отвечает «можно ли хоть с каким-то
+объектом»: разрешающее правило с условием `when` её разрешает, а запрещающее с условием — не
+запрещает (условие нечем проверить). Проверка без поля так же учитывает правила с `fields`:
+«можно ли хоть какое-то поле».
+
+**Signature:**
+```typescript
+export interface PermissionSet {
+  /** Правила, в порядке применения. */
+  readonly rules: ReadonlySignal<readonly PermissionRule[]>;
+  /**
+   * Разрешено ли действие.
+   *
+   * @param action - Действие: `'update'`.
+   * @param subject - Тип объектов или объект с типом.
+   * @param field - Поле объекта: проверка правил с `fields`.
+   * @returns `true` — последнее совпавшее правило разрешает.
+   */
+  can(action: string, subject: PermissionSubject, field?: string): boolean;
+  /**
+   * Запрещено ли действие — отрицание {@link PermissionSet.can}.
+   *
+   * @param action - Действие.
+   * @param subject - Тип объектов или объект с типом.
+   * @param field - Поле объекта.
+   * @returns `true` — запрещено.
+   */
+  cannot(action: string, subject: PermissionSubject, field?: string): boolean;
+  /**
+   * Проверка с объяснением: какое правило решило и почему запрещено.
+   *
+   * @param action - Действие.
+   * @param subject - Тип объектов или объект с типом.
+   * @param field - Поле объекта.
+   * @returns Итог, решившее правило и причина.
+   */
+  explain(action: string, subject: PermissionSubject, field?: string): PermissionVerdict;
+  /**
+   * Заменить правила (ответ сервера после входа). Команда уровня.
+   *
+   * @param rules - Новые правила.
+   */
+  set(rules: readonly PermissionRule[]): void;
+}
+```
+
+_Source: src/permissions/token.ts_
+
+### permissionsLevel
+
+**Kind:** `const`
+
+Определение уровня прав для приложения. Вне приложения — {@link createPermissions}, это то же
+самое.
+
+- Решает последнее совпавшее правило: общее разрешение — в начале списка, исключения — после
+  него. Ни одно не совпало — запрещено. `manage` в правиле — любое действие, `all` — любой тип.
+- Проверка без объекта (`can('update', 'Article')`) — «можно ли хоть с каким-то объектом»:
+  разрешающее правило с `when` разрешает, запрещающее с `when` не запрещает. Проверка без поля так
+  же отвечает «хоть какое-то поле»: разрешение части полей разрешает, запрет части — не запрещает.
+- `can`, `cannot` и `explain` читают сигналы правил и пользователя: внутри `computed` и эффектов
+  они реактивны.
+- Пользователь — `auth.user` уровня входа по токену (`optional(AuthToken)`), опция `user` или
+  `null`.
+- `set` — команда уровня: в приложении её видит трассировка (devtools).
+- Снимок SSR: правила-данные (без `when`) уходят в снимок, и клиент гидратируется с ними —
+  например, правила, загруженные сервером и записанные `set`. Правила с условиями и функция правил
+  — код: в снимок они не попадают (функцию не перенести в HTML), их сервер и клиент строят
+  одинаково из опций.
+- Ключ — ключ {@link PermissionsToken}: зависимость по токену (маршрутизатор: `meta.can`) находит
+  этот уровень, а код уровня в бандл зависимого уровня не попадает.
+
+**Signature:**
+```typescript
+export const permissionsLevel
+```
+
+**Examples:**
+
+```typescript
+import { createApp } from '@reformer/core/app';
+import { permissionsLevel } from '@reformer/core/permissions';
+
+const app = createApp({
+  levels: () => ({
+    auth: authLevel({ transport }),
+    permissions: permissionsLevel({
+      rules: (user: User | null) => [
+        { action: 'read', subject: 'Article' },
+        ...(user?.role === 'editor' ? [{ action: 'manage', subject: 'Article' }] : []),
+      ],
+    }),
+  }),
+});
+
+const canEdit = computed(() => app.permissions.can('update', 'Article')); // следит за входом
+```
+
+_Source: src/permissions/create-permissions.ts_
+
+### PermissionsLevel
+
+**Kind:** `interface`
+
+Определение уровня прав — для приложения и своих уровней. Generic, как
+{@link createPermissions}: тип пользователя выводится из опций.
+
+**Signature:**
+```typescript
+export interface PermissionsLevel extends Omit<
+  LevelDef<PermissionSet, PermissionsOptions, { readonly auth: Optional<Token<AuthState>> }>,
+  'with'
+> {
+  /** Спецификация уровня с опциями — см. {@link PermissionsOptions}. */
+  <User = unknown>(options?: PermissionsOptions<User>): LevelSpec<PermissionSet>;
+  /**
+   * Спецификация, опции которой зависят от других уровней: например, пользователь — из своего
+   * уровня сессии вместо уровня входа.
+   *
+   * @param deps - Зависимости опций: имя → токен.
+   * @param options - Опции по лицам зависимостей.
+   */
+  with<E extends DepsMap, User = unknown>(
+    deps: E,
+    options: (deps: ResolvedDeps<E>) => PermissionsOptions<User>
+  ): LevelSpec<PermissionSet>;
+}
+```
+
+_Source: src/permissions/create-permissions.ts_
+
+### PermissionsOptions
+
+**Kind:** `interface`
+
+Настройки {@link createPermissions} и {@link permissionsLevel}.
+
+**Signature:**
+```typescript
+export interface PermissionsOptions<User = unknown> {
+  /**
+   * Правила: список или функция от пользователя ({@link PermissionRules}). По умолчанию — пусто,
+   * то есть всё запрещено. `set` заменяет их целиком, в том числе функцию.
+   */
+  rules?: PermissionRules<User>;
+  /**
+   * Пользователь для условий `when` и функции правил: сигнал или функция; читается реактивно. Не
+   * задан — `auth.user` уровня входа приложения, а без уровня входа — `null`.
+   */
+  user?: ReadonlySignal<User | null> | (() => User | null);
+}
+```
+
+_Source: src/permissions/create-permissions.ts_
+
+### PermissionsToken
+
+**Kind:** `const`
+
+Токен уровня прав: ключ `reformer/permissions@1`, лицо — {@link PermissionSet}.
+
+**Signature:**
+```typescript
+export const PermissionsToken: Token<PermissionSet>
+```
+
+**Examples:**
+
+```typescript
+import { computed } from '@reformer/core/signals';
+import { defineLevel } from '@reformer/core/app';
+import { PermissionsToken } from '@reformer/core/permissions';
+
+const toolbarLevel = defineLevel({
+  id: 'acme/toolbar@1',
+  deps: { permissions: PermissionsToken },
+  setup: (ctx) => ({
+    canDelete: computed(() => ctx.deps.permissions.can('delete', 'Article')),
+  }),
+});
+```
+
+_Source: src/permissions/token.ts_
+
+### PermissionSubject
+
+**Kind:** `type`
+
+Что проверяется: тип объектов (`'Article'`) или объект с типом ({@link PermissionObject}).
+
+**Signature:**
+```typescript
+export type PermissionSubject = string | PermissionObject;
+```
+
+_Source: src/permissions/token.ts_
+
+### PermissionVerdict
+
+**Kind:** `interface`
+
+Итог проверки с объяснением ({@link PermissionSet.explain}).
+
+**Signature:**
+```typescript
+export interface PermissionVerdict {
+  /** Разрешено. */
+  readonly allowed: boolean;
+  /** Правило, которое решило проверку; `null` — ни одно не совпало (запрещено). */
+  readonly rule: PermissionRule | null;
+  /** Причина запрета — `reason` решившего правила. */
+  readonly reason?: string;
+}
+```
+
+_Source: src/permissions/token.ts_
 
 ### persist
 

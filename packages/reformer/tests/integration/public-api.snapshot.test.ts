@@ -33,6 +33,7 @@ import * as theme from '../../src/theme/index';
 import * as language from '../../src/language/index';
 import * as table from '../../src/table/index';
 import * as notifications from '../../src/notifications/index';
+import * as permissions from '../../src/permissions/index';
 import * as app from '../../src/app/index';
 import * as persistEntry from '../../src/persist/index';
 import * as undo from '../../src/undo/index';
@@ -96,6 +97,11 @@ const ENTRIES: Readonly<Record<string, Entry>> = {
     source: 'src/notifications/index.ts',
     module: notifications,
     load: () => import('../../src/notifications/index'),
+  },
+  './permissions': {
+    source: 'src/permissions/index.ts',
+    module: permissions,
+    load: () => import('../../src/permissions/index'),
   },
   './app': {
     source: 'src/app/index.ts',

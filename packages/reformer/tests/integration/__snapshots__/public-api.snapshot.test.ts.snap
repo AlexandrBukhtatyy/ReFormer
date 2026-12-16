@@ -373,6 +373,22 @@ exports[`public API — входы сабпатов > PA-02 · ./notifications �
 }
 `;
 
+exports[`public API — входы сабпатов > PA-02 · ./permissions — имена и виды экспортов 1`] = `
+{
+  "PermissionObject": "тип",
+  "PermissionRule": "тип",
+  "PermissionRules": "тип",
+  "PermissionSet": "тип",
+  "PermissionSubject": "тип",
+  "PermissionVerdict": "тип",
+  "PermissionsLevel": "тип",
+  "PermissionsOptions": "тип",
+  "PermissionsToken": "объект, заморожен",
+  "createPermissions": "функция",
+  "permissionsLevel": "функция",
+}
+`;
+
 exports[`public API — входы сабпатов > PA-02 · ./persist — имена и виды экспортов 1`] = `
 {
   "PersistOptions": "тип",
