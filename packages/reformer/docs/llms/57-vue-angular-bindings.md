@@ -4,25 +4,36 @@
 
 Модуль приложения (`createApp`, рецепт `48-app.md`) один для React, Vue и Angular: уровни, снимок
 и жизненный цикл фреймворк не знают. Привязка фреймворка — тонкий мост во входе ядра: она кладёт
-приложение в контекст, запускает его после монтирования, отдаёт лица уровней реактивными значениями
-фреймворка и владеет локальными уровнями компонентов. Привязка React — раздел «React» рецепта
-`48-app.md`; здесь — Vue (`@reformer/core/vue`) и Angular (`@reformer/core/angular`).
+приложение в дерево компонентов или в DI, запускает его после монтирования, отдаёт лица уровней
+реактивными значениями фреймворка и владеет локальными уровнями компонентов. Привязка React — раздел
+«React» рецепта `48-app.md`; здесь — Vue (`@reformer/core/vue`) и Angular (`@reformer/core/angular`).
 
-Общие правила привязок:
+Привязки — входы ядра без компонентов. Фреймворк — необязательная peer-зависимость: `vue ^3.5` нужен
+только тому, кто импортирует `@reformer/core/vue`, `@angular/core` — только тому, кто импортирует
+`@reformer/core/angular`.
+
+## Key Concepts
 
 - **Старт после монтирования.** Провайдер вызывает `app.start()`, когда дерево смонтировано, и
   останавливает свой запуск при размонтировании. Приложение со снимком сервера (`initialState`)
   стартует только так: первый рендер гидратации видит значения сервера, а восстановление из
   хранилища и подписки на систему (`onStart`) приходят после.
-- **Владение.** Провайдер, получивший готовое приложение, его не снимает: снимает тот, кто создал
-  (модуль приложения, обработчик запроса на сервере, хост микрофронтенда). `start()` со счётчиком,
-  поэтому размонтирование одного ремоута не останавливает `onStart` уровней хоста и других ремоутов.
+- **Владение экземпляром.** Привязка, получившая готовое приложение, его не снимает — снимает тот,
+  кто создал (модуль приложения, обработчик запроса на сервере, хост микрофронтенда). Фабрику
+  (`provideReformerApp` в Angular) привязка вызывает сама и снимает результат вместе с собой.
+  `start()` со счётчиком, поэтому размонтирование одного ремоута не останавливает `onStart`
+  уровней хоста и других ремоутов.
+- **Лицо уровня в шаблоне.** Сигналы лица — в реактивность фреймворка, команды (`ctx.command`,
+  `dispose` лица) — как есть, функция лица без `ctx.command` (`t`, `can`, `row`) подписывает
+  читателя на все сигналы лица: что она читает внутри, привязке не видно. Вложенное лицо — своим
+  вызовом.
+- **Локальный уровень компонента** — в две фазы (`app.prepare`): при создании компонента только
+  чистый `setup`, подключение к приложению и `onStart` — после первой отрисовки, снятие — с
+  компонентом. С `key` уровень попадает в снимок и гидратируется по нему.
 - **Граница рантайма.** Приложение или лицо уровня другой копии ядра — ошибка `FOREIGN_RUNTIME`.
 - **Мост свой, рантайм общий.** Вход привязки берёт рантайм ядра голыми спецификаторами входов
   (`@reformer/core/app`, `/signals`, `/i18n`), поэтому ремоут микрофронтенда вшивает мост к своему
   фреймворку, а рантайм получает общим модулем хоста.
-- Фреймворк — необязательная peer-зависимость: `vue ^3.5` нужен только тому, кто импортирует
-  `@reformer/core/vue`.
 
 ## Vue
 
@@ -152,9 +163,65 @@ const BillingPage = defineComponent({
 `/signals`, `/i18n` — и `@preact/signals-core`; корень `@reformer/core` (форма целиком) — только
 если ремоут сам строит формы.
 
+## Angular
+
+Вход `@reformer/core/angular` — только функции рантайма, без компонентов и директив: его собирает
+Vite ядра, ng-packagr и метаданные Ivy не нужны, AOT-сборка Angular CLI (`@angular/build`) берёт его
+из `dist`. Peer — `@angular/core` 19, 20 или 21. Мост рассчитан на приложения без зоны
+(`provideZonelessChangeDetection`): сигналы ядра доходят до шаблонов через сигналы Angular. С
+`zone.js` он тоже работает, но ремоуту микрофронтенда зона запрещена.
+
+| API                                               | Что делает                                                                                                           |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `provideReformerApp(appOrFactory, options?)`      | провайдеры окружения: приложение в DI, старт на клиенте после первой отрисовки, SSR через `TransferState`            |
+| `injectApp<A = RegisteredApp>({ injector? })`     | приложение провайдера; тип — из `Register`; без провайдера — ошибка                                                  |
+| `injectLevel(face, { injector? })`                | вид лица: сигнал ядра — сигналом Angular, команда — как есть, функция чтения — подписка на всё лицо                  |
+| `injectAppLevel(spec, { key?, injector? })`       | локальный уровень компонента: `setup` при создании, подключение и `onStart` — после первой отрисовки, снятие — с ним |
+| `injectCoreComputed(read, { equal?, injector? })` | селектор над сигналами и моделями ядра сигналом Angular; `equal` — равенство результатов                             |
+| `fromCoreSignal(read, destroyRef?)`               | мост: значение `read` сигналом Angular (тот же, что реэкспортирует `@reformer/renderer-angular`)                     |
+| `provideReformerLanguage(language)`               | перевод уровня языка в `REFORMER_LANGUAGE` — язык переключается во время работы                                      |
+| `REFORMER_LANGUAGE`                               | токен: перевод показанного языка `Signal<I18nHandle>`; без провайдера — встроенный английский                        |
+
+- **`provideReformerApp`.** Готовый экземпляр провайдер не снимает; фабрику вызывает сам (на клиенте
+  один раз, на сервере — на каждый запрос: у запроса свой инжектор) и снимает приложение вместе с
+  инжектором окружения. Фабрика получает `{ ssr, request, initialState }`: `ssr` — платформа
+  `server`, `request` — токен `REQUEST` серверного движка Angular, `initialState` — снимок сервера
+  из `TransferState`.
+- **Старт.** Инициализатор приложения (`provideAppInitializer`) ставит `app.start()` на после
+  первой отрисовки (`afterNextRender`); остановка — в `DestroyRef`. На сервере старта нет.
+- **SSR.** На сервере стабильность Angular (`PendingTasks`) ждёт `app.settled({ timeout })`, поэтому
+  разметка и снимок уходят с загруженными данными; уровень `injectAppLevel` на сервере тоже держит
+  стабильность до своей загрузки. Снимок пишется при сериализации `TransferState` (ключ
+  `'reformer-app'`, свой — `transferState: 'billing'`), клиент читает его и удаляет ключ.
+  `transferState: false` — снимок не переносить (ремоут: снимок — забота хоста). `timeout` —
+  предел ожидания на сервере, мс: без него висящая загрузка держит ответ.
+- **`injectLevel`.** Мост поля заводит эффект ядра при первом чтении — непрочитанное поле ничего не
+  стоит. Владелец мостов — компонент (контекст внедрения) или `options.injector`. Шаблон читает
+  сигнал вызовом: `theme.resolved()`.
+- **Мост `fromCoreSignal`** держит один эффект ядра на всё время жизни: смена сигнала ядра
+  пересчитывает значение внутри него, `read` исполняется один раз на смену. Если пересчёт запустил
+  сигнал Angular (новый вход компонента), новые зависимости ядра эффект перечитывает в ближайшей
+  микрозадаче — до перерисовки, шаблон этого не видит. Ошибка `read` доходит до читателя сигнала,
+  а не до кода, записавшего сигнал ядра.
+- **Язык.** `provideReformerLanguage(app.language)` годится и для провайдеров приложения, и для
+  `providers` компонента — тогда язык только у его поддерева. Рендерер форм
+  `@reformer/renderer-angular` пока берёт локаль своим `provideReformerI18n` и читает её при
+  создании компонента.
+- **Ремоут микрофронтенда.** Монтирование — `createApplication` с провайдерами ремоута, затем
+  `createComponent(page, { environmentInjector, hostElement })` и `appRef.attachView`;
+  размонтирование — `ref.destroy()` и `appRef.destroy()`. Angular Router в ремоуте не используется:
+  у истории был бы второй владелец. В `externalDependencies` сборки ремоута — входы рантайма ядра
+  (мост Angular берёт `@reformer/core/app`, `/signals`, `/i18n`) и `@preact/signals-core`, но не
+  `@reformer/core` целиком: `external` пакета в esbuild захватывает и его входы, и мост ушёл бы в
+  import map вместе со своим голым `@angular/core`.
+- **Тесты без TestBed.** Провайдеры и `inject*` проверяются на инжекторе окружения:
+  `createEnvironmentInjector(providers, Injector.NULL)`, код — в `runInInjectionContext`,
+  инициализаторы — вручную (`injector.get(APP_INITIALIZER)`). У такого инжектора нет приложения
+  Angular, и «после первой отрисовки» исполняется сразу.
+
 ## Examples
 
-### Приложение, переключатель темы и язык
+### Vue: приложение, переключатель темы и язык
 
 ```ts
 // main.ts
@@ -197,7 +264,7 @@ const Title = defineComponent({
 });
 ```
 
-### Селектор над моделью
+### Vue: селектор над моделью
 
 ```ts
 import { shallowEqual } from '@reformer/core/model';
@@ -210,9 +277,89 @@ const titles = useCoreComputed(
 );
 ```
 
+### Angular: приложение с SSR
+
+```typescript
+// app.config.ts — общий для клиента и сервера
+import { ApplicationConfig, provideZonelessChangeDetection } from '@angular/core';
+import { provideClientHydration } from '@angular/platform-browser';
+import { provideReformerApp } from '@reformer/core/angular';
+import { createDemoApp, cookieStorage } from './state';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideZonelessChangeDetection(),
+    provideClientHydration(),
+    // На сервере фабрика вызывается на каждый запрос; на клиенте получает снимок сервера.
+    provideReformerApp(
+      ({ ssr, request, initialState }) =>
+        createDemoApp({ ssr, storage: cookieStorage(request) }, initialState),
+      { timeout: 2000 }
+    ),
+  ],
+};
+```
+
+### Angular: компонент
+
+```typescript
+import { Component } from '@angular/core';
+import { injectApp, injectAppLevel, injectLevel } from '@reformer/core/angular';
+
+declare module '@reformer/core/app' {
+  interface Register {
+    app: DemoApp;
+  }
+}
+
+@Component({
+  selector: 'app-users-page',
+  template: `
+    <button (click)="theme.toggle()">{{ theme.resolved() }}</button>
+    <input [value]="filters.query()" (input)="filters.setQuery($any($event.target).value)" />
+  `,
+})
+export class UsersPage {
+  // Лицо уровня приложения: сигналы — сигналами Angular, toggle — команда, как есть.
+  protected readonly theme = injectLevel(injectApp().theme);
+  // Локальный уровень страницы: подключается после первой отрисовки, снимается со страницей.
+  protected readonly filters = injectLevel(
+    injectAppLevel(filtersLevel({ pageSize: 20 }), { key: 'users-filters' })
+  );
+}
+```
+
+### Angular: ремоут микрофронтенда на приложении хоста
+
+```typescript
+import { createComponent, provideZonelessChangeDetection } from '@angular/core';
+import { createApplication } from '@angular/platform-browser';
+import type { AppState } from '@reformer/core/app';
+import { provideReformerApp, provideReformerLanguage } from '@reformer/core/angular';
+
+export async function mount(element: HTMLElement, { app }: { app: HostApp & AppState }) {
+  const appRef = await createApplication({
+    providers: [
+      provideZonelessChangeDetection(), // ремоуту зона запрещена
+      provideReformerApp(app, { transferState: false }), // готовый экземпляр — не снимается
+      provideReformerLanguage(app.language),
+    ],
+  });
+  const page = createComponent(ReportsPage, {
+    environmentInjector: appRef.injector,
+    hostElement: element,
+  });
+  appRef.attachView(page.hostView);
+  return () => {
+    page.destroy();
+    appRef.destroy(); // свой запуск остановлен, приложение хоста живо
+  };
+}
+```
+
 ## Anti-patterns
 
-### Мост вне setup
+### Vue: мост вне setup
 
 ```ts
 // ❌ подписка без области: снять её некому, в разработке — ошибка
@@ -224,7 +371,7 @@ const value = scope.run(() => useSignalValue(() => app.theme.resolved.value))!;
 scope.stop();
 ```
 
-### Сигнал ядра прямо в рендере
+### Vue: сигнал ядра прямо в рендере
 
 ```ts
 // ❌ Vue не видит сигнал ядра: компонент не перерисуется
@@ -235,7 +382,7 @@ const { resolved } = useLevel(app.theme);
 return () => h('span', resolved.value);
 ```
 
-### Старт до монтирования при гидратации
+### Vue: старт до монтирования при гидратации
 
 ```ts
 // ❌ onStart поменял значения до гидратации — Vue сообщит о расхождении
@@ -246,7 +393,7 @@ createSSRApp(Root).mount('#root');
 createSSRApp(Root).use(reformerPlugin(app)).mount('#root');
 ```
 
-### Снятие приложения хоста в ремоуте
+### Vue: снятие приложения хоста в ремоуте
 
 ```ts
 // ❌ ремоут получил готовое приложение — снимает его тот, кто создал
@@ -259,9 +406,46 @@ return () => {
 return () => remote.unmount();
 ```
 
+### Angular: чтение сигнала ядра прямо в шаблоне
+
+```typescript
+// ❌ шаблон не подписан на сигнал ядра: смена темы не перерисует кнопку
+template: `{{ app.theme.resolved.value }}`;
+// ✅ сигнал ядра — через мост
+protected readonly theme = injectLevel(injectApp().theme); // `{{ theme.resolved() }}`
+```
+
+### Angular: один экземпляр приложения на все запросы сервера
+
+`provideReformerApp(app)` с экземпляром из модуля на сервере делит состояние между запросами.
+На сервере — фабрика: `provideReformerApp(({ request }) => createDemoApp(...))`.
+
+### Angular: зона в ремоуте микрофронтенда
+
+`zone.js` ремоута патчит `Promise` и таймеры всей страницы, включая хост. Ремоут — только с
+`provideZonelessChangeDetection()`: сигналы ядра доходят до шаблонов через мост, зона не нужна.
+
+### Angular: `@reformer/core` целиком во внешних зависимостях ремоута
+
+`"externalDependencies": ["@preact/signals-core", "@reformer/core"]` выносит вместе с рантаймом и
+мост — со своим голым `@angular/core`, которого в import map хоста нет. Выносятся только входы
+рантайма:
+
+```json
+{
+  "externalDependencies": [
+    "@preact/signals-core",
+    "@reformer/core/app",
+    "@reformer/core/signals",
+    "@reformer/core/i18n",
+    "@reformer/core/model"
+  ]
+}
+```
+
 ## See also
 
 - `48-app.md` — приложение `createApp`, привязка React, SSR и микрофронтенды.
-- `47-custom-level.md` — свой уровень: `defineLevel`, `ctx.command`, снимок.
+- `47-custom-level.md` — свой уровень: `defineLevel`, `onLoad`, `onStart`, `ctx.command`, снимок.
 - `44-ui-language.md` — уровень языка.
 - `40-app-state-store.md` — модель и стор.

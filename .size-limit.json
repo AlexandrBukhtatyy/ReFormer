@@ -89,7 +89,7 @@
   {
     "name": "@reformer/core (angular only)",
     "path": "packages/reformer/dist/angular.js",
-    "limit": "0.1 kB"
+    "limit": "1.9 kB"
   },
   {
     "name": "@reformer/core (render: привязка поля без React)",

@@ -20,8 +20,8 @@ them in one call.
 npm install @reformer/core
 ```
 
-`react` and `react-dom` are optional peers — needed only for `@reformer/core/react`; `vue` — only for
-`@reformer/core/vue`.
+`react` and `react-dom` are optional peers — needed only for `@reformer/core/react`; the same goes
+for `vue` and `@reformer/core/vue`, `@angular/core` and `@reformer/core/angular`.
 
 ## Quick start
 
@@ -90,6 +90,7 @@ Issue texts come from the locale (`I18nProvider`) and a form dictionary
 | `@reformer/core/react`                             | `useFormBundle`, `useFormControl`, `useFormFlow`, `useFormValidation`, `I18nProvider`, `useIssueMessage`; model and store hooks `useSignalSnapshot`, `useComputed`, `useStore` |
 | `@reformer/core/react` (application)               | app bindings: `AppProvider` (start after mount), `useApp`, `useLevel` (values of a level face), `useAppLevel` (component-owned level)                                          |
 | `@reformer/core/vue`                               | Vue bindings: `provideApp` / `reformerPlugin`, `useApp`, `useLevel` (a face as refs), `useAppLevel`, `useSignalValue`, `useCoreComputed`, `provideLanguage`, `useI18n`         |
+| `@reformer/core/angular`                           | Angular bindings without components: `provideReformerApp` (start after the first render, `TransferState`), `injectApp`, `injectLevel`, `injectAppLevel`, `fromCoreSignal`      |
 | `@reformer/core/validation`                        | `defineValidation`, `validate`, `validateAsync`, `validateWhen`, `apply`, `applyEach`, `validateModel`                                                                         |
 | `@reformer/core/validators`                        | rule factories: `required`, `min`, `max`, `minLength`, `email`, `pattern`, `url`, `phone`, numbers, dates, files                                                               |
 | `@reformer/core/validators/<name>`                 | one rule per entry (`required`, `email`, `min-length`, `is-date`, `min-age`, …)                                                                                                |

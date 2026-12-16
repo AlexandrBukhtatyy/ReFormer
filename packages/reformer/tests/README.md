@@ -8,6 +8,7 @@
 
 ```
 tests/
+├── angular/          # привязка к Angular без TestBed  → src/platforms/angular/
 ├── app/              # контейнер приложения, SSR       → src/app/
 ├── behaviors/        # поведение формы                 → src/form/behaviors/
 ├── bindings/         # контракт привязок к приложению  → src/platforms/*/ (адаптер на фреймворк)
@@ -43,6 +44,12 @@ tests/
   Помощники: `renderHookCounting` (счётчик рендеров), `StrictWrapper`.
 - Серверный рендер (`renderToStaticMarkup`) и мок React (`tests/hooks/useFormControl-*.test.ts`)
   остаются для дешёвых проверок без DOM.
+- **Angular без TestBed.** Провайдеры и `inject*` — в node, на инжекторе окружения
+  (`tests/angular/support.ts`: `createEnvironmentInjector`, `runInInjectionContext`, инициализаторы
+  вручную). Компоненты (`*.dom.test.ts`, happy-dom) — настоящее приложение без зоны
+  (`createApplication`, `createComponent`); компилирует их JIT-компилятор: `import
+'@angular/compiler'` первой строкой импортов, декоратор `Component` вызывается функцией над
+  классом.
 
 ## Имена и соглашения
 

@@ -110,7 +110,21 @@ exports[`public API — входы сабпатов > PA-02 · . — имена 
 }
 `;
 
-exports[`public API — входы сабпатов > PA-02 · ./angular — имена и виды экспортов 1`] = `{}`;
+exports[`public API — входы сабпатов > PA-02 · ./angular — имена и виды экспортов 1`] = `
+{
+  "LevelSignals": "тип",
+  "REFORMER_LANGUAGE": "объект",
+  "ReformerAppContext": "тип",
+  "ReformerAppOptions": "тип",
+  "fromCoreSignal": "функция",
+  "injectApp": "функция",
+  "injectAppLevel": "функция",
+  "injectCoreComputed": "функция",
+  "injectLevel": "функция",
+  "provideReformerApp": "функция",
+  "provideReformerLanguage": "функция",
+}
+`;
 
 exports[`public API — входы сабпатов > PA-02 · ./app — имена и виды экспортов 1`] = `
 {

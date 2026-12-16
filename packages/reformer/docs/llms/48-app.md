@@ -156,9 +156,10 @@ assertOwnRuntime(value, where): void;         // граница рантайма
 висящий запрос одного не держит `settled()` другого. Потоковый рендер: снимок — одна точка
 времени, поэтому пишется в конце потока, после `onAllReady`.
 
-Свой транспорт снимка (Angular `TransferState`, ответ API): `encodeSnapshot(snapshot)` даёт
-значение для `JSON.stringify`, `decodeSnapshot(JSON.parse(text))` — снимок или `undefined`, если
-версия формата не 1.
+Свой транспорт снимка (ответ API): `encodeSnapshot(snapshot)` даёт значение для
+`JSON.stringify`, `decodeSnapshot(JSON.parse(text))` — снимок или `undefined`, если версия формата
+не 1. Angular переносит снимок через `TransferState` сам: `provideReformerApp` из
+`@reformer/core/angular` (`57-vue-angular-bindings.md`).
 
 ## Микрофронтенды: родитель и одна копия ядра
 
@@ -480,7 +481,7 @@ createApp({ levels, plugins: [commandLog] });
 
 ## See also
 
-- `57-vue-angular-bindings.md` — привязки Vue и Angular: провайдер, лица уровней, SSR.
+- `57-vue-angular-bindings.md` — привязки Vue и Angular: провайдеры, лица уровней, SSR.
 - `47-custom-level.md` — свой уровень: `defineLevel`, контекст `setup`, токены, хранилище.
 - `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`, `41-resource.md` — готовые уровни.
 - `46-cross-level-rules.md` — правила между уровнями; `40-app-state-store.md` — модель и стор.
