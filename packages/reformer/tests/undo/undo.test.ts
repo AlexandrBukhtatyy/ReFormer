@@ -172,6 +172,20 @@ describe('createUndo — схлопывание', () => {
     expect(model.get().doc).toEqual({ title: 'Отчёт', body: '' });
   });
 
+  it('breakMerge внутри внешнего batch — тоже граница шага', () => {
+    const model = documentModel();
+    const history = createUndo(model.$.doc);
+    batch(() => {
+      model.doc.title = 'Отчёт';
+      history.breakMerge();
+      model.doc.body = 'Текст';
+    });
+
+    expect(history.depth.value).toBe(2);
+    history.undo();
+    expect(model.get().doc).toEqual({ title: 'Отчёт', body: '' });
+  });
+
   it('после отмены запись того же тика не сливается с прежним шагом', () => {
     const model = documentModel();
     const history = createUndo(model.$.doc);
@@ -226,6 +240,26 @@ describe('createUndo — схлопывание', () => {
     expect(model.get().doc).toEqual({ title: 'До', body: '' });
   });
 
+  it('транзакция внутри внешнего batch — свой шаг, не слитый с записями batch до и после', () => {
+    const model = documentModel();
+    const history = createUndo(model.$.doc);
+    batch(() => {
+      model.doc.title = 'До';
+      history.transaction(() => {
+        model.doc.body = 'Внутри';
+      });
+      model.doc.body = 'После';
+    });
+
+    expect(history.depth.value).toBe(3);
+    history.undo();
+    expect(model.get().doc).toEqual({ title: 'До', body: 'Внутри' });
+    history.undo();
+    expect(model.get().doc).toEqual({ title: 'До', body: '' });
+    history.undo();
+    expect(model.get().doc).toEqual({ title: 'Черновик', body: '' });
+  });
+
   it('транзакция с окном по времени — тоже один шаг, а исключение проходит наружу', () => {
     useFakeClock(0);
     const model = documentModel();
@@ -262,7 +296,7 @@ describe('createUndo — пауза', () => {
     expect(model.get().doc).toEqual({ title: 'Загружено', body: 'Всё ещё пауза' });
   });
 
-  it('пауза внутри batch: правки до возобновления в шаг не попадают', () => {
+  it('пауза внутри batch: правки до возобновления в шаг не попадают, правки до паузы — шаг', () => {
     const model = documentModel();
     const history = createUndo(model.$.doc);
     batch(() => {
@@ -271,6 +305,14 @@ describe('createUndo — пауза', () => {
       history.resume();
     });
     expect(history.depth.value).toBe(0);
+
+    batch(() => {
+      model.doc.body = 'Правка';
+      history.pause();
+      model.doc.title = 'Служебное 2';
+      history.resume();
+    });
+    expect(history.depth.value).toBe(1);
   });
 
   it('отмена и возврат работают и на паузе', async () => {
@@ -523,6 +565,12 @@ describe('createUndo — снятие', () => {
     expect(history.depth.value).toBe(0);
     expect(history.undo()).toBe(false); // правку после снятия не отменяет
     expect(model.doc.title).toBe('Итог');
+    batch(() => {
+      model.doc.body = 'В batch';
+      history.transaction(() => (model.doc.title = 'В транзакции'));
+      history.breakMerge();
+    });
+    expect(history.depth.value).toBe(0); // границы шагов снятой отмены ничего не записывают
     history.dispose();
   });
 

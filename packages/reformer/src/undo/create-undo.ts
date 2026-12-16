@@ -133,7 +133,9 @@ const DEFAULT_LIMIT = 200;
  *   смену; правки вне поддерева её не касаются. Вешайте отмену на то, что правит пользователь
  *   (документ, строки таблицы), а не на всю модель приложения: тема и язык тогда не отменяются.
  * - **Шаг** — записи, слитые схлопыванием ({@link UndoCoalesce}); {@link Undo.transaction} и
- *   {@link Undo.breakMerge} задают шаги явно.
+ *   {@link Undo.breakMerge} задают шаги явно. Границы шагов — команда, транзакция, `breakMerge`,
+ *   пауза — действуют и внутри внешнего `batch`: записи до границы отмена учитывает на ней, не
+ *   дожидаясь конца `batch`.
  * - **Реакции правил** модели, отложенные на микрозадачу (нормализация `transformValue`, копия
  *   `syncFields` и цепочки таких записей), входят в шаг правки, на которую правило ответило, при
  *   любом схлопывании: одна команда — один шаг вместе с нормализацией. Реакции приходят после всех
@@ -277,7 +279,17 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
     sync();
   };
 
-  const breakMerge = (): void => {
+  /**
+   * Учесть записи, которых эффект отмены ещё не видел: внутри внешнего `batch` он сработает только
+   * после него, когда граница шага (команда, транзакция, `breakMerge`, пауза) уже пройдена. Записи
+   * до границы получают ключ, действовавший до неё.
+   */
+  const catchUp = (): void => {
+    if (live) observe(source.peek());
+  };
+
+  /** Закрыть вершину стека: следующая запись с ней не сольётся. */
+  const closeTop = (): void => {
     const top = past[past.length - 1];
     if (top) top.key = undefined;
   };
@@ -294,7 +306,7 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
     if (!live) return false;
     flushDeferredWrites();
     // Запись внутри незакрытого `batch` отмена ещё не видела: сначала она — шагом.
-    observe(source.peek());
+    catchUp();
     const step = from.pop();
     if (!step) return false;
     const before = current;
@@ -309,7 +321,7 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
     current = source.peek();
     span = writeSpan();
     to.push({ value: before, key: undefined });
-    breakMerge();
+    closeTop();
     sync();
     return true;
   };
@@ -322,6 +334,7 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
           if (event.type !== 'command') return;
           const { id, parent, phase } = event as CommandEvent;
           if (parent !== undefined) return;
+          catchUp();
           if (phase === 'start') {
             command = id;
             // Синхронная часть закончилась: у асинхронной команды `end` придёт позже.
@@ -350,15 +363,21 @@ export function createUndo(target: { peek(): unknown }, options: UndoOptions = {
     redo: () => move(future, past),
     transaction<R>(fn: () => R): R {
       const outer = transactionKey;
+      catchUp();
       transactionKey ??= {};
       try {
         return batch(fn);
       } finally {
+        catchUp();
         transactionKey = outer;
       }
     },
-    breakMerge,
+    breakMerge() {
+      catchUp();
+      closeTop();
+    },
     pause() {
+      catchUp();
       paused++;
     },
     resume() {

@@ -10,6 +10,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { batch } from '@preact/signals-core';
 import { createApp } from '../../src/app/create-app';
 import type { AppPlugin } from '../../src/app/types';
 import type { Clock } from '../../src/levels/env';
@@ -48,6 +49,14 @@ const docLevel = defineLevel({
         rename(title); // вложенная — часть внешней
         doc.body = body;
       }),
+      replace: ctx.command(
+        'replace',
+        (title: string, body: string) => {
+          doc.title = title;
+          doc.body = body;
+        },
+        { batch: true }
+      ),
       load: ctx.command('load', async (gate: Promise<string>) => {
         doc.title = 'Загрузка';
         doc.body = await gate;
@@ -77,6 +86,27 @@ describe("coalesce: 'command' — шаг на команду", () => {
     expect(app.doc.history.depth.value).toBe(2);
     app.doc.history.undo();
     expect(app.model.get().doc).toEqual({ title: 'Отчёт', body: '' });
+    app.doc.history.undo();
+    expect(app.model.get().doc).toEqual({ title: 'Черновик', body: '' });
+    app.dispose();
+  });
+
+  it('внутри внешнего batch шаги — тоже по командам, с batch: true и без', () => {
+    const app = docApp();
+    batch(() => {
+      app.model.doc.body = 'Руками';
+      app.doc.rename('Отчёт');
+      app.doc.replace('Итог', 'Текст');
+      app.model.doc.title = 'После';
+    });
+
+    expect(app.doc.history.depth.value).toBe(4);
+    app.doc.history.undo();
+    expect(app.model.get().doc).toEqual({ title: 'Итог', body: 'Текст' });
+    app.doc.history.undo();
+    expect(app.model.get().doc).toEqual({ title: 'Отчёт', body: 'Руками' });
+    app.doc.history.undo();
+    expect(app.model.get().doc).toEqual({ title: 'Черновик', body: 'Руками' });
     app.doc.history.undo();
     expect(app.model.get().doc).toEqual({ title: 'Черновик', body: '' });
     app.dispose();
