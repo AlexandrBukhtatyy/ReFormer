@@ -53,6 +53,7 @@
 - 47-custom-level.md — Свой уровень — defineLevel, createLevel
 - 48-app.md — Приложение — createApp
 - 53-persist.md — Сохранение в хранилище — persist
+- 54-undo.md — Отмена правок — createUndo
 - API Reference (auto-generated from JSDoc)
 
 ## 1. 1. API Reference
@@ -96,6 +97,7 @@
 | `createApp`, `AppState`, `AppSnapshot`, `AppPlugin`, `AppEvent`, `Register` (приложение над моделью) | `@reformer/core/app`                             |
 | `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage`, `LevelContext`, `AppEnv` | `@reformer/core/app`                             |
 | `serializeSnapshot`, `readSnapshot`, `encodeSnapshot`, `decodeSnapshot`, `AppSnapshot` (снимок SSR)   | `@reformer/core/app`                             |
+| `createUndo`, `Undo`, `UndoOptions`, `UndoCoalesce` (отмена правок поддерева модели)            | `@reformer/core/undo`                            |
 | `required`, `min`, `max`, `minLength`, `maxLength`, `email`, `pattern`, `url`, `phone`                 | `@reformer/core/validators`                      |
 | `isNumber`, `integer`, `multipleOf`, `nonNegative`, `nonZero`                                          | `@reformer/core/validators`                      |
 | `isDate`, `minDate`, `maxDate`, `pastDate`, `futureDate`, `minAge`, `maxAge`                           | `@reformer/core/validators`                      |
@@ -1438,6 +1440,9 @@ import {
   decodeSnapshot, // обратно; другая версия формата — undefined
   type AppSnapshot, // { v: 1, model?, levels?, local? }
 } from '@reformer/core/app';
+
+// Отмена правок поддерева модели — из /undo
+import { createUndo, type Undo } from '@reformer/core/undo';
 ```
 
 ### Форма данных — `interface` или `type`
@@ -8171,9 +8176,10 @@ await credit.submission.submit(sendApplication);
 `resource` (`41-resource.md`), тема, язык и таблица (`43-ui-theme.md`, `44-ui-language.md`,
 `45-data-table.md`), правила между ними — `defineBehavior` (`46-cross-level-rules.md`). Свой
 уровень — `defineLevel` из `@reformer/core/app` (`47-custom-level.md`), приложение из модели и
-уровней с зависимостями, стартом и снимком SSR — `createApp` (`48-app.md`). Настройки и черновики
-помнит `persist` из `@reformer/core/persist` (`53-persist.md`). Форма собирается над частью этой
-модели: `createForm({ model: app.user })`.
+уровней с зависимостями, стартом и снимком SSR — `createApp` (`48-app.md`), отмена правок
+поддерева модели — `createUndo` (`54-undo.md`). Настройки и черновики помнит `persist` из
+`@reformer/core/persist` (`53-persist.md`). Форма собирается над частью этой модели:
+`createForm({ model: app.user })`.
 
 ## 119. Installation
 
@@ -8200,6 +8206,7 @@ npm install @reformer/core
 | `@reformer/core/language`                          | `createLanguage` и `languageLevel` — уровень языка: загрузка словаря, `<html lang>`, направление текста              |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим; `tableLevel` — то же определение для приложения и `createLevel` |
 | `@reformer/core/app`                               | `createApp` — приложение: модель, уровни по зависимостям, старт со счётчиком, снимок и гидратация; `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart`; `serializeSnapshot` и `readSnapshot` — снимок SSR с сервера на клиент |
+| `@reformer/core/undo`                              | `createUndo` — отмена и возврат правок поддерева модели: шаги-снимки, шаг на тик, команду уровня или окно времени |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
 | `@reformer/core/locale`                            | `loadCoreLocale` — загрузчик встроенных локалей (`en`, `ru`) по чанку на язык                                       |
 | `@reformer/core/locale/en`, `/locale/ru`           | синхронные модули локали — для SSR и тестов                                                                         |
@@ -8791,6 +8798,7 @@ const store = createStore(() => {
 - `20-compute-vs-watch.md` — `computeFrom`/`watchField` против DSL поведения формы.
 - `28-submit-and-reset.md` — отправка и сброс формы над моделью.
 - `39-overview.md` — карта входов пакета.
+- `54-undo.md` — отмена правок поддерева: шаги — снимки агрегата со структурным шарингом.
 
 ## 129. Purpose
 
@@ -10403,6 +10411,7 @@ createApp({ levels, plugins: [commandLog] });
 - `47-custom-level.md` — свой уровень: `defineLevel`, контекст `setup`, токены, хранилище.
 - `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`, `41-resource.md` — готовые уровни.
 - `46-cross-level-rules.md` — правила между уровнями; `40-app-state-store.md` — модель и стор.
+- `54-undo.md` — отмена правок поддерева модели: шаг на команду уровня, гидратация не пишет в стек.
 
 ## 172. Purpose
 
@@ -10680,7 +10689,253 @@ saved.dispose();
   конверта — тот же механизм и тот же хаб.
 - `40-app-state-store.md` — модель, ручки `model.$`, `modelOf`, ключевой `arrayOf`.
 
-## 178. API Reference
+## 178. Purpose
+
+**Отмена правок — createUndo**
+
+`createUndo` из `@reformer/core/undo` даёт отмену и возврат правок поддерева модели: документа,
+строк таблицы, черновика формы. Отмена следит за значением поддерева и складывает его смены в шаги;
+`undo()` возвращает поддерево к состоянию до шага, `redo()` — после. Кнопки «Отменить» и
+«Вернуть» подписываются на сигналы `canUndo` и `canRedo`.
+
+Шаг хранит снимок — значение агрегата поддерева (`model.$.<группа | массив>.value`). Агрегат
+собирается со структурным шарингом: запись листа пересобирает только уровни на пути к нему, а
+нетронутые ветки и строки остаются теми же объектами. Поэтому шаг — ссылка на прежнее значение, а
+не копия, и сто шагов над таблицей в тысячу строк делят почти всё.
+
+## 179. Key Concepts
+
+- **Поддерево** — ручка модели: `model.$.<группа>`, `model.$.<массив>`, поле `nullable`, вся модель
+  (`model.$`) или лист. Правки вне поддерева отмену не касаются. Вешайте отмену на то, что правит
+  пользователь, а не на всю модель приложения: иначе отмена вернёт и тему, и язык, и страницу
+  таблицы.
+- **Шаг** — смены поддерева, слитые схлопыванием (`coalesce`):
+  - `'tick'` (по умолчанию) — записи до ближайшей микрозадачи: обработчик события, команда,
+    `batch` — один шаг;
+  - `'command'` — записи одной внешней команды уровня приложения (`ctx.command`) — один шаг, даже
+    если две команды вызваны в одном тике. Вложенная команда — часть внешней. Вне команд — как
+    `'tick'`. Шаг команды — её синхронная часть: запись после `await` внутри асинхронной команды —
+    свой шаг (контекст вызова через `await` не переносится, как и родитель вложенной команды);
+  - число — окно в миллисекундах: запись позже предыдущей меньше чем на окно сливается с ней, окно
+    скользит (набор текста — один шаг, пока пользователь печатает). Время — по часам окружения
+    приложения (`env.clock`), без приложения — `Date.now()`.
+- **Явные шаги.** `transaction(fn)` — все записи `fn` одним шагом, при любом `coalesce`; шаг
+  транзакции не сливается с соседними. `breakMerge()` — граница: следующая запись начнёт новый шаг
+  (уход фокуса с поля, отправка).
+- **Что не попадает в стек:** запись снимка при гидратации (`initialState`, `app.hydrate` — флаг
+  воспроизведения), сами `undo` и `redo`, правки на паузе (`pause()` … `resume()`, счётчик). После
+  `resume()` следующий шаг вернёт к состоянию на момент возобновления.
+- **Восстановление** — запись снимка в поддерево (`set` группы, присваивание массива). Производные
+  поля (`computeFrom`, `compute`) не пишутся, а пересчитываются. Массив с ключом строки
+  (`arrayOf(blank, items, { key: 'id' })`) сверяет строки по ключу: строки, которые шаг не трогал, —
+  прежние узлы, с их сигналами, под-моделью и формой строки (`touched`, замечания). Без ключа
+  отмена пересобирает все строки массива.
+- **Правила модели на восстановление.** Восстановление — обычная запись: `watchField`,
+  `transformValue`, `syncFields` и `onChange` формы отвечают на него, как на правку, а хранилище
+  (`persist`) и devtools её видят. Записи правил, и отложенные тоже, выполняются сразу и входят в
+  восстановление, а не в новый шаг — возврат не обрезается. Правило, которое стирает поле при
+  смене другого (`watchField(country, () => (city = ''))`), сотрёт его и при отмене: город
+  вернётся пустым. Гидратация (`app.hydrate`) правила не будит, а отмена — будит.
+- **Приложение** отмена находит сама, если создана в `setup` или `onStart` уровня, в правилах
+  (`rules`) или в плагине приложения. В остальных местах — опция `app`. Приложение нужно для
+  `'command'` (события команд) и окна по времени (часы окружения); `'command'` без приложения в
+  режиме разработки предупреждает и работает как `'tick'`.
+- **Время жизни.** Отмена, созданная в области (`setup` уровня, `scope.run`, `createStore`),
+  снимается вместе с ней; иначе — `dispose()`.
+- **Цена.** На поддереве из 1 000 листьев (100 строк по 10 полей с ключом) снимок при записи листа
+  стоит доли микросекунды, а отмена или возврат — около 0.2–0.3 мс в production-сборке (обход
+  строк при сверке по ключу). Это далеко от порога 2 мс, но обход растёт с размером поддерева:
+  отмена на всю модель большого приложения платит за все её листья.
+
+## 180. API Reference
+
+```typescript
+createUndo(
+  target: model.$.<группа | массив | поле> | model.$ | Signal<T>,
+  options?: {
+    limit?: number;                              // шагов в стеке; по умолчанию 200
+    coalesce?: 'tick' | 'command' | number;      // по умолчанию 'tick'; число — окно, мс
+    app?: AppState;                              // приложение: команды и часы окружения
+  }
+): Undo;
+
+interface Undo {
+  canUndo: ReadonlySignal<boolean>;
+  canRedo: ReadonlySignal<boolean>;
+  depth: ReadonlySignal<number>;                 // сколько шагов можно отменить
+  undo(): boolean;                               // false — отменять нечего
+  redo(): boolean;                               // false — возвращать нечего
+  transaction<R>(fn: () => R): R;                // fn в batch, один шаг; fn синхронная
+  breakMerge(): void;
+  pause(): void;                                 // счётчик: сколько pause, столько resume
+  resume(): void;
+  clear(): void;
+  dispose(): void;
+}
+```
+
+Ошибки: `target` — не ручка модели и не сигнал, `app` — не приложение `createApp` этой копии ядра —
+`TypeError`. В production сообщения короткие: `createUndo: target`, `createUndo: app`.
+
+## 181. Examples
+
+### Отмена над строками таблицы
+
+```typescript
+import { arrayOf, createModel } from '@reformer/core/model';
+import { createUndo } from '@reformer/core/undo';
+
+interface Row {
+  id: string;
+  text: string;
+}
+const blankRow = (): Row => ({ id: '', text: '' });
+
+const model = createModel({ title: '', rows: arrayOf(blankRow, [] as Row[], { key: 'id' }) });
+const history = createUndo(model.$.rows, { limit: 100 });
+
+model.rows.push({ id: 'a', text: 'Первая' });
+await Promise.resolve(); // следующий тик — следующий шаг
+model.rows.at(0).text = 'Правка';
+
+history.undo(); // text — 'Первая', строка 'a' — тот же узел
+history.undo(); // строк нет
+history.redo(); // строка вернулась
+```
+
+### Уровень документа: шаг на команду
+
+```typescript
+import { defineLevel } from '@reformer/core/app';
+import { modelOf, type ModelGroupSignals } from '@reformer/core/model';
+import { createUndo } from '@reformer/core/undo';
+
+interface Doc {
+  title: string;
+  body: string;
+}
+
+export const documentLevel = defineLevel({
+  id: 'acme/document@1',
+  setup(ctx, options: { doc: ModelGroupSignals<Doc> }) {
+    const doc = modelOf(options.doc);
+    // В setup отмена находит приложение сама: шаги — по командам уровня.
+    const history = createUndo(options.doc, { coalesce: 'command' });
+    return {
+      canUndo: history.canUndo,
+      canRedo: history.canRedo,
+      undo: ctx.command('undo', history.undo),
+      redo: ctx.command('redo', history.redo),
+      rename: ctx.command('rename', (title: string) => {
+        doc.title = title;
+      }),
+      replace: ctx.command('replace', (next: Doc) => {
+        doc.title = next.title; // две записи — один шаг отмены
+        doc.body = next.body;
+      }),
+    };
+  },
+});
+
+const app = createApp({
+  model: { doc: { title: '', body: '' } },
+  levels: (model) => ({ document: documentLevel({ doc: model.$.doc }) }),
+});
+app.document.rename('Отчёт');
+app.document.replace({ title: 'Итог', body: 'Текст' });
+app.document.undo(); // { title: 'Отчёт', body: '' }
+```
+
+### Набор текста одним шагом и кнопки в React
+
+```tsx
+import { useSignalSnapshot } from '@reformer/core/react';
+
+const history = createUndo(model.$.doc, { app, coalesce: 500 }); // пауза больше 0.5 с — новый шаг
+
+function UndoButtons() {
+  const canUndo = useSignalSnapshot(history.canUndo);
+  const canRedo = useSignalSnapshot(history.canRedo);
+  return (
+    <>
+      <button disabled={!canUndo} onClick={() => history.undo()}>
+        Отменить
+      </button>
+      <button disabled={!canRedo} onClick={() => history.redo()}>
+        Вернуть
+      </button>
+    </>
+  );
+}
+
+<textarea onBlur={() => history.breakMerge()} />; // уход с поля закрывает шаг
+```
+
+### Транзакция и загрузка без шага
+
+```typescript
+history.transaction(() => {
+  model.rows.removeAt(0);
+  model.rows.push({ id: 'z', text: 'Последняя' });
+}); // одна отмена вернёт обе правки
+
+history.pause();
+model.$.rows.value = await api.loadRows(); // загрузка — не правка пользователя
+history.resume();
+history.clear(); // и прошлые шаги к новым данным не относятся
+```
+
+## 182. Anti-patterns
+
+### Отмена на всю модель приложения
+
+```typescript
+// ❌ createUndo(app.model.$) — отмена вернёт тему, язык, страницу таблицы и черновики всех форм
+// ✅ createUndo(app.model.$.doc) — только то, что правит пользователь
+```
+
+### Значение вместо ручки
+
+```typescript
+// ❌ createUndo(model.rows) — value-фасад, а не ручка: TypeError
+// ✅ createUndo(model.$.rows)
+```
+
+### Массив без ключа строки
+
+```typescript
+// ❌ rows: [] as Row[] — отмена пересобирает все строки: формы строк теряют touched и замечания
+// ✅ rows: arrayOf(blankRow, [] as Row[], { key: 'id' }) — строки с тем же id остаются узлами
+```
+
+### Асинхронная команда как один шаг
+
+```typescript
+// ❌ ждать, что записи до и после await в команде — один шаг: после await — уже другой шаг
+// ✅ все записи — после await, одной транзакцией
+const load = ctx.command('load', async () => {
+  const next = await fetchDoc();
+  history.transaction(() => {
+    doc.title = next.title;
+    doc.body = next.body;
+  });
+});
+```
+
+### Отмена, которую некому снять
+
+```typescript
+// ❌ createUndo(...) в компоненте при каждом рендере — эффект и стек на каждый рендер
+// ✅ в setup уровня (снимается с уровнем) или в useMemo/onMounted с dispose() при размонтировании
+```
+
+## 183. See also
+
+- `40-app-state-store.md` — модель как стор приложения, агрегат `model.$` и структурный шаринг.
+- `47-custom-level.md` — свой уровень: `setup`, команды, `onStart`.
+- `48-app.md` — приложение: команды, события плагинов, гидратация.
+
+## 184. API Reference
 
 _Auto-generated from JSDoc on public exports._
 
@@ -13338,6 +13593,62 @@ app.theme.toggle(); // 'light'
 ```
 
 _Source: src/theme/create-theme.ts_
+
+### createUndo
+
+**Kind:** `function`
+
+Отмена правок поддерева модели: стек снимков с отменой, возвратом и схлопыванием записей в шаги.
+
+- **Поддерево** — ручка модели: `model.$.<группа>`, `model.$.<массив>`, поле `nullable`, вся
+  модель (`model.$`) или лист. Отмена следит за значением поддерева и записывает каждую его
+  смену; правки вне поддерева её не касаются. Вешайте отмену на то, что правит пользователь
+  (документ, строки таблицы), а не на всю модель приложения: тема и язык тогда не отменяются.
+- **Шаг** — записи, слитые схлопыванием ({@link UndoCoalesce}); {@link Undo.transaction} и
+  {@link Undo.breakMerge} задают шаги явно.
+- **Без записи в стек**: запись снимка при гидратации (`initialState`, `app.hydrate` — флаг
+  воспроизведения), сами отмена и возврат, правки на паузе ({@link Undo.pause}).
+- **Восстановление** — запись снимка в поддерево: производные поля (`computeFrom`) не
+  пишутся, а пересчитываются; массив с ключом строки сохраняет узлы строк с тем же ключом.
+  Правила модели (`watchField`, `transformValue`, `syncFields`) отвечают на восстановление, как
+  на любую запись, и их записи входят в него, а не в новый шаг: правило, которое стирает поле при
+  смене другого, сотрёт его и при отмене.
+- `canUndo`, `canRedo`, `depth` — сигналы только для чтения: кнопки «Отменить» и «Вернуть»
+  подписываются на них.
+
+**Signature:**
+```typescript
+export function createUndo(target: { peek(): unknown }, options: UndoOptions = {}): Undo
+```
+
+**Parameters:**
+- `target` — - Ручка поддерева модели или записываемый сигнал.
+- `options` — - Глубина, схлопывание и приложение.
+
+**Returns:** Отмена: стек и управление.
+
+**Examples:**
+
+```typescript
+import { arrayOf, createModel } from '@reformer/core/model';
+import { createUndo } from '@reformer/core/undo';
+
+const blankRow = () => ({ id: '', text: '' });
+const model = createModel({ title: '', rows: arrayOf(blankRow, [], { key: 'id' }) });
+const history = createUndo(model.$.rows, { limit: 100, coalesce: 500 });
+
+model.rows.push({ id: 'a', text: 'Первая' });
+history.canUndo.value; // true
+history.undo(); // строки — как до push
+history.redo(); // строка вернулась
+
+history.transaction(() => {
+  model.rows.push({ id: 'b', text: 'Вторая' });
+  model.rows.removeAt(0);
+}); // один шаг
+```
+
+_Source: src/undo/create-undo.ts_
 
 ### decodeSnapshot
 
@@ -21682,6 +21993,111 @@ export function translateBuiltin(
 - `values` — - Значения подстановок.
 
 _Source: src/i18n/translator.ts_
+
+### Undo
+
+**Kind:** `interface`
+
+Отмена правок поддерева: стек шагов и управление.
+
+**Signature:**
+```typescript
+export interface Undo {
+  /** Есть что отменить. */
+  readonly canUndo: ReadonlySignal<boolean>;
+  /** Есть что вернуть. */
+  readonly canRedo: ReadonlySignal<boolean>;
+  /** Сколько шагов можно отменить. */
+  readonly depth: ReadonlySignal<number>;
+  /**
+   * Отменить последний шаг: вернуть поддерево к состоянию до него.
+   *
+   * @returns `false` — отменять нечего.
+   */
+  undo(): boolean;
+  /**
+   * Вернуть отменённый шаг. Новая запись после отмены обрезает то, что можно вернуть.
+   *
+   * @returns `false` — возвращать нечего.
+   */
+  redo(): boolean;
+  /**
+   * Выполнить `fn` в `batch`: все её записи — один шаг, как бы ни было задано схлопывание. Шаг не
+   * сливается ни с предыдущим, ни со следующим. `fn` синхронная.
+   *
+   * @returns То, что вернула `fn`.
+   */
+  transaction<R>(fn: () => R): R;
+  /**
+   * Граница схлопывания: следующая запись не сольётся с предыдущим шагом. Ставится там, где
+   * пользователь считает действие законченным: уход фокуса с поля, отправка.
+   */
+  breakMerge(): void;
+  /**
+   * Не записывать правки в стек до {@link Undo.resume}: загрузка, служебная запись. Счётчик:
+   * сколько `pause`, столько и `resume`. Отмена и возврат работают и на паузе.
+   */
+  pause(): void;
+  /** Снова записывать правки: следующий шаг вернёт к состоянию на момент возобновления. */
+  resume(): void;
+  /** Очистить стек: отменять и возвращать нечего. */
+  clear(): void;
+  /**
+   * Перестать следить за поддеревом и очистить стек. Отмена, созданная в области (`setup` уровня,
+   * `scope.run`), снимается вместе с ней.
+   */
+  dispose(): void;
+}
+```
+
+_Source: src/undo/create-undo.ts_
+
+### UndoCoalesce
+
+**Kind:** `type`
+
+Как записи складываются в шаги отмены.
+
+- `'tick'` — записи до ближайшей микрозадачи: обработчик события, команда, `batch` — один шаг.
+- `'command'` — записи одной внешней команды уровня приложения (`ctx.command`) — один шаг, даже
+  если их несколько в одном тике; вне команд — как `'tick'`. Шаг команды — её синхронная часть:
+  записи после `await` внутри асинхронной команды идут своими шагами, как и вложенная команда,
+  вызванная после `await`, не получает родителя. Нужно приложение: `app` в опциях либо отмена,
+  созданная в `setup` или `onStart` уровня, в правилах или плагине приложения.
+- число — окно в миллисекундах: запись позже предыдущей меньше чем на окно сливается с ней
+  (набор текста). Время — по часам окружения приложения (`env.clock`), без приложения —
+  `Date.now()`.
+
+**Signature:**
+```typescript
+export type UndoCoalesce = 'tick' | 'command' | number;
+```
+
+_Source: src/undo/create-undo.ts_
+
+### UndoOptions
+
+**Kind:** `interface`
+
+Настройки {@link createUndo}.
+
+**Signature:**
+```typescript
+export interface UndoOptions {
+  /** Сколько шагов отмены держать; самые старые вытесняются. По умолчанию — 200. */
+  readonly limit?: number;
+  /** Как записи складываются в шаги. По умолчанию — `'tick'`. */
+  readonly coalesce?: UndoCoalesce;
+  /**
+   * Приложение (`createApp`): его команды задают шаги (`coalesce: 'command'`), его часы считают
+   * окно (число). Отмена, созданная в `setup` или `onStart` уровня приложения, в правилах или
+   * плагине, находит приложение сама.
+   */
+  readonly app?: object;
+}
+```
+
+_Source: src/undo/create-undo.ts_
 
 ### unknownSchemaSelectors
 

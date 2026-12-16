@@ -499,6 +499,15 @@ exports[`public API — входы сабпатов > PA-02 · ./theme — им�
 }
 `;
 
+exports[`public API — входы сабпатов > PA-02 · ./undo — имена и виды экспортов 1`] = `
+{
+  "Undo": "тип",
+  "UndoCoalesce": "тип",
+  "UndoOptions": "тип",
+  "createUndo": "функция",
+}
+`;
+
 exports[`public API — входы сабпатов > PA-02 · ./validation — имена и виды экспортов 1`] = `
 {
   "AsyncRule": "тип",

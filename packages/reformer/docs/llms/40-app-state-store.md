@@ -501,3 +501,4 @@ const store = createStore(() => {
 - `20-compute-vs-watch.md` — `computeFrom`/`watchField` против DSL поведения формы.
 - `28-submit-and-reset.md` — отправка и сброс формы над моделью.
 - `39-overview.md` — карта входов пакета.
+- `54-undo.md` — отмена правок поддерева: шаги — снимки агрегата со структурным шарингом.

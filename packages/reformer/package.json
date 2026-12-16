@@ -69,6 +69,10 @@
       "types": "./dist/persist.d.ts",
       "import": "./dist/persist.js"
     },
+    "./undo": {
+      "types": "./dist/undo.d.ts",
+      "import": "./dist/undo.js"
+    },
     "./behaviors": {
       "types": "./dist/behaviors.d.ts",
       "import": "./dist/behaviors.js"

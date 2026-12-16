@@ -149,6 +149,9 @@ import {
   decodeSnapshot, // обратно; другая версия формата — undefined
   type AppSnapshot, // { v: 1, model?, levels?, local? }
 } from '@reformer/core/app';
+
+// Отмена правок поддерева модели — из /undo
+import { createUndo, type Undo } from '@reformer/core/undo';
 ```
 
 ### Форма данных — `interface` или `type`

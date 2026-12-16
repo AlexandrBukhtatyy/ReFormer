@@ -388,3 +388,4 @@ createApp({ levels, plugins: [commandLog] });
 - `47-custom-level.md` — свой уровень: `defineLevel`, контекст `setup`, токены, хранилище.
 - `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`, `41-resource.md` — готовые уровни.
 - `46-cross-level-rules.md` — правила между уровнями; `40-app-state-store.md` — модель и стор.
+- `54-undo.md` — отмена правок поддерева модели: шаг на команду уровня, гидратация не пишет в стек.

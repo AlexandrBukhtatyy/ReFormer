@@ -23,6 +23,7 @@ import { createScope, type Scope, type Store } from '../model/scope';
 import type { Model } from '../model/types';
 import { canReadNodeEnvironment } from '../runtime-environment';
 import { buildLevel, levelError, type LevelError, type LevelInstance } from '../levels/context';
+import { linkApp, withAppLink, type AppLink } from '../levels/app-link';
 import { attachDispose, defineLevel, type LevelSpec } from '../levels/define-level';
 import { resolveEnv, type AppEnv } from '../levels/env';
 import { hydrateLevel, levelReady, settleLevel, snapshotLevel } from '../levels/host';
@@ -277,6 +278,16 @@ export function createApp<
     forward?.(event);
   };
   const trace = commandTracer(emit);
+  /** Подписка на события приложения: плагины и инструменты над уровнями. */
+  const on = (listener: (event: AppEvent) => void): (() => void) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  };
+  /**
+   * Связь с инструментами над уровнями (отмена): события и окружение. Текущая, пока идут сборка
+   * уровней и правил, подключение плагинов и старт, — так её находит инструмент из `setup`.
+   */
+  const link: AppLink = { env, on: on as AppLink['on'] };
   /** Пока приложение не запускалось, локальные уровни с ключом берут состояние из снимка. */
   let hydrating = initial !== undefined;
   let starts = 0;
@@ -322,7 +333,9 @@ export function createApp<
     };
     const snapshot = hydrating && slot ? (initial![slot[0]]?.[slot[1]] ?? NONE) : undefined;
     try {
-      return scope.run(() => buildLevel(checked, { key, deps, env, snapshot, trace }));
+      return withAppLink(link, () =>
+        scope.run(() => buildLevel(checked, { key, deps, env, snapshot, trace }))
+      );
     } catch (error) {
       const code = (error as Partial<LevelError> | null)?.code;
       if (code === 'ASYNC_SETUP' || code === 'FOREIGN_RUNTIME') throw error;
@@ -570,7 +583,9 @@ export function createApp<
       if (starts++ === 0) {
         hydrating = false;
         try {
-          for (const level of all()) stops.set(level, level.start());
+          withAppLink(link, () => {
+            for (const level of all()) stops.set(level, level.start());
+          });
         } catch (error) {
           starts = 0;
           stopAll();
@@ -618,7 +633,7 @@ export function createApp<
         const face = attachDispose(level.face as F, teardown);
         markOwn(face, 'level');
         if (env.ssr) level.load();
-        else if (starts > 0) stops.set(level, level.start());
+        else if (starts > 0) withAppLink(link, () => stops.set(level, level.start()));
         return face;
       } catch (error) {
         teardown();
@@ -658,6 +673,7 @@ export function createApp<
     },
   };
 
+  linkApp(app, link);
   try {
     // Ключ, занятый приложением: его поле (`model`, `start`, … и унаследованные от Object —
     // `constructor`, `toString`) или ключ правил. Лицо уровня стало бы полем приложения с тем же
@@ -694,12 +710,8 @@ export function createApp<
     }
     // Подписки плагинов снимаются после очисток самих плагинов (область снимает в обратном порядке).
     scope.add(() => listeners.clear());
-    const on = (listener: (event: AppEvent) => void): (() => void) => {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    };
     for (const plugin of options.plugins ?? []) {
-      const cleanup = scope.run(() => plugin.setup(app as never, on));
+      const cleanup = withAppLink(link, () => scope.run(() => plugin.setup(app as never, on)));
       if (typeof cleanup === 'function') scope.add(cleanup);
     }
     const record: AppRecord = {

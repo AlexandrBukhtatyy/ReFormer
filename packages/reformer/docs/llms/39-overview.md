@@ -29,9 +29,10 @@
 `resource` (`41-resource.md`), тема, язык и таблица (`43-ui-theme.md`, `44-ui-language.md`,
 `45-data-table.md`), правила между ними — `defineBehavior` (`46-cross-level-rules.md`). Свой
 уровень — `defineLevel` из `@reformer/core/app` (`47-custom-level.md`), приложение из модели и
-уровней с зависимостями, стартом и снимком SSR — `createApp` (`48-app.md`). Настройки и черновики
-помнит `persist` из `@reformer/core/persist` (`53-persist.md`). Форма собирается над частью этой
-модели: `createForm({ model: app.user })`.
+уровней с зависимостями, стартом и снимком SSR — `createApp` (`48-app.md`), отмена правок
+поддерева модели — `createUndo` (`54-undo.md`). Настройки и черновики помнит `persist` из
+`@reformer/core/persist` (`53-persist.md`). Форма собирается над частью этой модели:
+`createForm({ model: app.user })`.
 
 ## Installation
 
@@ -58,6 +59,7 @@ npm install @reformer/core
 | `@reformer/core/language`                          | `createLanguage` и `languageLevel` — уровень языка: загрузка словаря, `<html lang>`, направление текста              |
 | `@reformer/core/table`                             | `createTable` — уровень таблицы: сортировка, фильтры, страницы, выбор строк; клиентский и серверный режим; `tableLevel` — то же определение для приложения и `createLevel` |
 | `@reformer/core/app`                               | `createApp` — приложение: модель, уровни по зависимостям, старт со счётчиком, снимок и гидратация; `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage` — набор для своих уровней: чистый `setup`, первая загрузка в `onLoad`, клиентская часть в `onStart`; `serializeSnapshot` и `readSnapshot` — снимок SSR с сервера на клиент |
+| `@reformer/core/undo`                              | `createUndo` — отмена и возврат правок поддерева модели: шаги-снимки, шаг на тик, команду уровня или окно времени |
 | `@reformer/core/i18n`                              | локализация без React: `defineIssueMessages`, `createLocaleLoader`, `createI18n`, `extendLocale`, `msg`             |
 | `@reformer/core/locale`                            | `loadCoreLocale` — загрузчик встроенных локалей (`en`, `ru`) по чанку на язык                                       |
 | `@reformer/core/locale/en`, `/locale/ru`           | синхронные модули локали — для SSR и тестов                                                                         |
