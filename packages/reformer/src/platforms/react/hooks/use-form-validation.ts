@@ -2,10 +2,8 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { useSyncExternalStore } from 'use-sync-external-store/shim';
 import type { FormModel } from '../../../model/types';
 import type { ValidationDefinition } from '../../../form/validation';
-import {
-  createFormValidation,
-  type ValidationStrategyKind,
-} from '../../../form/validation/strategy';
+import { createFormValidation } from '@reformer/core/validation';
+import type { ValidationStrategyKind } from '../../../form/validation/strategy';
 
 export interface UseFormValidationArgs<T> {
   /** Модель данных формы. */

@@ -10,8 +10,8 @@
  */
 
 import { createContext } from 'react';
-import { DEFAULT_LOCALE } from '../../../i18n/locale';
-import { createI18n, type I18nHandle } from '../../../i18n/translator';
+import { DEFAULT_LOCALE, createI18n } from '@reformer/core/i18n';
+import type { I18nHandle } from '../../../i18n/translator';
 
 /** Имя контекста и одновременно маркер, по которому страж ищет его копии в сборках. */
 export const I18N_CONTEXT_MARKER = 'ReformerI18nContext';

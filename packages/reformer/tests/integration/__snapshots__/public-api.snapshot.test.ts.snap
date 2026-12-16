@@ -110,6 +110,8 @@ exports[`public API — входы сабпатов > PA-02 · . — имена 
 }
 `;
 
+exports[`public API — входы сабпатов > PA-02 · ./angular — имена и виды экспортов 1`] = `{}`;
+
 exports[`public API — входы сабпатов > PA-02 · ./app — имена и виды экспортов 1`] = `
 {
   "AppApi": "тип",
@@ -403,6 +405,7 @@ exports[`public API — входы сабпатов > PA-02 · ./render — им
   "FieldValueSource": "тип",
   "VOID_HTML_TAGS": "объект",
   "bindControlledFieldProps": "функция",
+  "controlPropsOf": "функция",
   "fieldTestId": "функция",
   "formIndexOf": "функция",
   "getFieldAdapter": "функция",
@@ -643,6 +646,8 @@ exports[`public API — входы сабпатов > PA-02 · ./validators/<п�
   },
 }
 `;
+
+exports[`public API — входы сабпатов > PA-02 · ./vue — имена и виды экспортов 1`] = `{}`;
 
 exports[`public API — входы сабпатов > PA-03: одно имя в нескольких входах — одно значение либо намеренно разные 1`] = `
 {

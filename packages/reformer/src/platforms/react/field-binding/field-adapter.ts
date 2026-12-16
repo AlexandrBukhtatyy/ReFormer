@@ -9,19 +9,13 @@
  * @module platforms/react/field-binding
  */
 
-import {
-  bindControlledSeam,
-  controlPropsOf,
-  type FieldAdapter,
-  type FieldSeam,
-} from '../../../render/field-adapter';
+// Значения — голым спецификатором входа ядра: мост не делит чанков с рантаймом (vite.config.ts,
+// SELF_RUNTIME). Типы стираются при сборке и остаются относительными.
+import { bindControlledFieldProps, controlPropsOf } from '@reformer/core/render';
+import type { FieldAdapter, FieldSeam } from '../../../render/field-adapter';
 import { NOT_RENDERED, uncontrolledRef } from './uncontrolled';
 
-export {
-  FIELD_WRAPPER_ONLY_PROPS,
-  getFieldAdapter,
-  hasInlineLabel,
-} from '../../../render/field-adapter';
+export { FIELD_WRAPPER_ONLY_PROPS, getFieldAdapter, hasInlineLabel } from '@reformer/core/render';
 export type { FieldAdapter, FieldAdapterCarrier, FieldSeam } from '../../../render/field-adapter';
 
 const identity = (x: unknown): unknown => x;
@@ -53,10 +47,9 @@ export function bindFieldProps(
   componentProps: Record<string, unknown> = {},
   component?: unknown
 ): Record<string, unknown> {
-  const rest = controlPropsOf(adapter, componentProps, component);
-
   if (adapter?.uncontrolled === true && seam.control !== undefined) {
     // Значение — в DOM через ref; начальное — пропом `default*`, без подписки на значение.
+    const rest = controlPropsOf(adapter, componentProps, component);
     const fromEmit = adapter.fromEmit ?? identity;
     const defaultProp = DEFAULT_PROPS[adapter.valueProp ?? 'value'];
     const initial = seam.control.value.peek();
@@ -76,5 +69,5 @@ export function bindFieldProps(
       ),
     };
   }
-  return bindControlledSeam(adapter, seam, rest);
+  return bindControlledFieldProps(adapter, seam, componentProps, component);
 }

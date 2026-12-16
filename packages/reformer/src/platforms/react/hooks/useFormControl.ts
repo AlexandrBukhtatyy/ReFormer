@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { FormArray, FormControl, ValidationIssue } from '../../../form/types/index';
-import { isFormArray } from '../../../form/type-guards';
+import { isFormArray } from '@reformer/core';
 import { useLocalized } from '../i18n/hooks';
 import type { FieldControlState, ArrayControlState } from './types';
 import {

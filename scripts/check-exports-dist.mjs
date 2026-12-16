@@ -17,7 +17,8 @@
 // Проверяет четыре вещи:
 //   (а) фантом  — ключ есть в exports, файла в dist нет;
 //   (б) сирота  — entry собирается vite, ключа в exports нет;
-//   (в) React   — вход, которому React не положен, не тянет его ни прямо, ни через свои чанки;
+//   (в) фреймворк — вход, которому React, Vue или Angular не положен, не тянет его ни прямо, ни
+//       через свои чанки;
 //   (г) клиент  — вход с React начинается с директивы 'use client' (пакеты из CLIENT_DIRECTIVE).
 //
 // Направление (б) требует, чтобы `lib.entry` в vite.config.ts был литеральным объектом.
@@ -26,10 +27,12 @@
 // check-subpaths.mjs.
 //
 // Про (в). Корень `@reformer/core` и его сабпаты обязаны работать без React — на сервере и с
-// другим слоем представления; React отдаёт единственный вход `@reformer/core/react`. Линтер
-// стережёт исходники (границы слоёв в eslint.config.js), но не сборку: общий чанк, в который
-// rollup сложил бы хук вместе с нодой формы, вернул бы `import 'react'` в корень при чистых
-// исходниках. Поэтому замыкание импортов считается по собранному dist.
+// другим слоем представления; React отдаёт единственный вход `@reformer/core/react`, Vue —
+// `@reformer/core/vue`, Angular — `@reformer/core/angular`. Линтер стережёт исходники (границы
+// слоёв в eslint.config.js), но не сборку: общий чанк, в который rollup сложил бы хук вместе с
+// нодой формы, вернул бы `import 'react'` в корень при чистых исходниках. Поэтому замыкание
+// импортов считается по собранному dist. Голые спецификаторы ядра (`@reformer/core/model` у мостов)
+// замыкание не продолжают: это входы рантайма, они проверяются сами.
 //
 // Про (г). Хук React нельзя вызвать в серверном компоненте (React Server Components, Next.js App
 // Router): модуль с хуками объявляет себя клиентским директивой 'use client' в первой строке. В
@@ -85,22 +88,42 @@ function viteEntryKeys(pkgDir) {
 }
 
 /**
- * Пакеты с входами без React: имя пакета → ключи `exports`, которым React разрешён.
- * Всем остальным входам такого пакета он запрещён во всём замыкании импортов.
+ * Фреймворки и спецификаторы, означающие зависимость от них: сам фреймворк и пакеты, которые без
+ * него не живут. Вход-мост ядра — тоже: сосед, импортирующий `@reformer/core/react`, React
+ * получит через него.
  */
-const REACT_ALLOWED_ENTRIES = new Map([
-  ['@reformer/core', new Set(['./react'])],
-  // Документ формы рисуют и Vue, и Angular: им отдан вход `./neutral`. Основной вход несёт
-  // React-границу ошибок и компоненты локализации.
-  ['@reformer/renderer-json', new Set(['.'])],
+const FRAMEWORK_SPECIFIERS = new Map([
+  [
+    'React',
+    /^(react|react-dom|use-sync-external-store|@reformer\/(renderer-react|cdk|ui-kit)|@reformer\/core\/react)(\/|$)/,
+  ],
+  ['Vue', /^(vue|@vue\/[^/]+|@reformer\/(renderer-vue|kit-vuetify)|@reformer\/core\/vue)(\/|$)/],
+  [
+    'Angular',
+    /^(@angular\/[^/]+|@reformer\/(renderer-angular|kit-taiga)|@reformer\/core\/angular)(\/|$)/,
+  ],
 ]);
 
 /**
- * Спецификаторы, означающие зависимость от React: он сам и пакеты, которые без него не живут.
- * Вход ядра для React — тоже: сосед, импортирующий `@reformer/core/react`, React получит через него.
+ * Пакеты с входами без фреймворка: имя пакета → фреймворк → ключи `exports`, которым он разрешён.
+ * Всем остальным входам такого пакета фреймворк запрещён во всём замыкании импортов. Фреймворк, не
+ * названный у пакета, не проверяется.
  */
-const REACT_SPECIFIER =
-  /^(react|react-dom|use-sync-external-store|@reformer\/(renderer-react|cdk|ui-kit)|@reformer\/core\/react)(\/|$)/;
+const FRAMEWORK_ALLOWED_ENTRIES = new Map([
+  [
+    '@reformer/core',
+    new Map([
+      ['React', new Set(['./react'])],
+      ['Vue', new Set(['./vue'])],
+      ['Angular', new Set(['./angular'])],
+    ]),
+  ],
+  // Документ формы рисуют и Vue, и Angular: им отдан вход `./neutral`. Основной вход несёт
+  // React-границу ошибок и компоненты локализации.
+  ['@reformer/renderer-json', new Map([['React', new Set(['.'])]])],
+]);
+
+const REACT_SPECIFIER = FRAMEWORK_SPECIFIERS.get('React');
 
 /**
  * Пакеты, у которых каждый вход с React в замыкании импортов обязан начинаться с директивы
@@ -121,18 +144,20 @@ function importSpecifiers(file) {
 }
 
 /**
- * Цепочка импортов от входа до React, если она есть.
+ * Цепочка импортов от входа до фреймворка, если она есть.
  *
- * @returns Массив «вход → чанк → … → react» либо null, когда замыкание от React свободно.
+ * @param entryFile - Собранный вход.
+ * @param framework - Спецификаторы фреймворка (по умолчанию — React).
+ * @returns Массив «вход → чанк → … → react» либо null, когда замыкание от фреймворка свободно.
  */
-function reactImportChain(entryFile) {
+function frameworkImportChain(entryFile, framework = REACT_SPECIFIER) {
   const queue = [[entryFile]];
   const seen = new Set([entryFile]);
   while (queue.length > 0) {
     const chain = queue.shift();
     const file = chain[chain.length - 1];
     for (const specifier of importSpecifiers(file)) {
-      if (REACT_SPECIFIER.test(specifier)) return [...chain, specifier];
+      if (framework.test(specifier)) return [...chain, specifier];
       if (!specifier.startsWith('.')) continue; // прочие внешние зависимости
       const next = path.resolve(path.dirname(file), specifier);
       if (seen.has(next) || !next.endsWith('.js') || !existsSync(next)) continue;
@@ -188,20 +213,21 @@ function checkPackage(pkgDir) {
     }
   }
 
-  // (в) React в замыкании входа, которому он не положен.
-  const reactAllowed = REACT_ALLOWED_ENTRIES.get(pkg.name);
+  // (в) Фреймворк в замыкании входа, которому он не положен.
+  const frameworksAllowed = FRAMEWORK_ALLOWED_ENTRIES.get(pkg.name);
   let reactNote = '';
-  if (reactAllowed) {
+  for (const [framework, allowed] of frameworksAllowed ?? []) {
+    const specifiers = FRAMEWORK_SPECIFIERS.get(framework);
     const leaks = [];
     let checked = 0;
     for (const [key, value] of Object.entries(pkg.exports)) {
-      if (reactAllowed.has(key) || key.includes('*')) continue;
+      if (allowed.has(key) || key.includes('*')) continue;
       const target = exportTargets(value).find((t) => typeof t === 'string' && t.endsWith('.js'));
       if (!target) continue; // не модуль: JSON-копия локали
       const entryFile = path.join(pkgDir, target);
       if (!existsSync(entryFile)) continue; // фантом уже отмечен в (а)
       checked++;
-      const chain = reactImportChain(entryFile);
+      const chain = frameworkImportChain(entryFile, specifiers);
       if (chain) {
         const shown = chain.map((step) =>
           path.isAbsolute(step) ? path.relative(pkgDir, step).replaceAll('\\', '/') : `'${step}'`
@@ -211,12 +237,12 @@ function checkPackage(pkgDir) {
     }
     if (leaks.length > 0) {
       problems.push(
-        `${leaks.length} вход(ов) тянут React, хотя он разрешён только в ` +
-          `${[...reactAllowed].join(', ')}:\n` +
+        `${leaks.length} вход(ов) тянут ${framework}, хотя он разрешён только в ` +
+          `${[...allowed].join(', ')}:\n` +
           leaks.map((leak) => `    ${leak}`).join('\n')
       );
     }
-    reactNote = `; ${checked} вход(ов) без React`;
+    reactNote += `; ${checked} вход(ов) без ${framework}`;
   }
 
   // (г) вход с React — клиентский модуль: директива 'use client' первой строкой.
@@ -229,7 +255,7 @@ function checkPackage(pkgDir) {
       const target = exportTargets(value).find((t) => typeof t === 'string' && t.endsWith('.js'));
       if (!target) continue; // не модуль: JSON-копия локали
       const entryFile = path.join(pkgDir, target);
-      if (!existsSync(entryFile) || reactImportChain(entryFile) === null) continue;
+      if (!existsSync(entryFile) || frameworkImportChain(entryFile) === null) continue;
       clients++;
       if (!hasUseClientDirective(entryFile)) missing.push(`${key} → ${target}`);
     }

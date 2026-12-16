@@ -82,9 +82,19 @@
     "limit": "5 kB"
   },
   {
+    "name": "@reformer/core (vue only)",
+    "path": "packages/reformer/dist/vue.js",
+    "limit": "0.1 kB"
+  },
+  {
+    "name": "@reformer/core (angular only)",
+    "path": "packages/reformer/dist/angular.js",
+    "limit": "0.1 kB"
+  },
+  {
     "name": "@reformer/core (render: привязка поля без React)",
     "path": ["packages/reformer/dist/render.js", "packages/reformer/dist/render-*.js"],
-    "limit": "1.05 kB"
+    "limit": "1.3 kB"
   },
   {
     "name": "@reformer/core (i18n: ICU + loader chunk)",

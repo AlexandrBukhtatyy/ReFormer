@@ -12634,6 +12634,45 @@ computeFrom([model.$.price, model.$.qty], model.$.total, (price, qty) => price *
 
 _Source: src/model/behaviors-value.ts_
 
+### controlPropsOf
+
+**Kind:** `function`
+
+Props контрола без того, что ему не адресовано: служебных ключей обёртки поля
+({@link FIELD_WRAPPER_ONLY_PROPS}) и ключей `strip` адаптера. Контролу с inline-подписью
+({@link hasInlineLabel}) `label` и `required` остаются.
+
+Общий первый шаг управляемой и неуправляемой привязки: порядок среза у них один. Привязка к
+React (`bindFieldProps` из `@reformer/core/react`) берёт его отсюда для неуправляемой привязки,
+которая кладёт значение в DOM-элемент сама.
+
+**Signature:**
+```typescript
+export function controlPropsOf(
+  adapter: FieldAdapter | undefined,
+  componentProps: Record<string, unknown>,
+  component: unknown
+): Record<string, unknown>
+```
+
+**Parameters:**
+- `adapter` — - Адаптер контрола или `undefined` (value-based контрол).
+- `componentProps` — - Props контрола.
+- `component` — - Сам контрол: у контрола с inline-подписью `label` и `required` остаются.
+
+**Returns:** Новый объект props без служебных ключей; `componentProps` не меняется.
+
+**Examples:**
+
+```ts
+import { controlPropsOf, getFieldAdapter } from '@reformer/core/render';
+
+const rest = controlPropsOf(getFieldAdapter(Input), { label: 'Email', placeholder: '@' }, Input);
+// → { placeholder: '@' } — `label` рисует обёртка поля
+```
+
+_Source: src/render/field-adapter.ts_
+
 ### copyFrom
 
 **Kind:** `function`

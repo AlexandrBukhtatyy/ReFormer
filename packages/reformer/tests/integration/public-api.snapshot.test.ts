@@ -41,6 +41,8 @@ import * as validators from '../../src/form/validators/index';
 import * as i18n from '../../src/i18n';
 import * as signals from '../../src/signals';
 import * as react from '../../src/react';
+import * as vue from '../../src/vue';
+import * as angular from '../../src/angular';
 import * as render from '../../src/render';
 import * as locale from '../../src/locale/index';
 import * as localeEn from '../../src/locale/en';
@@ -126,6 +128,12 @@ const ENTRIES: Readonly<Record<string, Entry>> = {
     load: () => import('../../src/signals'),
   },
   './react': { source: 'src/react.ts', module: react, load: () => import('../../src/react') },
+  './vue': { source: 'src/vue.ts', module: vue, load: () => import('../../src/vue') },
+  './angular': {
+    source: 'src/angular.ts',
+    module: angular,
+    load: () => import('../../src/angular'),
+  },
   './render': { source: 'src/render.ts', module: render, load: () => import('../../src/render') },
   './locale': {
     source: 'src/locale/index.ts',
@@ -425,10 +433,21 @@ const displayPath = (fileName: string): string => {
   return dependency >= 0 ? fileName.slice(dependency + 1) : fileName.slice(absolute('').length);
 };
 
-/** Файл из React или из платформенного слоя ядра. */
+/** Файл из React или из привязки ядра к React. */
 const isReactFile = (fileName: string): boolean =>
   /\/node_modules\/(?:@types\/)?(?:react|react-dom|use-sync-external-store)\//.test(fileName) ||
-  fileName.startsWith(absolute('src/platforms/'));
+  fileName.startsWith(absolute('src/platforms/react/'));
+
+/** Файлы фреймворка и привязки ядра к нему — по входу-мосту, которому они разрешены. */
+const FRAMEWORK_FILES: Readonly<Record<string, (fileName: string) => boolean>> = {
+  './react': isReactFile,
+  './vue': (fileName) =>
+    /\/node_modules\/(?:vue|@vue\/[^/]+)\//.test(fileName) ||
+    fileName.startsWith(absolute('src/platforms/vue/')),
+  './angular': (fileName) =>
+    /\/node_modules\/@angular\//.test(fileName) ||
+    fileName.startsWith(absolute('src/platforms/angular/')),
+};
 
 describe('public API — React только во входе ./react', () => {
   afterEach(() => {
@@ -475,6 +494,22 @@ describe('public API — React только во входе ./react', () => {
     expect({ ...reactFiles, './react': [] }).toEqual(
       Object.fromEntries(Object.keys(ENTRIES).map((subpath) => [subpath, []]))
     );
+  });
+});
+
+describe('public API — фреймворк только в своём входе-мосте', () => {
+  it('PA-05a: вход не тянет ни значения, ни типы чужого фреймворка и чужой привязки', () => {
+    const foreign: Record<string, string[]> = {};
+    for (const [subpath, entry] of Object.entries(ENTRIES)) {
+      const files = [...reachableFiles(entry.source)];
+      for (const [bridge, isFrameworkFile] of Object.entries(FRAMEWORK_FILES)) {
+        if (bridge === subpath) continue;
+        const found = files.filter(isFrameworkFile).map(displayPath);
+        if (found.length > 0) foreign[`${subpath} ← ${bridge}`] = found;
+      }
+    }
+
+    expect(foreign).toEqual({});
   });
 });
 

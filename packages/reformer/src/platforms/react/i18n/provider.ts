@@ -23,9 +23,9 @@ import {
   type ReactNode,
 } from 'react';
 import { useSyncExternalStore } from 'use-sync-external-store/shim';
-import { DEFAULT_LOCALE, type FormLocale } from '../../../i18n/locale';
-import { createLocaleStore, type LocaleLoad } from '../../../i18n/locale-store';
-import { createI18n } from '../../../i18n/translator';
+import { DEFAULT_LOCALE, createI18n, createLocaleStore } from '@reformer/core/i18n';
+import type { FormLocale } from '../../../i18n/locale';
+import type { LocaleLoad } from '../../../i18n/locale-store';
 import type { Language } from '../../../language/create-language';
 import { useComputed } from '../hooks/useComputed';
 import {

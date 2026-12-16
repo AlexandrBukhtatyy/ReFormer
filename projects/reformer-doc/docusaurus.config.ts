@@ -171,13 +171,15 @@ const config: Config = {
     [
       'docusaurus-plugin-typedoc',
       {
-        // Корень и `react` помечены `@mergeModuleWith` — их символы лежат плоско (api/functions,
-        // api/interfaces…). Остальные входы пакета — отдельными модулями: api/form/validation,
+        // Корень и мосты (`react`, `vue`, `angular`) помечены `@mergeModuleWith` — их символы лежат
+        // плоско (api/functions, api/interfaces…). Остальные входы пакета — отдельными модулями: api/form/validation,
         // api/form/validators, api/form/behaviors, api/i18n, api/model (имена — из тегов `@module`).
         // Без них в справочнике не было ни правил, ни операторов поведения: корень их не реэкспортирует.
         entryPoints: [
           '../../packages/reformer/src/index.ts',
           '../../packages/reformer/src/react.ts',
+          '../../packages/reformer/src/vue.ts',
+          '../../packages/reformer/src/angular.ts',
           '../../packages/reformer/src/form/validation/index.ts',
           '../../packages/reformer/src/form/validators/index.ts',
           '../../packages/reformer/src/form/behaviors/index.ts',

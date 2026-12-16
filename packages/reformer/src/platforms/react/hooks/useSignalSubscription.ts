@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { useSyncExternalStore } from 'use-sync-external-store/shim';
 import { effect, untracked, type Signal } from '@preact/signals-core';
-import { shallowEqual } from '../../../model/scope';
+import { shallowEqual } from '@reformer/core/model';
 
 /** @internal */
 export type SignalMap = Record<string, Signal<unknown>>;

@@ -22,6 +22,22 @@ const CLIENT_ENTRIES = new Set(['react']);
 // Node не разрешил бы из ESM импорт каталога `shim`.
 const SYNC_EXTERNAL_STORE_SHIM = 'use-sync-external-store/shim';
 
+// Голый спецификатор самого ядра: `@reformer/core` и любой его вход. Мосты к фреймворкам
+// (`react`, `vue`, `angular`) импортируют рантайм ядра так — `@reformer/core/model`,
+// `@reformer/core/app`, — а не относительно, и ядро для них само себе внешнее: в dist у моста нет
+// относительных импортов чанков рантайма. Ремоут микрофронтенда вшивает мост к своему фреймворку,
+// а рантайм берёт общим модулем (import map, Module Federation) и не уносит в бандл вторую копию
+// модульного состояния ядра (области, реестры, счётчик отложенных записей).
+//
+// Входы рантайма сами себя голым спецификатором не импортируют (страж —
+// tests/model/subpath-single-runtime.test.ts), поэтому правило задевает только мосты, и второй
+// проход сборки не нужен. В разработке самоссылки ведут на исходники: `paths` в tsconfig.json и
+// разрешение в vitest.config.ts.
+const SELF_RUNTIME = /^@reformer\/core(?:\/.*)?$/;
+
+// Фреймворки мостов — необязательные peer-зависимости: их приносит приложение.
+const FRAMEWORKS = ['react', 'react-dom', 'vue', /^@angular\//];
+
 export default defineConfig({
   plugins: [
     dts({ insertTypesEntry: true, exclude: TEST_FILES }),
@@ -75,6 +91,10 @@ export default defineConfig({
         // Единственный entry с импортом `react`. Контекст локализации существует в одном чанке,
         // и остальные пакеты (cdk, ui-kit, рендереры) получают его как внешнюю зависимость.
         react: resolve(__dirname, 'src/react.ts'),
+        // Привязки к Vue и Angular — такие же мосты: рантайм ядра они берут голым спецификатором
+        // (см. SELF_RUNTIME). Единственные входы с импортом `vue` и `@angular/*`.
+        vue: resolve(__dirname, 'src/vue.ts'),
+        angular: resolve(__dirname, 'src/angular.ts'),
         // Общее для рендереров схемы на любом слое представления: привязка поля к контролу.
         // Без React — этот вход берут рендереры на Vue и Angular.
         render: resolve(__dirname, 'src/render.ts'),
@@ -112,7 +132,7 @@ export default defineConfig({
       formats: ['es'],
     },
     rollupOptions: {
-      external: ['react', 'react-dom', '@preact/signals-core', SYNC_EXTERNAL_STORE_SHIM],
+      external: [...FRAMEWORKS, '@preact/signals-core', SYNC_EXTERNAL_STORE_SHIM, SELF_RUNTIME],
       output: {
         entryFileNames: '[name].js',
         paths: { [SYNC_EXTERNAL_STORE_SHIM]: `${SYNC_EXTERNAL_STORE_SHIM}/index.js` },

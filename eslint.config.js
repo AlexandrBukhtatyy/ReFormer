@@ -70,8 +70,89 @@ const NO_PLATFORMS = {
   group: ['**/platforms/**', '**/platforms'],
   message:
     'Обратная зависимость слой→платформа запрещена: model, form и i18n не знают про биндинги. ' +
-    'Платформу отдаёт единственный вход — src/react.ts (@reformer/core/react).',
+    'Платформу отдаёт её вход-мост — src/react.ts, src/vue.ts, src/angular.ts ' +
+    '(@reformer/core/react, /vue, /angular).',
 };
+
+/**
+ * Vue и Angular — как React: зависимость от фреймворка живёт только в его мосте
+ * (src/platforms/vue, src/platforms/angular). Регулярные выражения, а не `group`: в синтаксисе
+ * gitignore `vue` совпал бы с сегментом пути `../platforms/vue/…`. Типы запрещены тоже.
+ */
+const NO_VUE = {
+  regex: '^(?:vue|@vue/.+)$',
+  message:
+    'Зависимость от Vue живёт только в src/platforms/vue/** и отдаётся входом @reformer/core/vue.',
+};
+const NO_ANGULAR = {
+  regex: '^@angular/',
+  message:
+    'Зависимость от Angular живёт только в src/platforms/angular/** и отдаётся входом ' +
+    '@reformer/core/angular.',
+};
+
+/**
+ * Мосты к фреймворкам (src/platforms/<фреймворк>) и их входы (src/<фреймворк>.ts): значения
+ * рантайма ядра — только голым спецификатором входа (`@reformer/core/model`, `/app`, `/i18n`…).
+ * Относительный импорт за пределы своей платформы в dist положил бы мост в общий чанк с рантаймом,
+ * и ремоут микрофронтенда, вшивая мост, вшил бы вторую копию ядра (страж по dist —
+ * tests/model/subpath-single-runtime.test.ts). Относительно можно типы (они стираются) и общий для
+ * мостов хелпер среды `platforms/environment`. Чужой фреймворк мосту запрещён.
+ */
+const BRIDGE_MESSAGE =
+  'Мост к фреймворку берёт рантайм ядра голым спецификатором входа (@reformer/core/model, ' +
+  '/app, /i18n…), а не относительным импортом: иначе в dist мост делит чанк с рантаймом, и ремоут ' +
+  'микрофронтенда вшивает вторую копию ядра. Относительно — только типы (import type) и ' +
+  'platforms/environment.';
+const BRIDGES = {
+  react: { paths: [], patterns: [NO_VUE, NO_ANGULAR] },
+  vue: { paths: NO_REACT_PATHS, patterns: [NO_ANGULAR] },
+  angular: { paths: NO_REACT_PATHS, patterns: [NO_VUE] },
+};
+const BRIDGE_TESTS = ['**/*.test.ts', '**/*.test.tsx', '**/*.type-test.ts'];
+/** Глубина каталога внутри моста → сколько `../` выводят из него. */
+const BRIDGE_DEPTHS = [0, 1, 2];
+const BRIDGE_BOUNDARIES = Object.entries(BRIDGES).flatMap(([framework, foreign]) => [
+  {
+    files: [`packages/reformer/src/${framework}.ts`],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: `^\\.(?!/platforms/${framework}/)`,
+              allowTypeImports: true,
+              message: BRIDGE_MESSAGE,
+            },
+            ...foreign.patterns,
+          ],
+          paths: foreign.paths,
+        },
+      ],
+    },
+  },
+  ...BRIDGE_DEPTHS.map((depth) => ({
+    files: [`packages/reformer/src/platforms/${framework}/${'*/'.repeat(depth)}*.{ts,tsx}`],
+    ignores: BRIDGE_TESTS,
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: `^(?:\\.\\./){${depth + 1}}(?!environment$)`,
+              allowTypeImports: true,
+              message: BRIDGE_MESSAGE,
+            },
+            ...foreign.patterns,
+          ],
+          paths: foreign.paths,
+        },
+      ],
+    },
+  })),
+]);
 
 /**
  * Домены-плагины проекта-образца билдера: `.ui_builder/plugins/<домен>/{core,<плагин>}`.
@@ -302,6 +383,8 @@ export default defineConfig([
                 'строятся на модели, обратного направления нет.',
             },
             NO_PLATFORMS,
+            NO_VUE,
+            NO_ANGULAR,
           ],
           paths: NO_REACT_PATHS,
         },
@@ -327,6 +410,8 @@ export default defineConfig([
                 'Набор уровня (src/levels) импортирует только модель: уровни, их токены, загрузка ' +
                 '(resource), форма, локализация, контейнер и платформы стоят над ним.',
             },
+            NO_VUE,
+            NO_ANGULAR,
           ],
           paths: NO_REACT_PATHS,
         },
@@ -378,6 +463,8 @@ export default defineConfig([
                 'а не наоборот. Нужное уровню приходит через ctx (deps, env).',
             },
             NO_PLATFORMS,
+            NO_VUE,
+            NO_ANGULAR,
           ],
           paths: NO_REACT_PATHS,
         },
@@ -408,6 +495,8 @@ export default defineConfig([
                 '(createApp({ levels })), а контейнер знает только набор уровня (src/levels).',
             },
             NO_PLATFORMS,
+            NO_VUE,
+            NO_ANGULAR,
           ],
           paths: NO_REACT_PATHS,
         },
@@ -421,7 +510,7 @@ export default defineConfig([
     rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
-        { patterns: [NO_PLATFORMS], paths: NO_REACT_PATHS },
+        { patterns: [NO_PLATFORMS, NO_VUE, NO_ANGULAR], paths: NO_REACT_PATHS },
       ],
     },
   },
@@ -452,6 +541,8 @@ export default defineConfig([
                 '(`runAndApply(…, { touch })`, `controller.run({ touch })`).',
             },
             NO_PLATFORMS,
+            NO_VUE,
+            NO_ANGULAR,
           ],
           paths: NO_REACT_PATHS,
         },
@@ -480,10 +571,13 @@ export default defineConfig([
     rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
-        { patterns: [NO_PLATFORMS], paths: NO_REACT_PATHS },
+        { patterns: [NO_PLATFORMS, NO_VUE, NO_ANGULAR], paths: NO_REACT_PATHS },
       ],
     },
   },
+
+  // Мосты к фреймворкам — см. BRIDGE_BOUNDARIES.
+  ...BRIDGE_BOUNDARIES,
 
   // Границы доменов-плагинов проекта-образца билдера — см. DOMAIN_PLUGIN_BOUNDARY.
   {

@@ -9,9 +9,13 @@ import { useSyncExternalStore } from 'use-sync-external-store/shim';
 import type { ValidationIssue } from '../../../form/types/contracts';
 import type { Messages } from '../../../i18n/locale';
 import type { MessageValues } from '../../../i18n/message-format';
-import { createI18n, translateBuiltin } from '../../../i18n/translator';
-import { resolveIssueMessage, type IssueMessages } from '../../../i18n/validation-message';
-import { resolveLocalized } from '../../../i18n/resolve-localized';
+import {
+  createI18n,
+  resolveIssueMessage,
+  resolveLocalized,
+  translateBuiltin,
+} from '@reformer/core/i18n';
+import type { IssueMessages } from '../../../i18n/validation-message';
 import type { I18nHandle } from '../../../i18n/translator';
 import { I18nContext, I18nSourceContext, type I18nContextValue } from './context';
 

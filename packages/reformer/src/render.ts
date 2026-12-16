@@ -21,6 +21,7 @@
 export {
   FIELD_WRAPPER_ONLY_PROPS,
   bindControlledFieldProps,
+  controlPropsOf,
   getFieldAdapter,
   hasInlineLabel,
 } from './render/field-adapter';

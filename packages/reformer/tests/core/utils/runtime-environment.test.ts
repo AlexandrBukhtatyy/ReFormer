@@ -9,7 +9,8 @@
  * сборщик приложения по-прежнему вырезал ветку в production.
  *
  * Проверяется:
- * - сам хелпер — с `process`, без него и с `process` без `env`;
+ * - сам хелпер — с `process`, без него и с `process` без `env`; так же — его копия у мостов к
+ *   фреймворкам (`src/platforms/environment.ts`): мост не делит модулей с рантаймом;
  * - сцены ядра в среде, где `process` нет вовсе (глобаль удалена, а не равна `undefined`): они не
  *   бросают, молчат и дают тот же итог, что в production;
  * - контракт исходников: каждое чтение `process.env.NODE_ENV` в `src` записано идиомой ветки
@@ -21,7 +22,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canReadNodeEnvironment } from '../../../src/runtime-environment';
+import { canReadNodeEnvironment as coreReadsEnvironment } from '../../../src/runtime-environment';
+import { canReadNodeEnvironment as bridgeReadsEnvironment } from '../../../src/platforms/environment';
 import { createModel } from '../../../src/model/create-model';
 import { createStore, onScopeDispose } from '../../../src/model/scope';
 import { createForm } from '../../../src/form/form-bundle';
@@ -76,7 +78,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('runtime-environment — canReadNodeEnvironment', () => {
+describe.each([
+  ['ядро', coreReadsEnvironment],
+  ['мосты к фреймворкам', bridgeReadsEnvironment],
+])('runtime-environment — canReadNodeEnvironment (%s)', (_, canReadNodeEnvironment) => {
   it('с process (Node, SSR, тесты) чтение NODE_ENV безопасно', () => {
     expect(canReadNodeEnvironment()).toBe(true);
   });
@@ -210,8 +215,8 @@ describe('runtime-environment — контракт исходников', () => 
     let guarded = 0;
     for (const file of sourceFiles(SOURCE_ROOT)) {
       const name = relative(SOURCE_ROOT, file).split('\\').join('/');
-      // Сам хелпер читает выражение под try — это и есть проверка.
-      if (name === 'runtime-environment.ts') continue;
+      // Сам хелпер и его копия у мостов читают выражение под try — это и есть проверка.
+      if (name === 'runtime-environment.ts' || name === 'platforms/environment.ts') continue;
       const code = codeOf(readFileSync(file, 'utf8'));
       const reads = [...code.matchAll(/process\.env\.NODE_ENV/g)].length;
       // Идиома с проверкой тестового окружения читает выражение дважды.
