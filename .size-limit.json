@@ -100,6 +100,11 @@
     "limit": "1.9 kB"
   },
   {
+    "name": "@reformer/core (devtools: плагин Redux DevTools и обзор приложения)",
+    "path": "packages/reformer/dist/devtools.js",
+    "limit": "1.9 kB"
+  },
+  {
     "name": "@reformer/core (i18n only)",
     "path": "packages/reformer/dist/i18n.js",
     "limit": "4 kB"
