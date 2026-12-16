@@ -170,6 +170,10 @@ export default defineConfig({
         // префикс `levels-` по той же причине: его лимит в size-limit ищется по имени. persist
         // берёт из набора контекст и окружение, но не определение уровня, и сборщик выносит их в
         // свой чанк — он тоже часть набора и тоже `levels-`.
+        //
+        // Сборку формы (src/form/form-bundle и всё, что берут только корень и /app/form) корень
+        // делит с входом формы как уровня: она уходит из `index.js` в общий чанк `form-bundle-`.
+        // Запись size-limit корня меряет вход вместе с ним.
         chunkFileNames(chunk) {
           if (
             chunk.moduleIds.some((id) =>
@@ -182,6 +186,9 @@ export default defineConfig({
           // контейнер и persist, а лимиты size-limit ищут его по имени.
           if (chunk.moduleIds.some((id) => /[\\/]src[\\/]levels[\\/]storage\.ts$/.test(id))) {
             return 'storage-[hash].js';
+          }
+          if (chunk.moduleIds.some((id) => /[\\/]src[\\/]form[\\/]form-bundle\.ts$/.test(id))) {
+            return 'form-bundle-[hash].js';
           }
           const modelOnly =
             chunk.moduleIds.length > 0 &&
