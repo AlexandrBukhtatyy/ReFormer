@@ -906,6 +906,9 @@ function serverSource<Row, Id extends string>(
     enabled: options.enabled,
     keepPrevious: true, // перезагрузка не размонтирует таблицу: фокус не улетает
   });
+  // Страница из снимка (гидратация) — ответ на запрос с фильтрами того же снимка: они уже
+  // записаны при объявлении состояния. Снимок посреди перезагрузки число строк не даёт.
+  if (page.status.peek() === 'ready' && !page.refreshing.peek()) answered.value = filters.peek();
   const keyOf = (value: Row, index: number): RowKey => {
     if (getRowKey) return String(getRowKey(value));
     onIndexKey?.();

@@ -247,6 +247,51 @@ describe('tableLevel — снимок', () => {
     await flushMicrotasks();
     expect(client.calls.map((call) => call.query.pagination.pageIndex)).toEqual([1]);
     level.dispose();
+
+    // Страница из адреса за пределами страницы из снимка: число строк известно из снимка — номер
+    // ограничивается на старте, и запрос сразу за последней страницей, без запроса за седьмой.
+    const restored = controlledProvider();
+    const pageIndex = signal(7);
+    const fromAddress = build(
+      {
+        dataProvider: restored.dataProvider,
+        columns: COLUMNS,
+        getRowKey: (u) => u.id,
+        pageSize: 2,
+        state: { pageIndex },
+      },
+      { snapshot: JSON.parse(JSON.stringify(snapshot)) as Record<string, unknown> }
+    );
+    fromAddress.start();
+    expect(pageIndex.value).toBe(2);
+    await flushMicrotasks();
+    expect(restored.calls.map((call) => call.query.pagination.pageIndex)).toEqual([2]);
+    fromAddress.dispose();
+
+    // Фильтры и страница одной записью после гидратации: число строк снимка — для прежних
+    // фильтров, и страница идёт в запрос как есть.
+    const later = controlledProvider();
+    const filters = signal<Record<string, unknown>>({});
+    const laterPage = signal(0);
+    const filtered = build(
+      {
+        dataProvider: later.dataProvider,
+        columns: COLUMNS,
+        getRowKey: (u) => u.id,
+        pageSize: 2,
+        state: { pageIndex: laterPage, filters },
+      },
+      { snapshot: JSON.parse(JSON.stringify(snapshot)) as Record<string, unknown> }
+    );
+    filtered.start();
+    batch(() => {
+      filters.value = { role: 'admin' };
+      laterPage.value = 7;
+    });
+    await flushMicrotasks();
+    expect(later.calls.map((call) => call.query.pagination.pageIndex)).toEqual([7]);
+    expect(laterPage.value).toBe(7);
+    filtered.dispose();
   });
 
   it('гидратация: множество не массивом строк — значение отвергается', () => {
