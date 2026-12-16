@@ -21,7 +21,7 @@
 import { computed, effect, type Signal } from '@preact/signals-core';
 import { watchField } from '../model/behaviors-value';
 import { runReplaying } from '../model/replay';
-import { runOutsideEffect } from '../model/safe-effect';
+import { flushDeferredWrites, runOutsideEffect } from '../model/safe-effect';
 import { ownedByScope, type Store } from '../model/scope';
 import { canReadNodeEnvironment } from '../runtime-environment';
 import type { LevelContext } from '../levels/context';
@@ -164,6 +164,8 @@ function setupRouter(
   let seq = 0;
   /** Сколько следующих событий истории — свои откаты и повторы «назад»: их пропустить. */
   let silent = 0;
+  /** Адрес уже сменила история: поля, ещё не записанные в адрес, ему уступают. */
+  let moving = false;
   /** Состояние входа известно: восстановление сессии кончилось (или уровня входа нет). */
   let authKnown = !auth;
   void auth?.ready.then(() => (authKnown = true));
@@ -181,12 +183,23 @@ function setupRouter(
   /**
    * Сделать адрес текущим: записать в историю (`mode`), в сигналы и в привязанные поля — одной
    * записью под флагом воспроизведения.
+   *
+   * Сначала выполняются отложенные записи — прошлое приложения. Поля, записанные в этом такте,
+   * при переходе уходят в адрес своей записью истории до него: иначе их запись прочла бы прежний
+   * адрес уже после перехода, и история разошлась бы с маршрутизатором. Адрес, который уже
+   * сменила история («назад», сверка при старте), главнее полей: их запись в адрес не идёт.
    */
   const commit = (
     target: RouterLocation,
     mode: 'push' | 'replace' | undefined,
     to: string | null
   ): void => {
+    moving = !mode;
+    try {
+      flushDeferredWrites();
+    } finally {
+      moving = false;
+    }
     if (mode) {
       const path = fullPath(target);
       // Переход на тот же адрес не плодит записей истории.
@@ -249,7 +262,12 @@ function setupRouter(
       return to ? 'redirected' : 'ok';
     }
   );
-  const back = ctx.command('back', () => adapter.go(-1));
+  // Поля, записанные в этом такте, — в адрес до шага назад, как в браузере: там «назад» приходит
+  // отдельной задачей, уже после их записи.
+  const back = ctx.command('back', () => {
+    flushDeferredWrites();
+    adapter.go(-1);
+  });
 
   /** «Назад» и «вперёд»: адрес уже сменился. Блокировка возвращает запись и спрашивает. */
   const onPop = (next: RouterLocation, delta: number): void => {
@@ -271,6 +289,7 @@ function setupRouter(
 
   /** Записать в адрес поля, сменившиеся за такт. */
   const flush = (): void => {
+    if (moving) return void changed.clear();
     const now = address.view.peek();
     const params = new URLSearchParams(now.search);
     const before = params.toString();

@@ -518,6 +518,72 @@ describe('bindQuery', () => {
     router.dispose();
   });
 
+  it('поле и navigate в одном такте: поле уходит в адрес своей записью до перехода', async () => {
+    const { router, history } = setup('/users?q=x');
+    const q = signal('');
+    const page = signal(0);
+    router.bindQuery('q', q, codecs.string, { default: '' });
+    router.bindQuery('page', page, codecs.int, { default: 0 });
+    page.value = 5;
+    expect(await router.navigate('/')).toBe('ok');
+    expect(path(router.location.value)).toBe('/');
+    expect(path(history.location())).toBe('/');
+    expect([q.value, page.value]).toEqual(['', 0]);
+    await flushMicrotasks();
+    expect(path(history.location())).toBe('/');
+    router.back();
+    expect(path(router.location.value)).toBe('/users?q=x&page=5');
+    expect(path(history.location())).toBe('/users?q=x&page=5');
+    expect([q.value, page.value]).toEqual(['x', 5]);
+    router.dispose();
+  });
+
+  it('поле и «назад» в одном такте: сначала запись поля, затем шаг назад — как в браузере', async () => {
+    const { router, history } = setup('/users');
+    const page = signal(0);
+    router.bindQuery('page', page, codecs.int, { default: 0 });
+    await router.navigate('/users?q=x');
+    page.value = 5;
+    router.back();
+    expect(path(router.location.value)).toBe('/users?q=x');
+    expect(path(history.location())).toBe('/users?q=x');
+    expect(page.value).toBe(0);
+    history.go(1);
+    expect(path(router.location.value)).toBe('/users?q=x&page=5');
+    expect(page.value).toBe(5);
+    router.dispose();
+  });
+
+  it('адрес сменила история, пока поле не записано в адрес: адрес главнее, запись поля не идёт', async () => {
+    const { router, history } = setup('/users');
+    const page = signal(0);
+    router.bindQuery('page', page, codecs.int, { default: 0 });
+    await router.navigate('/users?q=x');
+    page.value = 5;
+    history.go(-1);
+    await flushMicrotasks();
+    expect(path(router.location.value)).toBe('/users');
+    expect(path(history.location())).toBe('/users');
+    expect(page.value).toBe(0);
+    history.go(1);
+    expect(path(history.location())).toBe('/users?q=x');
+    router.dispose();
+  });
+
+  it('переход защиты и запись поля в одном такте: история совпадает с адресом', async () => {
+    const auth = fakeAuth('authenticated');
+    const { router, history } = setup('/admin', {}, { auth: auth.face });
+    const page = signal(0);
+    router.bindQuery('page', page, codecs.int, { default: 0 });
+    auth.status.value = 'anonymous';
+    page.value = 5;
+    await flushMicrotasks();
+    expect(router.pathname.value).toBe('/login');
+    expect(path(history.location())).toBe(path(router.location.value));
+    expect(page.value).toBe(0);
+    router.dispose();
+  });
+
   it('снятие: функцией и с областью — ни одна сторона больше не связана', async () => {
     const { router } = setup('/users');
     const page = signal(0);
