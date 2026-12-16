@@ -15,7 +15,9 @@ export {
   provideIssueMessages,
   provideReformerI18n,
 } from './lib/context';
-export { fromCoreSignal } from './lib/bridge/signals';
+// Мост сигналов ядра в сигналы Angular живёт в ядре (`@reformer/core/angular`); рендерер его
+// реэкспортирует для прежних импортов.
+export { fromCoreSignal } from '@reformer/core/angular';
 export { injectFormBundle, ownFormBundle, type FormBundleLike } from './lib/platform/form-bundle';
 export {
   fieldError,

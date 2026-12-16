@@ -6,7 +6,7 @@
 
 import { DestroyRef, inject, type Signal } from '@angular/core';
 import type { FormFlow } from '@reformer/core';
-import { fromCoreSignal } from '../bridge/signals';
+import { fromCoreSignal } from '@reformer/core/angular';
 
 /** Состояние потока шагов сигналами Angular. Подписка заводится при первом чтении. */
 export interface FormFlowSignals {
