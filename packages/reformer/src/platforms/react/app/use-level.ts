@@ -100,7 +100,8 @@ export function rememberServerValues(app: AppApi): void {
   const inspection = app.inspect();
   if (!inspection.hydrated || inspection.status !== 'idle') return;
   for (const level of inspection.levels) {
-    // Лица локальных уровней у приложения по ключу нет: их значения до старта — из снимка при сборке.
+    // Лица локальных уровней у приложения по ключу нет. Уровень с ключом собирается по снимку и
+    // после старта, пока ключ не взял подключённый уровень: до подключения его значения — серверные.
     if (level.local) continue;
     const face = (app as unknown as Record<string, object>)[level.key]!;
     if (!serverValues.has(face)) serverValues.set(face, peekValues(fieldsOf(face)));

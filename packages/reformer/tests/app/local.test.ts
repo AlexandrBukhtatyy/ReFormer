@@ -5,8 +5,8 @@
  * Зависимости локальный уровень берёт только из уровней приложения. Запущенное приложение сразу
  * стартует новый локальный уровень (первая загрузка и `onStart`), сервер — сразу загружает. В
  * снимок локальный уровень попадает только с ключом; пока приложение со снимком не запускалось,
- * уровень с ключом читает состояние из снимка. Снимается своим `dispose()` и вместе с
- * приложением.
+ * уровень с ключом читает состояние из снимка, а после старта — пока ключ снимка не взял
+ * подключённый уровень. Снимается своим `dispose()` и вместе с приложением.
  *
  * `app.prepare` — тот же уровень в две фазы, для привязок фреймворков: сборка в рендере ничего не
  * подключает и не запускает, подключение (`attach`) — после монтирования.
@@ -236,7 +236,7 @@ describe('app.create — снимок', () => {
     });
   });
 
-  it('до старта приложения со снимком — состояние из initialState; после старта — нет', () => {
+  it('до старта приложения со снимком — состояние из initialState; после старта по взятому ключу — нет', () => {
     const log: string[] = [];
     const app = createApp({
       levels: () => ({ locale: localeLevel() }),
@@ -259,9 +259,30 @@ describe('app.create — снимок', () => {
       'start test/page@1',
       'load test/page@1',
     ]);
-    // Уровень, собранный после старта, снимка уже не читает.
+    // Ключ снимка взят подключённым уровнем: собранный после старта с тем же ключом — уже свой.
     const late = app.create(pageLevel([])(), { key: 'users' });
     expect(late.query.value).toBe('');
+  });
+
+  it('после старта ключ снимка отдаёт состояние сервера, пока его не взял подключённый уровень', () => {
+    const log: string[] = [];
+    const app = createApp({
+      levels: () => ({ locale: localeLevel() }),
+      initialState: { v: 1, local: { users: { query: 'from server' } } },
+    });
+    app.start();
+    // Граница Suspense гидратируется после старта; двойной рендер StrictMode собирает два
+    // экземпляра — оба по снимку, подключается один.
+    const dropped = app.prepare(pageLevel(log)(), { key: 'users' });
+    const kept = app.prepare(pageLevel(log)(), { key: 'users' });
+    expect(dropped.face.query.value).toBe('from server');
+    expect(kept.face.query.value).toBe('from server');
+    kept.attach();
+    expect(log.slice(-2)).toEqual(['start users', 'load users hydrated']);
+    // Ключ взят: следующий уровень с ним — свой; ключа нет в снимке — загрузка без гидратации.
+    expect(app.prepare(pageLevel([])(), { key: 'users' }).face.query.value).toBe('');
+    app.create(pageLevel(log)(), { key: 'other' });
+    expect(log.at(-1)).toBe('load other');
   });
 
   it('живая гидратация пишет и локальные уровни с ключом', () => {

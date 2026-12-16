@@ -160,6 +160,36 @@ describe('гидратация приложения — hydrateRoot без ра�
     app.dispose();
   });
 
+  it('локальный уровень с ключом в границе Suspense, гидратированной после старта, — из снимка', async () => {
+    /** Локальный уровень страницы: начальное значение на сервере и клиенте разное. */
+    function Local(): ReactNode {
+      const app = useApp<ModeApp>();
+      const initial = app.inspect().ssr ? 'server' : 'client';
+      const local = useAppLevel(modeLevel({ initial, restored: 'local-dark' }), { key: 'local' });
+      return createElement('b', { id: 'local' }, useLevel(local).mode);
+    }
+    const tree = () =>
+      createElement(
+        StrictMode,
+        null,
+        createElement(Mode, { id: 'shell' }),
+        createElement(Suspense, { fallback: null }, createElement(Local))
+      );
+    const { html, state } = serverRender(tree);
+    expect(html).toContain('<!--$--><b id="local">server</b><!--/$-->');
+    expect(state.local).toEqual({ local: { mode: 'server' } });
+
+    const { app, container, errors, root } = await hydrate(html, state, tree);
+    // Граница гидратируется после старта приложения: ключ снимка ещё не взят подключённым
+    // уровнем, поэтому уровень собран по снимку сервера, и разметка сервера не выброшена.
+    expect(errors).toEqual([]);
+    expect(app.inspect().levels.filter((level) => level.local)).toHaveLength(1);
+    expect(text(container, 'shell')).toBe('dark');
+    expect(text(container, 'local')).toBe('local-dark');
+    act(() => root.unmount());
+    app.dispose();
+  });
+
   it('контроль: хук без значений до старта в той же границе расходится с HTML', async () => {
     const tree = () => [
       createElement(Mode, { key: 'shell', id: 'shell' }),

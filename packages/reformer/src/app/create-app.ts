@@ -291,6 +291,13 @@ export function createApp<
   const link: AppLink = { env, on: on as AppLink['on'] };
   /** Пока приложение не запускалось, локальные уровни с ключом берут состояние из снимка. */
   let hydrating = initial !== undefined;
+  /**
+   * Ключи раздела `local` снимка, которые ещё не взял подключённый уровень. Такой ключ отдаёт
+   * состояние сервера и после старта: React гидратирует границу `Suspense` (ленивый компонент,
+   * потоковый рендер) отдельным проходом, уже после того, как провайдер запустил приложение, и
+   * уровень в ней собирается позже старта.
+   */
+  const unclaimed = new Set(Object.keys(initial?.local ?? NONE));
   let starts = 0;
   /** Остановки запущенных уровней. */
   const stops = new Map<LevelInstance<object>, () => void>();
@@ -334,7 +341,11 @@ export function createApp<
       ...spec,
       options: (resolved) => checkOptionsRuntime(spec.options(resolved), where),
     };
-    const snapshot = hydrating && slot ? (initial![slot[0]]?.[slot[1]] ?? NONE) : undefined;
+    // Локальный уровень берёт состояние сервера и после старта, пока его ключ не взят.
+    const snapshot =
+      slot && (hydrating || (local && unclaimed.has(slot[1])))
+        ? (initial![slot[0]]?.[slot[1]] ?? NONE)
+        : undefined;
     try {
       const make = (): LevelInstance<object> =>
         buildLevel(checked, { key, deps, env, snapshot, trace });
@@ -651,6 +662,8 @@ export function createApp<
       const attach = (): void => {
         if (locals.has(entry) || level.scope.disposed || scope.disposed) return;
         locals.add(entry);
+        // Состояние сервера по ключу берёт один уровень: следующий с тем же ключом — уже свой.
+        if (snapshotKey !== undefined) unclaimed.delete(snapshotKey);
         detach = scope.add(teardown);
         emit({ type: 'level', key, phase: 'created' });
         try {
