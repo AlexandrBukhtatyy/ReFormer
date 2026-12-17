@@ -100,10 +100,10 @@ const blankUser = (): DemoUser => ({ id: 0, name: '', email: '', city: '' });
  * ```typescript
  * import { webStorage } from '@reformer/core/app';
  * import { browserHistory } from '@reformer/core/router';
- * import { createDemoApp, exposeApp } from 'app-demo';
+ * import { createDemoApp, exposeApp, pageBase } from 'app-demo';
  *
  * const app = createDemoApp({
- *   history: browserHistory({ base: '/cross/app' }),
+ *   history: browserHistory({ base: pageBase(location.pathname) }), // /cross/app
  *   storage: webStorage(),
  *   devtools: import.meta.env.DEV,
  * });

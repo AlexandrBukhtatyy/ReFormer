@@ -14,6 +14,7 @@ import {
   demoRules,
   editsLevel,
   exposeApp,
+  pageBase,
   memoryStorage,
   pageCodec,
   parseSettings,
@@ -186,6 +187,18 @@ describe('уровень отмены', () => {
     app.edits.clear();
     expect(app.edits.canUndo.value).toBe(false);
     app.dispose();
+  });
+});
+
+describe('pageBase', () => {
+  it('база — путь до сегмента страницы, без него — корень', () => {
+    expect(pageBase('/cross/app/')).toBe('/cross/app');
+    expect(pageBase('/cross/app/users/7')).toBe('/cross/app');
+    expect(pageBase('/site/react/app')).toBe('/site/react/app');
+    expect(pageBase('/benchmark-apps/vue/app/login')).toBe('/benchmark-apps/vue/app');
+    expect(pageBase('/cross/demo/users', 'demo')).toBe('/cross/demo');
+    expect(pageBase('/')).toBe('');
+    expect(pageBase('/cross/registration/')).toBe('');
   });
 });
 

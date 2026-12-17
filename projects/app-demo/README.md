@@ -51,10 +51,11 @@
 ```typescript
 import { webStorage } from '@reformer/core/app';
 import { browserHistory } from '@reformer/core/router';
-import { createDemoApp, exposeApp } from 'app-demo';
+import { createDemoApp, exposeApp, pageBase } from 'app-demo';
 
 const app = createDemoApp({
-  history: browserHistory({ base: '/cross/app' }), // страница хоста — /cross/app/
+  // база — по адресу страницы: /cross/app у сервера хоста, /<стек>/app у prod-сборки стека
+  history: browserHistory({ base: pageBase(location.pathname) }),
   storage: webStorage(),
   devtools: import.meta.env.DEV,
 });
