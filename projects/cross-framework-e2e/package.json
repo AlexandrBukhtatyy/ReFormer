@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Одна форма ReFormer в React, Vue и Angular: общие сценарии по DOM-контракту",
+  "description": "Формы и демо приложения ReFormer в React, Vue и Angular: общие сценарии по DOM-контракту",
   "scripts": {
     "e2e": "playwright test",
     "typecheck": "tsc -p tsconfig.json --noEmit"

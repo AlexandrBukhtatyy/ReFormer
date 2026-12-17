@@ -13,7 +13,7 @@ jobs:
     uses: ./.github/workflows/test.yml
 
   cross-framework-e2e:
-    # Одна форма ReFormer в React, Vue и Angular — общие сценарии по DOM-контракту
+    # Формы ReFormer и демо приложения в React, Vue и Angular — общие сценарии по DOM-контракту
     # (projects/cross-framework-e2e/DOM-CONTRACT.md). Стек — задание матрицы: собираются только
     # пакеты его хоста, и поднимается только его сервер (`CROSS_STACKS`). Падение одного стека не
     # отменяет остальные: расхождение стеков и есть то, что проверка ищет.

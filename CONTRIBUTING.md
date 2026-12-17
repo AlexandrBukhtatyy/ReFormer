@@ -105,7 +105,7 @@ Project scopes (не публикуются в npm):
 - `renderer-contract` — общий набор сценариев, который проходят рендереры React, Vue и Angular (`projects/renderer-contract`)
 - `kit-fixtures` — формы на именах каталога компонентов для тестов китов (`projects/kit-fixtures`)
 - `app-demo` — демо приложения: одно состояние `createApp` для хостов на React, Vue и Angular (`projects/app-demo`)
-- `cross-framework-e2e` — e2e одной формы на трёх фреймворках по DOM-контракту бенчмарка (`projects/cross-framework-e2e`)
+- `cross-framework-e2e` — e2e одной формы и демо приложения на трёх фреймворках по DOM-контракту (`projects/cross-framework-e2e`)
 
 Other scopes:
 
