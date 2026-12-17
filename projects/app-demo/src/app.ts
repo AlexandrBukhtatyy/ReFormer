@@ -201,7 +201,10 @@ export function createDemoApp(options: DemoAppOptions = {}) {
 /** Приложение демо. */
 export type DemoApp = ReturnType<typeof createDemoApp>;
 
-// Привязки фреймворков (`useApp`, `injectApp`) берут тип приложения из регистрации.
+// Привязки фреймворков (`useApp`, `injectApp`) берут тип приложения из регистрации. Регистрация
+// глобальная: она действует во всём TS-проекте, который импортирует модуль, а не только на
+// странице демо. Страница того же проекта со своим `createApp` берёт тип своего приложения явно —
+// `useApp<OtherApp>()`, иначе `useApp()` молча вернёт тип демо.
 declare module '@reformer/core/app' {
   interface Register {
     app: DemoApp;
