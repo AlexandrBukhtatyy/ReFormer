@@ -8,7 +8,10 @@
 
 ```
 tests/
+├── angular/          # привязка к Angular без TestBed  → src/platforms/angular/
+├── app/              # контейнер приложения, SSR       → src/app/
 ├── behaviors/        # поведение формы                 → src/form/behaviors/
+├── bindings/         # контракт привязок к приложению  → src/platforms/*/ (адаптер на фреймворк)
 ├── core/
 │   ├── flow/         # поток шагов                     → src/form/flow/
 │   ├── model/        # модель данных                   → src/model/
@@ -21,7 +24,10 @@ tests/
 ├── integration/      # сквозные сценарии на синтетической сложной форме
 ├── meta/             # мета-тесты: it.fails и метки дефектов типов — за открытыми задачами beads
 ├── model/            # сабпат @reformer/core/model против собранного dist
+├── perf/             # бенчи времени (*.bench.ts): npm run bench, в npm test не входят
+├── persist/          # сохранение в хранилище          → src/persist/
 ├── types/            # сквозные compile-time проверки (*.type-test.ts)
+├── vue/              # привязка к Vue: мост, приложение, SSR → src/platforms/vue/
 └── test-utils/       # общие помощники — см. test-utils/README.md
 ```
 
@@ -31,12 +37,27 @@ tests/
 ## Окружения
 
 - **node** — по умолчанию.
-- **happy-dom** — React-хуки и провайдеры, которым нужны эффекты, монтаж и размонтирование.
+- **happy-dom** — React-хуки и провайдеры, которым нужны эффекты, монтаж и размонтирование;
+  компоненты Vue (`test-utils/vue`: `mountVue`, `errorInSetup`).
   Первая строка файла — `// @vitest-environment happy-dom`; в теле — `afterEach(cleanup)` из
   `test-utils/react` (глобалов vitest в пакете нет, автоочистка testing-library сама не включится).
   Помощники: `renderHookCounting` (счётчик рендеров), `StrictWrapper`.
 - Серверный рендер (`renderToStaticMarkup`) и мок React (`tests/hooks/useFormControl-*.test.ts`)
   остаются для дешёвых проверок без DOM.
+- **Конкурентный рендер React без `act`** (`tests/hooks/concurrent-render.dom.test.tsx`):
+  `act` доводит работу до конца за раз, а проверке разрыва нужны настоящие кванты планировщика.
+  Файл выключает `IS_REACT_ACT_ENVIRONMENT`, медленные компоненты заставляют React отдавать поток,
+  запись в уровень ставится микрозадачей в паузу между квантами, коммиты проверяются из
+  `useLayoutEffect`.
+- **Контракт привязок** (`tests/bindings/`): сценарии и приложение сценариев — `contract/`,
+  адаптер на фреймворк — `adapters/<фреймворк>`, прогоны — `<фреймворк>.contract.dom.test.*` и
+  `shared.contract.dom.test.ts` (одно приложение в React, Vue и Angular сразу).
+- **Angular без TestBed.** Провайдеры и `inject*` — в node, на инжекторе окружения
+  (`tests/angular/support.ts`: `createEnvironmentInjector`, `runInInjectionContext`, инициализаторы
+  вручную). Компоненты (`*.dom.test.ts`, happy-dom) — настоящее приложение без зоны
+  (`createApplication`, `createComponent`); компилирует их JIT-компилятор: `import
+'@angular/compiler'` первой строкой импортов, декоратор `Component` вызывается функцией над
+  классом.
 
 ## Имена и соглашения
 
@@ -44,6 +65,7 @@ tests/
 - Суффиксы видов: `.property.test.ts` (fast-check), `.snapshot.test.ts` (снапшоты),
   `.leaks.test.ts` (утечки модуля: счёт effect'ов, таймеры, сборщик мусора),
   `.dom.test.tsx` — DOM-вариант рядом с node-близнецом.
+- Бенч — `.bench.ts` в `tests/perf/`: время операций, а не проверка.
 - Шапка — русский JSDoc «что проверяется и почему»; `describe('<модуль> — <тема>')`.
 - Импорт из `vitest` явный; исходники — относительным путём `../../src/...`; помощники — явным путём
   `test-utils/<модуль>` без barrel.
@@ -67,6 +89,10 @@ tests/
   (`vi.mock('@preact/signals-core')`, см. шапку модуля); после dispose / размонтирования число живых
   возвращается к исходному. «Объект отпущен» проверяется по `WeakRef` — `test-utils/gc`; запись в
   тике снятия — `test-utils/dispose-probe`.
+- **Стоимость операций**: сложность, которую можно посчитать (вызовы, идентичность структур), —
+  счётом, а не временем: порог времени под покрытием и на медленном раннере падает случайно. Время
+  меряют бенчи `tests/perf/` (`npm run bench` — `vitest bench --run`); результат — в выводе,
+  порогов нет.
 
 ## Найденные дефекты
 

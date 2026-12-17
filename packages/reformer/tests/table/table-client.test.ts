@@ -8,9 +8,9 @@
  * таблице без клея.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computed, signal } from '@preact/signals-core';
-import { arrayOf, createModel, createStore } from '../../src/model/index';
+import { arrayOf, createModel, createStore, watchField } from '../../src/model/index';
 import { createTable, type SortEntry } from '../../src/table/index';
 
 type User = { id: number; name: string; role: string; age: number | null };
@@ -269,6 +269,244 @@ describe('createTable (client) — фильтры и страницы', () => {
     expect(pageIndex.value).toBe(2);
     t.dispose();
   });
+
+  it('R2 ждёт данных: пустой массив модели не обрезает страницу из адреса', () => {
+    const app = createStore(() => {
+      const model = createModel({
+        users: arrayOf(() => ({ id: 0, name: '', role: '', age: null as number | null })),
+      });
+      const pageIndex = signal(3); // из адреса, данные ещё не загружены
+      const table = createTable<User, 'name' | 'role' | 'age'>({
+        data: model.$.users,
+        columns: COLUMNS,
+        getRowKey: (u) => u.id,
+        pageSize: 1,
+        state: { pageIndex },
+      });
+      return { model, table, pageIndex };
+    });
+    expect(app.pageIndex.value).toBe(3);
+    expect(app.table.rows.value).toEqual([]);
+    app.table.setPage(4); // команда до загрузки тоже не обрезается: число строк неизвестно
+    expect(app.pageIndex.value).toBe(4);
+    app.table.setPage(3);
+    app.model.$.users.value = USERS; // данные пришли: 5 страниц, третья на месте
+    expect(app.pageIndex.value).toBe(3);
+    expect(names(app.table)).toEqual(['вера']);
+    app.model.$.users.value = USERS.slice(0, 2); // строк стало меньше — последняя страница
+    expect(app.pageIndex.value).toBe(1);
+    app.dispose();
+  });
+
+  it('R2 ждёт данных: страница за пределами — на последнюю, когда строки пришли', () => {
+    const data = signal<readonly User[]>([]);
+    const pageIndex = signal(7);
+    const t = createTable<User, 'name'>({
+      data,
+      columns: [{ id: 'name' }],
+      pageSize: 2,
+      state: { pageIndex },
+    });
+    expect(pageIndex.value).toBe(7);
+    data.value = USERS; // 3 страницы
+    expect(pageIndex.value).toBe(2);
+    t.dispose();
+  });
+
+  it('пустой массив после удаления всех строк: номер страницы ждёт строк, команды без границы', () => {
+    const data = signal<readonly User[]>(USERS);
+    const t = createTable<User, 'name'>({ data, columns: [{ id: 'name' }], pageSize: 2 });
+    t.setPage(2);
+    data.value = []; // число строк снова неизвестно: номер на месте, вид сверяет его с pageCount
+    expect(t.pageIndex.value).toBe(2);
+    expect(t.pageCount.value).toBe(1);
+    t.nextPage();
+    expect(t.pageIndex.value).toBe(3);
+    data.value = USERS.slice(0, 1); // строка появилась — номер не дальше последней
+    expect(t.pageIndex.value).toBe(0);
+    t.nextPage();
+    expect(t.pageIndex.value).toBe(0);
+    t.dispose();
+  });
+});
+
+describe('createTable (client) — фильтр колонки, привязанный к полю модели', () => {
+  type Filters = { name: string; age: number | null };
+
+  function boundApp(filters: Partial<Filters> = {}) {
+    return createStore(() => {
+      const model = createModel({
+        filters: { name: '', age: null as number | null, ...filters },
+        users: arrayOf(() => ({ id: 0, name: '', role: '', age: null as number | null }), USERS),
+      });
+      const map = signal<Record<string, unknown>>({});
+      const table = createTable<User, 'name' | 'role' | 'age'>({
+        data: model.$.users,
+        columns: [
+          { id: 'name', filterable: true, filter: model.$.filters.name },
+          { id: 'role', filterable: true },
+          { id: 'age', filterable: true, filter: model.$.filters.age },
+        ],
+        getRowKey: (u) => u.id,
+        pageSize: 2,
+        state: { filters: map },
+      });
+      return { model, table, map };
+    });
+  }
+
+  it('значение поля на старте — фильтр колонки; пустое значение — фильтра нет', () => {
+    const app = boundApp({ name: 'анн' });
+    expect(app.table.columns.name.filter.value).toBe('анн');
+    expect(app.table.columns.age.filter.value).toBeUndefined();
+    expect(app.table.filters.value).toEqual({ name: 'анн' });
+    expect(names(app.table)).toEqual(['анна']);
+    expect(app.table.query.value.filters).toEqual({ name: 'анн' });
+    app.dispose();
+  });
+
+  it('внешняя запись в поле (адрес, форма) — фильтр и первая страница', () => {
+    const app = boundApp();
+    app.table.setPage(2);
+    app.table.prevPage();
+    expect(app.table.pageIndex.value).toBe(1);
+    app.model.filters.name = 'и';
+    expect(app.table.pageIndex.value).toBe(0);
+    expect(app.table.filters.value).toEqual({ name: 'и' });
+    expect(names(app.table)).toEqual(['Иван', 'Борис']);
+    expect(app.table.total.value).toBe(2);
+    app.dispose();
+  });
+
+  it('setFilter пишет в поле модели; сброс — пустое значение того же вида', () => {
+    const app = boundApp();
+    app.table.setPage(1);
+    app.table.columns.name.setFilter('анн');
+    expect(app.model.filters.name).toBe('анн');
+    expect(app.table.pageIndex.value).toBe(0);
+    app.table.columns.age.setFilter(30);
+    expect(app.model.filters.age).toBe(30);
+    expect(app.table.filters.value).toEqual({ name: 'анн', age: 30 });
+    expect(app.table.total.value).toBe(0);
+    app.table.columns.name.clearFilter();
+    expect(app.model.filters.name).toBe(''); // строковое поле остаётся строкой
+    app.table.columns.age.setFilter(undefined);
+    expect(app.model.filters.age).toBeNull();
+    expect(app.table.filters.value).toEqual({});
+    expect(app.table.total.value).toBe(5);
+    app.dispose();
+  });
+
+  it('повтор и сброс пустого — без записи в поле', () => {
+    const app = boundApp({ name: 'ив' });
+    let writes = 0;
+    watchField(app.model.$.filters.name, () => writes++);
+    app.table.columns.name.setFilter('ив');
+    app.table.columns.age.clearFilter();
+    expect(writes).toBe(0);
+    app.table.columns.name.setFilter(null);
+    expect(writes).toBe(1);
+    expect(app.model.filters.name).toBe('');
+    app.dispose();
+  });
+
+  it('clearFilters сбрасывает и привязанные фильтры, и карту', () => {
+    const app = boundApp({ name: 'а', age: 25 });
+    app.table.columns.role.setFilter('user');
+    app.table.setPage(1);
+    expect(app.table.filters.value).toEqual({ role: 'user', name: 'а', age: 25 });
+    app.table.clearFilters();
+    expect(app.model.filters.name).toBe('');
+    expect(app.model.filters.age).toBeNull();
+    expect(app.map.value).toEqual({});
+    expect(app.table.filters.value).toEqual({});
+    expect(app.table.pageIndex.value).toBe(0);
+    // Пустой привязанный фильтр сброс не трогает: записи в поле нет.
+    let writes = 0;
+    watchField(app.model.$.filters.age, () => writes++);
+    app.model.filters.name = 'ив';
+    app.table.clearFilters();
+    expect(app.model.filters.name).toBe('');
+    expect(writes).toBe(0);
+    app.dispose();
+  });
+
+  it('ключ колонки в карте и initialFilter не читаются; запись в ключ страницу не сбрасывает', () => {
+    const name = signal<unknown>('');
+    const map = signal<Record<string, unknown>>({ name: 'не читается' });
+    const pageIndex = signal(1);
+    const t = createTable<User, 'name'>({
+      data: USERS,
+      columns: [{ id: 'name', filterable: true, filter: name, initialFilter: 'тоже нет' }],
+      pageSize: 2,
+      state: { filters: map, pageIndex },
+    });
+    expect(t.filters.value).toEqual({});
+    expect(t.total.value).toBe(5);
+    const before = t.filters.value;
+    map.value = { name: 'другое' };
+    name.value = null; // пустое вместо пустого — фильтры те же
+    expect(t.filters.value).toBe(before);
+    expect(pageIndex.value).toBe(1);
+    t.dispose();
+  });
+
+  it('без filterable команды фильтра не пишут в поле, внешняя запись фильтрует', () => {
+    const role = signal<unknown>(null);
+    const t = createTable<User, 'role'>({ data: USERS, columns: [{ id: 'role', filter: role }] });
+    t.columns.role.setFilter('admin');
+    expect(role.value).toBeNull();
+    role.value = 'admin';
+    expect(t.total.value).toBe(2);
+    t.clearFilters(); // сброс — команда таблицы, а не колонки: снимает и такой фильтр
+    expect(role.value).toBe('');
+    t.dispose();
+  });
+
+  it('поле-список модели: пустой список — фильтра нет, сброс пишет [], а не null', () => {
+    const app = createStore(() => {
+      const model = createModel({
+        filters: { roles: [] as string[] },
+        users: arrayOf(() => ({ id: 0, name: '', role: '', age: null as number | null }), USERS),
+      });
+      const table = createTable<User, 'name' | 'role'>({
+        data: model.$.users,
+        columns: [{ id: 'name' }, { id: 'role', filterable: true, filter: model.$.filters.roles }],
+        getRowKey: (u) => u.id,
+        pageSize: 2,
+      });
+      return { model, table };
+    });
+    const { model, table } = app;
+    // На старте список пуст: фильтра нет, видны все строки.
+    expect(table.filters.value).toEqual({});
+    expect(table.columns.role.filter.value).toBeUndefined();
+    expect(table.total.value).toBe(5);
+    table.columns.role.setFilter(['admin']);
+    expect(model.$.filters.roles.value).toEqual(['admin']);
+    expect(table.filters.value).toEqual({ role: ['admin'] });
+    expect(table.total.value).toBe(2);
+    table.columns.role.clearFilter();
+    expect(model.$.filters.roles.value).toEqual([]); // поле-список остаётся списком
+    expect(table.filters.value).toEqual({});
+    expect(table.total.value).toBe(5);
+    // Пустой список вместо пустого — фильтры те же, страница на месте; записи в поле нет.
+    let writes = 0;
+    watchField(model.$.filters.roles, () => writes++);
+    table.setPage(1);
+    table.columns.role.setFilter([]);
+    table.columns.role.clearFilter();
+    expect(writes).toBe(0);
+    expect(table.pageIndex.value).toBe(1);
+    // Внешняя запись в поле — фильтр; clearFilters сбрасывает его в пустой список.
+    model.$.filters.roles.value = ['user'];
+    expect(table.total.value).toBe(3);
+    expect(table.pageIndex.value).toBe(0);
+    table.clearFilters();
+    expect(model.$.filters.roles.value).toEqual([]);
+    expect(table.total.value).toBe(5);
+    app.dispose();
+  });
 });
 
 describe('createTable (client) — массив модели', () => {
@@ -411,6 +649,61 @@ describe('createTable (client) — выбор', () => {
     t.dispose();
   });
 
+  it('пустой выбор у каждой таблицы свой: правка мимо API не протекает в другие таблицы', () => {
+    const a = usersTable({ selection: 'multiple' });
+    const b = usersTable({ selection: 'multiple' });
+    expect(a.selection.keys.value).not.toBe(b.selection.keys.value);
+    // ReadonlySet запрещает add только типом; JS-код и приведение типа его обходят.
+    (a.selection.keys.value as Set<string>).add('1');
+    expect(b.selection.keys.value.size).toBe(0);
+    expect(b.rows.value[0]!.selected.value).toBe(false);
+    b.rows.value[1]!.select();
+    b.selection.clear(); // запись пустого выбора — тоже свой Set
+    expect(b.selection.keys.value.size).toBe(0);
+    const c = usersTable();
+    expect(c.selection.keys.value.size).toBe(0);
+    a.dispose();
+    b.dispose();
+    c.dispose();
+  });
+
+  it('R3 чистит запомненные значения: ключ пропавшей строки, записанный извне, строку не вернёт', () => {
+    const data = signal<readonly User[]>(USERS);
+    const selected = signal<ReadonlySet<string>>(new Set());
+    const t = createTable<User, 'name'>({
+      data,
+      columns: [{ id: 'name' }],
+      getRowKey: (u) => u.id,
+      selection: 'multiple',
+      state: { selected },
+    });
+    t.rows.value[1]!.select();
+    expect(t.selection.rows.value.map((u) => u.id)).toEqual([2]);
+    data.value = USERS.filter((u) => u.id !== 2); // строка пропала — R3 убирает ключ из выбора
+    expect(selected.value.size).toBe(0);
+    selected.value = new Set(['2']); // внешняя запись: восстановление из адреса или снимка
+    expect(t.selection.rows.value).toEqual([]);
+    data.value = USERS; // строка вернулась — она снова в выборе с новым значением
+    expect(t.selection.rows.value.map((u) => u.id)).toEqual([2]);
+    t.dispose();
+  });
+
+  it('R3 без выбора и без запомненных значений ничего не пишет', () => {
+    const data = signal<readonly User[]>(USERS);
+    const selected = signal<ReadonlySet<string>>(new Set());
+    const before = selected.value;
+    const t = createTable<User, 'name'>({
+      data,
+      columns: [{ id: 'name' }],
+      getRowKey: (u) => u.id,
+      selection: 'multiple',
+      state: { selected },
+    });
+    data.value = USERS.slice(1);
+    expect(selected.value).toBe(before);
+    t.dispose();
+  });
+
   it('привязанный выбор: ключи не со страницы и неизвестные — rows их пропускает', () => {
     const selected = signal<ReadonlySet<string>>(new Set(['5', '99']));
     const t = usersTable({ pageSize: 2, selection: 'multiple', state: { selected } });
@@ -465,5 +758,81 @@ describe('createTable (client) — колонки и строки', () => {
     t.columns.name.setSort('desc');
     expect(top.value).toBe('Иван');
     t.dispose();
+  });
+});
+
+describe('createTable (client) — предупреждение о ключе-индексе', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const warned = (warn: { mock: { calls: unknown[][] } }) =>
+    warn.mock.calls.filter(([message]) => String(message).includes('@reformer/core/table'));
+
+  it('массив без getRowKey с выбором — одно предупреждение на таблицу', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const data = signal<readonly User[]>(USERS.slice(0, 2));
+    const t = createTable<User, 'name'>({ data, columns: [{ id: 'name' }], selection: 'single' });
+    expect(t.rows.value.map((r) => r.key)).toEqual(['0', '1']);
+    data.value = USERS; // пересчёт строк — повторного предупреждения нет
+    expect(t.rows.value).toHaveLength(5);
+    expect(warned(warn)).toHaveLength(1);
+    expect(String(warned(warn)[0]![0])).toMatch(/индекс в массиве.*getRowKey/);
+    t.dispose();
+  });
+
+  it('строки-примитивы массива модели с выбором — предупреждение: ключа под-модели нет', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = createStore(() => {
+      const model = createModel({ tags: ['b', 'a'] });
+      const table = createTable<string, 'v'>({
+        data: model.$.tags,
+        columns: [{ id: 'v', value: (s) => s }],
+        selection: 'multiple',
+      });
+      return { model, table };
+    });
+    expect(app.table.rows.value.map((r) => r.key)).toEqual(['0', '1']);
+    expect(warned(warn)).toHaveLength(1);
+    app.dispose();
+  });
+
+  it('пустой массив — предупреждения нет, пока не появились строки', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const data = signal<readonly User[]>([]);
+    const t = createTable<User, 'name'>({ data, columns: [{ id: 'name' }], selection: 'multiple' });
+    expect(t.rows.value).toEqual([]);
+    expect(warned(warn)).toHaveLength(0);
+    data.value = USERS.slice(0, 1);
+    expect(t.rows.value).toHaveLength(1);
+    expect(warned(warn)).toHaveLength(1);
+    t.dispose();
+  });
+
+  it('без предупреждения: getRowKey, строки-объекты массива модели, без выбора, production', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const keyed = usersTable({ selection: 'multiple' });
+    expect(keyed.rows.value).toHaveLength(5);
+    keyed.dispose();
+    const app = createStore(() => {
+      const model = createModel({
+        users: arrayOf(() => ({ id: 0, name: '', role: '', age: null as number | null }), USERS),
+      });
+      return { table: createTable({ data: model.$.users, columns: COLUMNS, selection: 'single' }) };
+    });
+    expect(app.table.rows.value).toHaveLength(5);
+    app.dispose();
+    const plain = createTable<User, 'name'>({ data: USERS, columns: [{ id: 'name' }] });
+    expect(plain.rows.value).toHaveLength(5);
+    plain.dispose();
+    vi.stubEnv('NODE_ENV', 'production');
+    const production = createTable<User, 'name'>({
+      data: USERS,
+      columns: [{ id: 'name' }],
+      selection: 'multiple',
+    });
+    expect(production.rows.value.map((r) => r.key)).toContain('4');
+    production.dispose();
+    expect(warned(warn)).toHaveLength(0);
   });
 });

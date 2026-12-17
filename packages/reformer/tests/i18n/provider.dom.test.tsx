@@ -83,7 +83,7 @@ describe('I18nProvider — провайдер грузит сам', () => {
       </I18nProvider>
     );
     expect(screen.getByText('загрузка')).toBeDefined();
-    expect(load).toHaveBeenCalledWith('ru');
+    expect(load).toHaveBeenCalledWith('ru', { signal: expect.any(AbortSignal) });
 
     await settle('ru', RU);
 

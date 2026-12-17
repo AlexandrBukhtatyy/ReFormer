@@ -10,6 +10,8 @@
  *
  * Строка `null` в массиве модели: форма её пропускает, индексы ноды — по строкам формы.
  *
+ * `setValue` и `reset` — одна транзакция: подписчики узнают о записи N строк O(1) раз.
+ *
  * Зонды: строка, добавленная в выключенный массив; ожидание async-правила на ручке самого массива.
  */
 
@@ -592,5 +594,86 @@ describe('form-array-node — делегирование массиву моде
     array.dispose();
 
     expect(disposed.sort()).toEqual(['a', 'b']);
+  });
+});
+
+describe('form-array-node — запись и сброс одной транзакцией', () => {
+  /**
+   * Сколько раз подписчики узнали о записи: значение массива формы, всё его состояние разом
+   * (значение, `dirty`, замечания) и агрегат массива модели.
+   */
+  function countNotifications(model: FormModel<Contacts>, phones: FormArray<Phone>) {
+    const runs = { value: 0, state: 0, model: 0 };
+    const stops = [
+      effect(() => {
+        void phones.value.value;
+        runs.value++;
+      }),
+      effect(() => {
+        void phones.value.value;
+        void phones.dirty.value;
+        void phones.issues.value;
+        runs.state++;
+      }),
+      effect(() => {
+        void model.$.phones.value;
+        runs.model++;
+      }),
+    ];
+    runs.value = runs.state = runs.model = 0;
+    return { runs, stop: () => stops.forEach((stop) => stop()) };
+  }
+
+  const rows = (count: number): Phone[] =>
+    Array.from({ length: count }, (_, index) => ({ number: String(index), kind: 'mobile' }));
+
+  it('setValue из N строк — подписчики узнают о записи O(1) раз, а не N', () => {
+    const notificationsFor = (count: number) => {
+      const { model, phones } = createContacts();
+      const { runs, stop } = countNotifications(model, phones);
+      phones.setValue(rows(count));
+      stop();
+      expect(numbersOf(phones)).toEqual(rows(count).map((row) => row.number));
+      expect(phones.dirty.value).toBe(true);
+      return runs;
+    };
+
+    const few = notificationsFor(3);
+    const many = notificationsFor(30);
+
+    // Число уведомлений от числа строк не зависит. Значение формы и агрегат модели — по одному;
+    // подписчик, который читает ещё и `dirty`, узнаёт об отметке состава отдельно: синхронизация
+    // строк проходит после транзакции.
+    expect(many).toEqual(few);
+    expect(few).toEqual({ value: 1, state: 2, model: 1 });
+  });
+
+  it('reset(values) из N строк — одно уведомление: строки, замечания и dirty вместе', () => {
+    const { model, phones } = createContacts();
+    phones.push({ number: '3', kind: 'mobile' });
+    phones.setIssues([{ code: 'tooMany' }]);
+    const { runs, stop } = countNotifications(model, phones);
+
+    phones.reset(rows(4));
+    stop();
+
+    expect(runs).toEqual({ value: 1, state: 1, model: 1 });
+    expect(numbersOf(phones)).toEqual(['0', '1', '2', '3']);
+    expect({ dirty: phones.dirty.value, issues: phones.issues.value }).toEqual({
+      dirty: false,
+      issues: [],
+    });
+  });
+
+  it('reset() к точке отсчёта модели — тоже одно уведомление', () => {
+    const { model, phones } = createContacts(['1', '2', '3']);
+    phones.setValue(rows(6));
+    const { runs, stop } = countNotifications(model, phones);
+
+    phones.reset();
+    stop();
+
+    expect(runs).toEqual({ value: 1, state: 1, model: 1 });
+    expect(numbersOf(phones)).toEqual(['1', '2', '3']);
   });
 });

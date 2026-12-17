@@ -12,7 +12,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createModel } from '../../src/model/index';
 import type { FormLocale } from '../../src/i18n/locale';
 import type { LocaleLoad } from '../../src/i18n/locale-store';
-import { createLanguage } from '../../src/language/index';
+import { createApp } from '../../src/app/create-app';
+import { createLanguage, languageLevel } from '../../src/language/index';
 import { useI18n } from '../../src/platforms/react/i18n/hooks';
 import { I18nProvider } from '../../src/platforms/react/i18n/provider';
 import { act, cleanup, fireEvent, render, screen } from '../test-utils/react';
@@ -130,6 +131,35 @@ describe('I18nProvider — режим language', () => {
     await settle('ru', RU);
     expect(probe()).toBe('ru|false|-|Профиль');
     language.dispose();
+  });
+
+  it('лицо уровня языка приложения createApp: смена поля модели меняет язык дерева', async () => {
+    const { load, settle } = controlledLoad();
+    const app = createApp({
+      model: { settings: { lang: 'ru' } },
+      levels: (model) => ({
+        language: languageLevel({
+          lang: model.$.settings.lang,
+          load,
+          detect: null,
+          document: null,
+        }),
+      }),
+    });
+    // Лицо уровня приложения без dispose: уровнем владеет приложение.
+    render(
+      <I18nProvider language={app.language}>
+        <Probe />
+      </I18nProvider>
+    );
+    await settle('ru', RU);
+    expect(probe()).toBe('ru|false|-|Профиль');
+    act(() => {
+      app.model.settings.lang = 'en';
+    });
+    await settle('en', EN);
+    expect(probe()).toBe('en|false|-|Profile (en)');
+    app.dispose();
   });
 
   it('без смены значения контекста потребитель не перерисовывается', async () => {

@@ -8,7 +8,9 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
+import { batch } from '@preact/signals-core';
 import { tick } from '../test-utils/async';
+import { collectUntilReleased } from '../test-utils/gc';
 import { issueCodes } from '../test-utils/issues';
 import { arrayOf, createModel } from '../../src/model';
 import type { FormModel } from '../../src/model/types';
@@ -281,5 +283,144 @@ describe('несколько форм над одной моделью', () => {
 
     expect(issueCodes(elsewhere.form.email)).toEqual(['required']);
     expect(bundle.form.user.email.issues.value).toEqual([]);
+  });
+});
+
+describe('снятие сборки над общей моделью', () => {
+  const rowsSchema = (model: FormModel<App>) => ({
+    children: [
+      {
+        model: model.$.phones,
+        item: (row: FormModel<Phone>) => ({ children: [{ model: row.$.number }] }),
+      },
+    ],
+  });
+
+  it('модель приложения не держит снятую сборку: общий реестр её ноды не отдаёт', () => {
+    const app = createApp();
+    const bundle = createForm<App>({ model: app, schema: rowsSchema });
+    const number = app.phones.at(0)!.$.number;
+
+    bundle.dispose();
+
+    expect(getNodeForSignal(app.$.user.email)).toBeUndefined();
+    expect(getNodeForSignal(app.$.phones)).toBeUndefined();
+    expect(getNodeForSignal(number)).toBeUndefined();
+    expect(getNodeForSignal(app.$ as object)).toBeUndefined();
+  });
+
+  it('модель приложения переживает снятую сборку и не держит её форму', async () => {
+    const app = createApp();
+    // Наружу — только слабые ссылки: сильная ссылка в переменной теста держала бы форму сама.
+    const assembleAndDispose = (): WeakRef<object>[] => {
+      const bundle = createForm<App>({ model: app, schema: rowsSchema });
+      const refs = [bundle.form, bundle.form.phones.at(0)].map(
+        (target) => new WeakRef(target as object)
+      );
+      bundle.dispose();
+      return refs;
+    };
+    const refs = assembleAndDispose();
+
+    await collectUntilReleased(refs);
+
+    expect(refs.map((ref) => ref.deref() === undefined)).toEqual([true, true]);
+    expect(app.phones.length).toBe(1);
+  });
+
+  it('снятие поздней сборки оставляет раннюю при своих нодах, а общий реестр — без мёртвых', () => {
+    const app = createApp();
+    const first = createForm<App>({ model: app, schema: rowsSchema });
+    const second = createForm<App>({ model: app, schema: rowsSchema });
+    app.phones.push({ number: '112', primary: false });
+    const number = app.phones.at(1)!.$.number;
+
+    second.dispose();
+
+    expect(getNodeForSignal(app.$.user.email)).toBeUndefined();
+    expect(getNodeForSignal(number)).toBeUndefined();
+    expect(first.render.nodeOf(app.$.user.email)).toBe(first.form.user.email);
+    expect(first.render.nodeOf(number)).toBe(first.form.phones.at(1)!.number);
+  });
+
+  it('снятие ранней сборки не трогает ручки, которые заняла поздняя', () => {
+    const app = createApp();
+    const first = createForm<App>({ model: app, schema: rowsSchema });
+    const second = createForm<App>({ model: app, schema: rowsSchema });
+    const number = app.phones.at(0)!.$.number;
+
+    first.dispose();
+
+    expect(getNodeForSignal(app.$.user.email)).toBe(second.form.user.email);
+    expect(getNodeForSignal(number)).toBe(second.form.phones.at(0)!.number);
+  });
+});
+
+describe('поиск своей ноды по пути при пустых элементах массива', () => {
+  it('строка формы находится по индексу модели, а не по индексу строки', () => {
+    const app = createModel<App>({
+      user: { name: '', email: '', nickname: '' },
+      // Пустой элемент (пришёл с сервера) строкой формы не становится: строк две, элементов три.
+      phones: arrayOf(blankPhone, [
+        null as unknown as Phone,
+        { number: '1', primary: true },
+        { number: '2', primary: false },
+      ]),
+      theme: 'light',
+    });
+    const schema = (model: typeof app) => ({
+      children: [
+        {
+          model: model.$.phones,
+          item: (row: FormModel<Phone>) => ({ children: [{ model: row.$.number }] }),
+        },
+      ],
+    });
+    const first = createForm<App>({ model: app, schema });
+    const second = createForm<App>({ model: app, schema });
+    const [firstRow, secondRow] = [app.phones.at(1)!, app.phones.at(2)!];
+
+    expect(first.form.phones.length).toBe(2);
+    expect(first.render.nodeOf(firstRow.$ as object)).toBe(first.form.phones.at(0));
+    expect(first.render.nodeOf(firstRow.$.number)).toBe(first.form.phones.at(0)!.number);
+    expect(first.render.nodeOf(secondRow.$.number)).toBe(first.form.phones.at(1)!.number);
+    // У пустого элемента строки формы нет.
+    expect(first.render.nodeOf(app.$.phones[0] as object)).toBeUndefined();
+    expect(second.render.nodeOf(secondRow.$.number)).toBe(second.form.phones.at(1)!.number);
+  });
+});
+
+describe('поиск своей ноды по пути внутри открытого batch', () => {
+  const rowsSchema = (model: FormModel<App>) => ({
+    children: [
+      {
+        model: model.$.phones,
+        item: (row: FormModel<Phone>) => ({ children: [{ model: row.$.number }] }),
+      },
+    ],
+  });
+
+  it('строки формы ещё прежние, а модель уже переставлена: находится строка своего элемента', () => {
+    const app = createApp();
+    app.phones.push({ number: '2', primary: false });
+    const first = createForm<App>({ model: app, schema: rowsSchema });
+    // Поздняя сборка занимает узлы модели — ранняя ищет свои ноды по пути.
+    createForm<App>({ model: app, schema: rowsSchema });
+    const [head, tail] = [app.phones.at(0)!, app.phones.at(1)!];
+    const [headRow, tailRow] = [first.form.phones.at(0)!, first.form.phones.at(1)!];
+
+    let found: unknown[] = [];
+    batch(() => {
+      // Синхронизация строк формы ждёт конца batch: строки формы — в прежнем порядке.
+      app.phones.swap(0, 1);
+      app.phones.insertAt(0, { number: '0', primary: false });
+      found = [first.render.nodeOf(head.$.number), first.render.nodeOf(tail.$.number)];
+    });
+
+    expect(found[0]).toBe(headRow.number);
+    expect(found[1]).toBe(tailRow.number);
+    // После batch строки формы догнали модель, поиск отдаёт те же ноды.
+    expect(first.render.nodeOf(head.$.number)).toBe(headRow.number);
+    expect(first.render.nodeOf(tail.$.number)).toBe(tailRow.number);
   });
 });

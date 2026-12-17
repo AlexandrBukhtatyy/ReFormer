@@ -12,11 +12,14 @@
 
 import type { ReadonlySignal } from '@preact/signals-core';
 import { isSignal } from '../signals';
+import { canReadNodeEnvironment } from '../runtime-environment';
 import {
   type ModelNode,
   ModelGroupNode,
   ModelArrayNode,
+  MODEL_METHODS,
   blankFrom,
+  modelPath,
   isIndexKey,
   leafOfSignal,
 } from './model-nodes';
@@ -41,13 +44,25 @@ import type { FormModel, ModelArray } from './types';
  * и для полей корня/групп (`model.personalData`), и для обхода массива (`at`/`map`/`forEach`/индекс/итератор):
  * объектные узлы всюду единообразно промоутятся в {@link FormModel} со стабильной идентичностью (facadeCache),
  * поэтому `model.personalData.$.lastName === model.$.personalData.lastName` и `arr[i] === arr.at(i)`.
+ *
+ * Поле `nullable` — значение, как у листа: `null` либо снимок группы из её агрегата (тип поля —
+ * `T | null`, а не под-модель). Под-модель группы — `modelOf(model.$.<поле>)`.
  */
 function nodeValue(node: ModelNode | undefined): unknown {
   if (!node) return undefined;
   if (node.kind === 'group') return makeFormModel(node);
   if (node.kind === 'array') return arrayValueProxy(node);
+  if (node.kind === 'nullable') return node.aggregate().value;
   return node.read(); // лист — реактивное чтение (подписка в effect/computed)
 }
+
+/**
+ * Метка фасада модели — под-модели и массива: `Symbol.for`, поэтому её видит и другая копия ядра.
+ * Фасад с меткой, которого нет в реестрах этой копии, создан другой копией (`model/foreign-model`).
+ *
+ * @internal
+ */
+export const MODEL_MARK: unique symbol = Symbol.for('reformer.model') as never;
 
 // Кэш фасадов массивов → стабильная идентичность (`model.items === model.items`). На неё опираются
 // узел массива формы (ключ эффекта синхронизации), рендерер (зависимость хуков) и привязка по
@@ -77,9 +92,12 @@ function arrayValueProxy(arr: ModelArrayNode): any {
       arr.items.value.forEach((n, i) => fn(nodeValue(n), i)),
     toArray: () => arr.peek(),
     toJSON: () => arr.peek(),
+    [MODEL_MARK]: true,
     [Symbol.iterator]: function* () {
+      // Длина — на начало обхода: `push` дописывает в тот же массив узлов, и строка, добавленная
+      // в теле цикла, в обход не попадает — как у `forEach` и `map`.
       const list = arr.items.value;
-      for (let i = 0; i < list.length; i++) yield nodeValue(list[i]);
+      for (let i = 0, length = list.length; i < length; i++) yield nodeValue(list[i]);
     },
   };
   const proxy = new Proxy(api, {
@@ -110,7 +128,6 @@ function arrayValueProxy(arr: ModelArrayNode): any {
       return undefined;
     },
     set: (_target, key, value) => {
-      const at = arr.path === '' ? 'model' : `model.${arr.path}`;
       if (typeof key === 'string' && isIndexKey(key)) {
         const item = arr.items.peek()[Number(key)];
         if (item) {
@@ -118,11 +135,12 @@ function arrayValueProxy(arr: ModelArrayNode): any {
           return true;
         }
         throw new TypeError(
-          `[@reformer/core] ${at}[${key}]: элемента нет — добавляйте через push(…) / insertAt(…).`
+          `[@reformer/core] ${modelPath(arr.path)}[${key}]: элемента нет — добавляйте через ` +
+            'push(…) / insertAt(…).'
         );
       }
       throw new TypeError(
-        `[@reformer/core] ${at}: запись в «${String(key)}» невозможна — элементы пишутся по ` +
+        `[@reformer/core] ${modelPath(arr.path)}: запись в «${String(key)}» невозможна — элементы пишутся по ` +
           'индексу или через push / insertAt / removeAt / move / swap / clear.'
       );
     },
@@ -135,17 +153,6 @@ function arrayValueProxy(arr: ModelArrayNode): any {
 // Фасад FormModel
 // ============================================================================
 
-const RESERVED = new Set([
-  '$',
-  'get',
-  'set',
-  'patch',
-  'isDirty',
-  'reset',
-  'captureInitial',
-  'signalAt',
-]);
-
 const toStringOf = (): string => '[object Object]';
 
 // Кэш фасадов по ModelGroupNode → стабильная идентичность под-модели (для per-item форм/ключей в рендере).
@@ -154,6 +161,28 @@ const facadeCache = new WeakMap<ModelGroupNode, any>();
 // Обратный поиск: фасад FormModel → корневой ModelGroupNode. Нужен для обхода листьев модели
 // (`eachLeafSignal`) без публичного доступа к внутреннему дереву.
 export const rootByFacade = new WeakMap<object, ModelGroupNode>();
+
+// Члены API модели, которые зовёт само ядро (сборка и сброс формы, проверка, отправка), — через
+// узел группы, а не по имени на фасаде: поле с именем из API (`$`, `get`, `captureInitial`)
+// главнее одноимённого члена фасада и затеняет его. Фасад другой копии ядра узла здесь не имеет —
+// у него берётся его собственный член API.
+
+/** Ручка `model.$` модели или под-модели в обход фасада. @internal */
+export function handleOfModel(model: object): any {
+  const group = rootByFacade.get(model);
+  return group ? signalsProxy(group) : (model as { $: unknown }).$;
+}
+
+/** Снимок значений модели (`model.get()`) в обход фасада. @internal */
+export function snapshotOfModel(model: object): unknown {
+  const group = rootByFacade.get(model);
+  return group ? group.peek() : (model as { get(): unknown }).get();
+}
+
+/** Новая точка отсчёта модели (`model.captureInitial()`) в обход фасада. @internal */
+export function captureModelInitial(model: object): void {
+  (rootByFacade.get(model) ?? (model as { captureInitial(): void })).captureInitial();
+}
 
 export function makeFormModel(group: ModelGroupNode): any {
   const cached = facadeCache.get(group);
@@ -174,11 +203,12 @@ export function makeFormModel(group: ModelGroupNode): any {
       get: (_t, key) => {
         // Путь группы читаем и на под-модели (не enumerable — см. ownKeys ниже).
         if (key === '__path') return group.path;
-        if (typeof key !== 'string') return undefined;
-        // Поле формы затеняет одноимённый метод API (редкий краевой случай).
+        if (typeof key !== 'string') return key === MODEL_MARK || undefined;
+        // Поле главнее одноимённого метода API и затеняет его; в dev о таком поле предупреждает
+        // создание группы (см. `isReservedFieldName` в model-nodes).
         const child = group.children.get(key);
         if (child) return nodeValue(child);
-        if (RESERVED.has(key)) return api[key];
+        if (MODEL_METHODS.has(key)) return api[key];
         // Приведение к строке (`String(model)`, шаблонная строка) — как у обычного объекта.
         if (key === 'toString') return toStringOf;
         return undefined;
@@ -191,14 +221,16 @@ export function makeFormModel(group: ModelGroupNode): any {
         }
         // Бросаем сами: `return false` — TypeError движка без пояснения в строгом режиме и молча
         // потерянная запись в нестрогом.
-        const at = group.path === '' ? 'model' : `model.${group.path}`;
         throw new TypeError(
-          `[@reformer/core] ${at}: поля «${String(key)}» в модели нет — запись невозможна. ` +
+          `[@reformer/core] ${modelPath(group.path)}: поля «${String(key)}» в модели нет — запись невозможна. ` +
             'Состав полей задаёт начальное значение модели' +
-            (typeof key === 'string' && RESERVED.has(key) ? `; «${key}» — метод API модели.` : '.')
+            (typeof key === 'string' && MODEL_METHODS.has(key)
+              ? `; «${key}» — метод API модели.`
+              : '.')
         );
       },
-      has: (_t, key) => typeof key === 'string' && (group.children.has(key) || RESERVED.has(key)),
+      has: (_t, key) =>
+        typeof key === 'string' && (group.children.has(key) || MODEL_METHODS.has(key)),
       ownKeys: () => [...group.children.keys()],
       getOwnPropertyDescriptor: (_t, key) =>
         typeof key === 'string' && group.children.has(key)
@@ -233,7 +265,9 @@ export type ModelOf<V> =
  * вложенные — поиск по пути от под-модели строки ничего не находит.
  *
  * Лист ручкой контейнера не является — функция бросает. В частности, группа или массив,
- * созданные из начального `null`, в модели — лист: вид узла фиксируется при создании.
+ * созданные из начального `null`, в модели — лист: вид узла фиксируется при создании. Поле,
+ * объявленное через `nullable`, отдаёт под-модель своей группы, пока значение не `null`; при
+ * `null` функция бросает. После записи `null` и нового объекта группа другая — и под-модель тоже.
  *
  * @typeParam V - Значение, которое хранит ручка (выводится из `peek()`).
  * @param handle - Узел-группа или узел-массив дерева `model.$`.
@@ -256,16 +290,30 @@ export function modelOf<V extends object | null | undefined>(handle: { peek(): V
   if (!node) {
     const path = (handle as { __path?: unknown } | null)?.__path;
     const at = typeof path === 'string' && path !== '' ? ` «${path}»` : '';
+    if (!isSignal(handle) || isModelContainerSignal(handle)) {
+      throw new TypeError(
+        '[@reformer/core] modelOf: ожидалась ручка группы или массива из дерева model.$ ' +
+          '(например, model.$.address или model.$.items).'
+      );
+    }
+    let message = `[@reformer/core] modelOf: ручка${at} — лист, у него нет под-модели.`;
+    // Подсказка — сообщение разработчику: в production ошибка без неё.
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      message +=
+        ' Группа или массив, созданные из начального null, в модели тоже лист: задайте ' +
+        'начальное значение объектом или массивом, а поле, которое бывает null, объявите через ' +
+        'nullable(blank).';
+    }
+    throw new TypeError(message);
+  }
+  if (node.kind === 'array') return arrayValueProxy(node) as ModelOf<V>;
+  const group = node.kind === 'group' ? node : node.group.value;
+  if (group === null) {
     throw new TypeError(
-      isSignal(handle) && !isModelContainerSignal(handle)
-        ? `[@reformer/core] modelOf: ручка${at} — лист, у него нет под-модели. Группа или массив, ` +
-            'созданные из начального null, в модели тоже лист: задайте начальное значение ' +
-            'объектом или массивом.'
-        : '[@reformer/core] modelOf: ожидалась ручка группы или массива из дерева model.$ ' +
-            '(например, model.$.address или model.$.items).'
+      `[@reformer/core] modelOf: значение ${modelPath(node.path)} — null, под-модели нет.`
     );
   }
-  return (node.kind === 'group' ? makeFormModel(node) : arrayValueProxy(node)) as ModelOf<V>;
+  return makeFormModel(group) as ModelOf<V>;
 }
 
 /**
@@ -338,8 +386,22 @@ export function referenceOf(handle: unknown): { readonly value: unknown } | unde
   if (typeof handle !== 'object' || handle === null) return undefined;
   const array = arrayByFacade.get(handle);
   if (array !== undefined) return { value: array.reference() };
+  // Поле над `nullable` целиком привязано к его ручке `$`.
+  const container = containerNodeOf(handle);
+  if (container?.kind === 'nullable') return { value: container.reference() };
   const leaf = leafOfSignal(handle);
   return leaf === undefined ? undefined : { value: leaf.reference() };
+}
+
+/**
+ * Производный ли массив за фасадом — цель `computeFrom` или поле с `markDerived(model.$.<массив>)`.
+ * Его, как и производный лист, не пишут запись значений группы формы и сброс без значения. Не
+ * фасад массива модели — `false`.
+ *
+ * @internal
+ */
+export function isDerivedArray(facade: unknown): boolean {
+  return arrayByFacade.get(facade as object)?.derived() === true;
 }
 
 /**
@@ -353,8 +415,7 @@ export function livePathOf(binding: unknown): ReadonlySignal<string> | undefined
   if (binding == null || typeof binding !== 'object') return undefined;
   const leaf = leafOfSignal(binding);
   if (leaf !== undefined) return leaf.livePath();
-  const handle = isModelContainerSignal(binding) ? binding : signalsOf(binding);
-  return containerNodeOf(handle)?.livePath();
+  return (containerNodeOf(binding) ?? containerNodeOf(signalsOf(binding)))?.livePath();
 }
 
 export function isModelFacade(value: unknown): boolean {

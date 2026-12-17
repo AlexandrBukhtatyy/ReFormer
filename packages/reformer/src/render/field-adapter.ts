@@ -110,10 +110,11 @@ const INLINE_LABEL_PROPS: ReadonlySet<string> = new Set(['label', 'required']);
  * ```
  */
 export function hasInlineLabel(component: unknown): boolean {
-  if (component == null || (typeof component !== 'function' && typeof component !== 'object')) {
-    return false;
-  }
-  return (component as { reformerLayout?: unknown }).reformerLayout === 'inline-label';
+  // У строки тега и других примитивов статик нет — чтение даёт undefined; null отсекает `?.`.
+  return (
+    (component as { reformerLayout?: unknown } | null | undefined)?.reformerLayout ===
+    'inline-label'
+  );
 }
 
 /**
@@ -126,10 +127,7 @@ export function hasInlineLabel(component: unknown): boolean {
  * ```
  */
 export function getFieldAdapter(component: unknown): FieldAdapter | undefined {
-  if (component == null || (typeof component !== 'function' && typeof component !== 'object')) {
-    return undefined;
-  }
-  return (component as FieldAdapterCarrier).reformerAdapter;
+  return (component as FieldAdapterCarrier | null | undefined)?.reformerAdapter;
 }
 
 /** Seam поля: текущее значение и value-based колбэки. */
@@ -159,9 +157,22 @@ const identity = (x: unknown): unknown => x;
  * ({@link FIELD_WRAPPER_ONLY_PROPS}) и ключей `strip` адаптера. Контролу с inline-подписью
  * ({@link hasInlineLabel}) `label` и `required` остаются.
  *
- * Общий первый шаг управляемой и неуправляемой привязки: порядок среза у них один.
+ * Общий первый шаг управляемой и неуправляемой привязки: порядок среза у них один. Привязка к
+ * React (`bindFieldProps` из `@reformer/core/react`) берёт его отсюда для неуправляемой привязки,
+ * которая кладёт значение в DOM-элемент сама.
  *
- * @internal
+ * @param adapter - Адаптер контрола или `undefined` (value-based контрол).
+ * @param componentProps - Props контрола.
+ * @param component - Сам контрол: у контрола с inline-подписью `label` и `required` остаются.
+ * @returns Новый объект props без служебных ключей; `componentProps` не меняется.
+ *
+ * @example
+ * ```ts
+ * import { controlPropsOf, getFieldAdapter } from '@reformer/core/render';
+ *
+ * const rest = controlPropsOf(getFieldAdapter(Input), { label: 'Email', placeholder: '@' }, Input);
+ * // → { placeholder: '@' } — `label` рисует обёртка поля
+ * ```
  */
 export function controlPropsOf(
   adapter: FieldAdapter | undefined,
@@ -177,12 +188,8 @@ export function controlPropsOf(
   return rest;
 }
 
-/**
- * Привязка значения и колбэков поверх уже срезанных props контрола ({@link controlPropsOf}).
- *
- * @internal
- */
-export function bindControlledSeam(
+/** Привязка значения и колбэков поверх уже срезанных props контрола ({@link controlPropsOf}). */
+function bindControlledSeam(
   adapter: FieldAdapter | undefined,
   seam: FieldSeam,
   rest: Record<string, unknown>

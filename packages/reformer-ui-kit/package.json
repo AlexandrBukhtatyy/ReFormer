@@ -401,7 +401,6 @@
     "@reformer/cdk": "*",
     "@reformer/core": "*",
     "@shadcn/react": "^0.2.1",
-    "@tanstack/react-table": ">=8 <9",
     "cmdk": ">=1 <2",
     "date-fns": ">=4 <5",
     "embla-carousel-react": ">=8 <9",
@@ -416,9 +415,6 @@
   },
   "peerDependenciesMeta": {
     "@shadcn/react": {
-      "optional": true
-    },
-    "@tanstack/react-table": {
       "optional": true
     },
     "cmdk": {
@@ -463,7 +459,6 @@
     "@reformer/core": "*",
     "@reformer/renderer-react": "*",
     "@shadcn/react": "^0.2.1",
-    "@tanstack/react-table": "^8.21.3",
     "@types/json-schema": "^7.0.15",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.7",

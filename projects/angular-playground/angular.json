@@ -79,6 +79,11 @@
         },
         "serve": {
           "builder": "@angular/build:dev-server",
+          "options": {
+            "prebundle": {
+              "exclude": ["app-demo"]
+            }
+          },
           "configurations": {
             "production": {
               "buildTarget": "angular-playground:build:production"

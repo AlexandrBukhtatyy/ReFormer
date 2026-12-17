@@ -8,13 +8,16 @@
  *
  * Здесь — хуки, у которых ререндер с прежними аргументами в соседних файлах не проверен:
  * `useArrayLength`, `useFormControl` над массивом и без контрола, `useFormValidation` и
- * `useFormBundle` (стратегия армируется один раз). У `useFormControl` над полем,
- * `useFormControlValue`, `useFormFlow` и `useSignalSubscription` та же проверка стоит в их файлах.
+ * `useFormBundle` (стратегия армируется один раз; с формой-уровнем — вся её живая часть). У
+ * `useFormControl` над полем, `useFormControlValue`, `useFormFlow` и `useSignalSubscription` та же
+ * проверка стоит в их файлах.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { arrayOf, shallowEqual } from '../../src/model';
 import type { FormModel } from '../../src/model/types';
+import { createApp } from '../../src/app/create-app';
+import { formBundleLevel } from '../../src/form/app';
 import { createForm } from '../../src/form/form-bundle';
 import { defineValidation, validate } from '../../src/form/validation';
 import { required } from '../../src/form/validators';
@@ -207,6 +210,59 @@ describe("hooks — 20 ререндеров без новых effect'ов", () =
         rerendered: { created: 0, live: effects },
         unmounted: 0,
       });
+    });
+  }
+});
+
+describe("useFormBundle с формой-уровнем — 20 ререндеров без новых effect'ов", () => {
+  /**
+   * Форма-уровень в приложении, которое не запускают: живую часть запускает только хук, и счёт
+   * эффектов — его. Что остаётся от второго вызова фабрики в `StrictMode`, когда приложение
+   * запущено, фиксирует form-bundle-level.dom.test.tsx.
+   */
+  function contactsLevel() {
+    const app = createApp({ start: 'manual' });
+    const factory = () =>
+      app.create(
+        formBundleLevel<Contacts>({
+          initial: {
+            email: '',
+            phones: arrayOf((): Phone => ({ number: '' }), [{ number: '111' }]),
+          },
+          schema: (model) => ({
+            children: [
+              { model: model.$.email, component: InputStub },
+              {
+                model: model.$.phones,
+                item: (row: FormModel<Phone>) => ({ model: row.$.number, component: InputStub }),
+              },
+            ],
+          }),
+          validation: { rules: contactsRules, strategy: 'change' },
+        })
+      );
+    return { app, factory };
+  }
+
+  for (const strict of [false, true]) {
+    it(`${strict ? 'StrictMode: ' : ''}живая часть запущена один раз и снята при размонтировании`, () => {
+      const { app, factory } = contactsLevel();
+      const base = liveEffects();
+
+      const hook = mountPlain(() => useFormBundle(factory), strict);
+      // Синхронизация строк телефонов и стратегия живой проверки.
+      const mounted = liveEffects() - base;
+      const createdBefore = createdEffects();
+      for (let index = 0; index < 20; index++) hook.rerender();
+      const created = createdEffects() - createdBefore;
+      hook.unmount();
+
+      expect({ mounted, created, unmounted: liveEffects() - base }).toEqual({
+        mounted: 2,
+        created: 0,
+        unmounted: 0,
+      });
+      app.dispose();
     });
   }
 });

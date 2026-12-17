@@ -13,9 +13,9 @@ npm install @reformer/ui-kit @reformer/core @reformer/cdk
 ```
 
 Peer-зависимости: `@reformer/core`, `@reformer/cdk`, `react` и `react-dom` 18 или 19. Тяжёлым
-компонентам нужны свои необязательные peer-зависимости (recharts, `@tanstack/react-table`,
-react-day-picker, date-fns, cmdk, vaul, embla-carousel-react, sonner, input-otp,
-react-resizable-panels, `@shadcn/react`) — ставьте их, только если берёте этот компонент.
+компонентам нужны свои необязательные peer-зависимости (recharts, react-day-picker,
+date-fns, cmdk, vaul, embla-carousel-react, sonner, input-otp, react-resizable-panels,
+`@shadcn/react`) — ставьте их, только если берёте этот компонент.
 
 Тема — голым импортом во входе Tailwind v4 приложения:
 

@@ -9,6 +9,7 @@
  * @module i18n/loader
  */
 
+import { BoundedCache, LOCALE_CACHE_LIMIT } from './bounded-cache';
 import { extendLocale, type FormLocale, type Messages } from './locale';
 
 /** Что может вернуть источник: локаль целиком, её часть, голый словарь или ничего. */
@@ -22,8 +23,11 @@ export type LocaleSource = (code: string) => LocaleSourceResult | Promise<Locale
 
 /** Загрузчик локалей с кэшем. */
 export interface LocaleLoader {
-  /** Загрузить локаль языка. Повторный вызов возвращает тот же промис и ту же локаль. */
-  (code: string): Promise<FormLocale>;
+  /**
+   * Загрузить локаль языка. Повторный вызов возвращает тот же промис и ту же локаль. Отмена
+   * (`signal`) общий запрос не прерывает: его ждут другие вызывающие, а результат нужен кэшу.
+   */
+  (code: string, options?: { readonly signal?: AbortSignal }): Promise<FormLocale>;
   /** Уже загруженная локаль или `undefined`. Позволяет провайдеру отрисоваться синхронно. */
   peek(code: string): FormLocale | undefined;
   /** То же, что вызов загрузчика; имя для чтения в коде старта приложения. */
@@ -51,6 +55,9 @@ function toPatch(result: LocaleSourceResult): Partial<FormLocale> | undefined {
 /**
  * Собирает загрузчик из источников. Источники опрашиваются параллельно, а сливаются по порядку:
  * поздний перекрывает ранний. Результат кэшируется по коду языка, идущий запрос не дублируется.
+ * Кэш помнит не больше 64 языков и вытесняет тот, что дольше всех не читали: на сервере код языка
+ * может прийти из запроса, и кэш без границы рос бы с каждым новым кодом. Отмена (`signal` из
+ * `LocaleLoad`) общий запрос не прерывает: его ждут другие вызывающие, а результат нужен кэшу.
  * Отказ любого источника — отказ загрузки; из кэша такой запрос удаляется, и следующая попытка
  * пойдёт заново. Источник, которому можно промахнуться, приложение оборачивает само:
  * `(code) => source(code).catch(() => null)`.
@@ -72,7 +79,7 @@ function toPatch(result: LocaleSourceResult): Partial<FormLocale> | undefined {
  * ```
  */
 export function createLocaleLoader(sources: readonly LocaleSource[]): LocaleLoader {
-  const loaded = new Map<string, FormLocale>();
+  const loaded = new BoundedCache<string, FormLocale>(LOCALE_CACHE_LIMIT);
   const inFlight = new Map<string, Promise<FormLocale>>();
 
   const load = (code: string): Promise<FormLocale> => {

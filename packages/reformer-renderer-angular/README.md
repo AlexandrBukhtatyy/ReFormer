@@ -159,7 +159,8 @@ Form state lives in the signals of `@reformer/core`, which Angular templates do 
 `fromCoreSignal(read)` bridges them into an Angular signal: the template subscribes to it as usual,
 and a change schedules the re-render on its own — no zone is needed. The bridge is lazy, so a
 component re-renders only on what it has read. `formControlSignals`, `fieldError` and
-`formFlowSignals` are built on it.
+`formFlowSignals` are built on it. The bridge lives in the core (`@reformer/core/angular`, next to
+`provideReformerApp` and `injectLevel`); the renderer re-exports it.
 
 The form bundle of the surrounding renderer is available with `injectFormBundle()` — a submit or
 reset button of the kit takes the form from there.

@@ -300,16 +300,41 @@ function findEntry(pkg) {
 }
 
 /**
+ * Исходник подпути по entry-карте `vite.config.ts` пакета: запись
+ * `'app/form': resolve(__dirname, 'src/form/app/index.ts')` (ключ — в кавычках или без них).
+ * Нет конфига, записи или файла — `null`.
+ */
+function findViteEntrySource(pkg, sub) {
+  const config = path.join(pkg, 'vite.config.ts');
+  if (!fs.existsSync(config)) return null;
+  const text = fs.readFileSync(config, 'utf8');
+  const entryRe =
+    /(?:'([^']+)'|"([^"]+)"|([A-Za-z_$][\w$]*))\s*:\s*resolve\(\s*__dirname\s*,\s*['"]([^'"]+)['"]\s*\)/g;
+  for (const m of text.matchAll(entryRe)) {
+    if ((m[1] ?? m[2] ?? m[3]) !== sub) continue;
+    const file = path.join(pkg, m[4]);
+    return fs.existsSync(file) ? file : null;
+  }
+  return null;
+}
+
+/**
  * Исходник для подпути пакета (`./behaviors` → `src/form/behaviors/index.ts`).
  *
  * Прямой маппинг `dist/<sub>.js` → `src/<sub>.ts` не работает: реальная раскладка задаётся
  * entry-картой vite (`behaviors: src/form/behaviors/index.ts`), а не зеркалит dist. Полагаться
  * на собранный `dist/<sub>.d.ts` тоже нельзя — генератор запускается ДО `vite build`
  * (`npm run build` = `generate:llms && vite build`), и dist был бы от прошлой сборки.
- * Поэтому ищем по дереву исходников, детерминированно (обход отсортирован), и лишь в
- * последнюю очередь падаем на dist.
+ * Поэтому сначала берём запись entry-карты, затем ищем по дереву исходников, детерминированно
+ * (обход отсортирован), и лишь в последнюю очередь падаем на dist. Запись карты — первой: обход
+ * по последнему сегменту находит ПЕРВЫЙ каталог с таким именем, и `./app/form` (исходник
+ * `src/form/app/index.ts`) уходил в `src/form/index.ts` — символы входа терялись, а в индекс
+ * попадали чужие.
  */
 function findSubpathSource(pkg, sub) {
+  const fromVite = findViteEntrySource(pkg, sub);
+  if (fromVite) return fromVite;
+
   const direct = [
     path.join(pkg, 'src', `${sub}.ts`),
     path.join(pkg, 'src', `${sub}.tsx`),

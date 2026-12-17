@@ -25,18 +25,30 @@ import ts from 'typescript';
 import * as preactSignals from '@preact/signals-core';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disposeForm } from '../test-utils/dispose-form';
+import { forgetRuntimeStamps } from '../test-utils/runtime-realm';
 import * as root from '../../src/index';
 import * as model from '../../src/model/index';
 import * as resource from '../../src/resource/index';
 import * as theme from '../../src/theme/index';
 import * as language from '../../src/language/index';
 import * as table from '../../src/table/index';
+import * as notifications from '../../src/notifications/index';
+import * as permissions from '../../src/permissions/index';
+import * as auth from '../../src/auth/index';
+import * as router from '../../src/router/index';
+import * as app from '../../src/app/index';
+import * as devtools from '../../src/devtools/index';
+import * as persistEntry from '../../src/persist/index';
+import * as undo from '../../src/undo/index';
+import * as appForm from '../../src/form/app/index';
 import * as behaviors from '../../src/form/behaviors/index';
 import * as validation from '../../src/form/validation/index';
 import * as validators from '../../src/form/validators/index';
 import * as i18n from '../../src/i18n';
 import * as signals from '../../src/signals';
 import * as react from '../../src/react';
+import * as vue from '../../src/vue';
+import * as angular from '../../src/angular';
 import * as render from '../../src/render';
 import * as locale from '../../src/locale/index';
 import * as localeEn from '../../src/locale/en';
@@ -85,6 +97,51 @@ const ENTRIES: Readonly<Record<string, Entry>> = {
     module: table,
     load: () => import('../../src/table/index'),
   },
+  './notifications': {
+    source: 'src/notifications/index.ts',
+    module: notifications,
+    load: () => import('../../src/notifications/index'),
+  },
+  './permissions': {
+    source: 'src/permissions/index.ts',
+    module: permissions,
+    load: () => import('../../src/permissions/index'),
+  },
+  './auth': {
+    source: 'src/auth/index.ts',
+    module: auth,
+    load: () => import('../../src/auth/index'),
+  },
+  './router': {
+    source: 'src/router/index.ts',
+    module: router,
+    load: () => import('../../src/router/index'),
+  },
+  './app': {
+    source: 'src/app/index.ts',
+    module: app,
+    load: () => import('../../src/app/index'),
+  },
+  './persist': {
+    source: 'src/persist/index.ts',
+    module: persistEntry,
+    load: () => import('../../src/persist/index'),
+  },
+  './undo': {
+    source: 'src/undo/index.ts',
+    module: undo,
+    load: () => import('../../src/undo/index'),
+  },
+  './devtools': {
+    source: 'src/devtools/index.ts',
+    module: devtools,
+    load: () => import('../../src/devtools/index'),
+  },
+  './app/form': {
+    source: 'src/form/app/index.ts',
+    module: appForm,
+    load: () => import('../../src/form/app/index'),
+  },
   './behaviors': {
     source: 'src/form/behaviors/index.ts',
     module: behaviors,
@@ -107,6 +164,12 @@ const ENTRIES: Readonly<Record<string, Entry>> = {
     load: () => import('../../src/signals'),
   },
   './react': { source: 'src/react.ts', module: react, load: () => import('../../src/react') },
+  './vue': { source: 'src/vue.ts', module: vue, load: () => import('../../src/vue') },
+  './angular': {
+    source: 'src/angular.ts',
+    module: angular,
+    load: () => import('../../src/angular'),
+  },
   './render': { source: 'src/render.ts', module: render, load: () => import('../../src/render') },
   './locale': {
     source: 'src/locale/index.ts',
@@ -390,7 +453,9 @@ describe('public API — входы сабпатов', () => {
     // Разные значения под одним именем — намеренные пары: оператор поведения формы
     // (`./behaviors`) — обёртка над примитивом модели (`./model`) с регистрацией отписки и
     // пометкой derived [ReFormer-x6y]; `apply` / `applyEach` поведения и валидации — разные
-    // контракты; `effect` поведения снимается вместе со схемой, `effect` рантайма — нет.
+    // контракты; `effect` поведения снимается вместе со схемой, `effect` рантайма — нет. Мосты к
+    // фреймворкам (`./react`, `./vue`) называют привязку к приложению одинаково (`useApp`,
+    // `useLevel`, `useAppLevel`, `useI18n`): у каждого фреймворка своя реализация.
     expect(shared).toMatchSnapshot();
   });
 });
@@ -406,15 +471,27 @@ const displayPath = (fileName: string): string => {
   return dependency >= 0 ? fileName.slice(dependency + 1) : fileName.slice(absolute('').length);
 };
 
-/** Файл из React или из платформенного слоя ядра. */
+/** Файл из React или из привязки ядра к React. */
 const isReactFile = (fileName: string): boolean =>
   /\/node_modules\/(?:@types\/)?(?:react|react-dom|use-sync-external-store)\//.test(fileName) ||
-  fileName.startsWith(absolute('src/platforms/'));
+  fileName.startsWith(absolute('src/platforms/react/'));
+
+/** Файлы фреймворка и привязки ядра к нему — по входу-мосту, которому они разрешены. */
+const FRAMEWORK_FILES: Readonly<Record<string, (fileName: string) => boolean>> = {
+  './react': isReactFile,
+  './vue': (fileName) =>
+    /\/node_modules\/(?:vue|@vue\/[^/]+)\//.test(fileName) ||
+    fileName.startsWith(absolute('src/platforms/vue/')),
+  './angular': (fileName) =>
+    /\/node_modules\/@angular\//.test(fileName) ||
+    fileName.startsWith(absolute('src/platforms/angular/')),
+};
 
 describe('public API — React только во входе ./react', () => {
   afterEach(() => {
     for (const id of REACT_MODULES) vi.doUnmock(id);
     vi.resetModules();
+    forgetRuntimeStamps();
   });
 
   it('PA-04: без React грузятся все входы, кроме ./react', async () => {
@@ -424,6 +501,7 @@ describe('public API — React только во входе ./react', () => {
       });
     }
     vi.resetModules();
+    forgetRuntimeStamps();
 
     const loaded: Record<string, string> = {};
     for (const [subpath, entry] of Object.entries(ENTRIES)) {
@@ -457,11 +535,28 @@ describe('public API — React только во входе ./react', () => {
   });
 });
 
+describe('public API — фреймворк только в своём входе-мосте', () => {
+  it('PA-05a: вход не тянет ни значения, ни типы чужого фреймворка и чужой привязки', () => {
+    const foreign: Record<string, string[]> = {};
+    for (const [subpath, entry] of Object.entries(ENTRIES)) {
+      const files = [...reachableFiles(entry.source)];
+      for (const [bridge, isFrameworkFile] of Object.entries(FRAMEWORK_FILES)) {
+        if (bridge === subpath) continue;
+        const found = files.filter(isFrameworkFile).map(displayPath);
+        if (found.length > 0) foreign[`${subpath} ← ${bridge}`] = found;
+      }
+    }
+
+    expect(foreign).toEqual({});
+  });
+});
+
 // ─── ./signals и штамп рантайма ───────────────────────────────────────────────────────────
 
 describe('public API — ./signals и CORE_RUNTIME_TOKEN', () => {
   afterEach(() => {
     vi.resetModules();
+    forgetRuntimeStamps();
   });
 
   it('PA-06: ./signals — рантайм @preact/signals-core как есть, плюс метка isSignal', () => {
@@ -526,6 +621,7 @@ describe('public API — ./signals и CORE_RUNTIME_TOKEN', () => {
     const payment = bundle.model.$.loan.monthlyPayment;
 
     vi.resetModules();
+    forgetRuntimeStamps();
     const copy = (await import('../../src/index')) as typeof root;
 
     expect(Object.isFrozen(root.CORE_RUNTIME_TOKEN)).toBe(true);

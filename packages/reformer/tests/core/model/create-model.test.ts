@@ -8,7 +8,7 @@
  * и замену элементов — в том числе во вложенных массивах.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { effect } from '@preact/signals-core';
 import { createModel, eachLeafSignal, eachValueSignal } from '../../../src/model/index';
 
@@ -223,9 +223,13 @@ describe('create-model — переподписка на состав внутр
     const removed = model.$.rows[0].name;
     model.rows.at(1).name = 'B';
     model.rows.removeAt(0);
+    // Запись в удалённую строку модель не видит — в разработке об этом предупреждение.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     removed.value = 'удалённый';
 
     expect(seen).toEqual([['a'], ['a', 'b'], ['a', 'B'], ['B']]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
     stop();
   });
 

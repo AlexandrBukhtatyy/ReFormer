@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { useSyncExternalStore } from 'use-sync-external-store/shim';
 import { effect, untracked, type Signal } from '@preact/signals-core';
-import { shallowEqual } from '../../../model/scope';
+import { shallowEqual } from '@reformer/core/model';
 
 /** @internal */
 export type SignalMap = Record<string, Signal<unknown>>;
@@ -114,7 +114,15 @@ export function useSignalSubscription<
    * непрочитанный ключ обновляется в том же снимке, и первое чтение потом видит свежее значение.
    * Режим постоянен на всё время жизни хука.
    */
-  tracked = false
+  tracked = false,
+  /**
+   * Значения, которые нарисовал сервер (только с `tracked`): из них собирается серверный снимок
+   * `useSyncExternalStore` — первый рендер гидратации совпадает с HTML, даже если значения на
+   * клиенте уже сменились (приложение стартовало раньше, чем гидратируется граница `Suspense`).
+   * После гидратации React сверяет снимки и перерисовывает компонент текущими значениями.
+   * `undefined` — серверный снимок равен текущему.
+   */
+  serverValues?: () => Readonly<Record<string, unknown>> | undefined
 ): TSnapshot {
   // `__key` — ключ подписки, для которого собран снапшот: при пустом `configs` сравнение значений
   // смену ключа не заметит, и наружу ушёл бы снапшот прежнего контрола.
@@ -129,6 +137,8 @@ export function useSignalSubscription<
     /** Слушатели значений ключей — {@link SNAPSHOT_WATCH}. */
     __watched?: Map<string, Watched>;
     __watch?: SnapshotWatch;
+    /** Серверный снимок и значения, из которых он собран, — у подписки по прочитанному. */
+    __server?: { readonly source: Readonly<Record<string, unknown>>; readonly snapshot: TSnapshot };
   };
 
   const cacheRef = useRef<CacheType | null>(null);
@@ -158,47 +168,47 @@ export function useSignalSubscription<
     cacheRef.current = { ...initialValues, __snapshot: null, __used: new Set() } as CacheType;
   }
 
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => {
-      let isFirstRun = true;
+  const subscribeToSignals = (onStoreChange: () => void) => {
+    let isFirstRun = true;
 
-      const dispose = effect(() => {
-        const currentSignals = signalsRef.current;
-        const cache = cacheRef.current!;
-        // Подписка — только на сигналы из configs: сигнал вне них снапшот всё равно не
-        // пересобирает, а будил бы effect впустую.
-        //
-        // Чтение — ВЫЗОВОМ `valueOf()`, а не выражением `void signal?.value`. Terser с
-        // `pure_getters: "strict"` (умолчание webpack и Docusaurus) считает чтение через `?.`
-        // чистым и выбрасывает его: effect оставался без единой зависимости, и в production-сборке
-        // потребителя компонент не узнавал о замечаниях, касании, доступности — значения нод
-        // были верны, интерфейс стоял (ReFormer-34j). Вызов метода минификатор не выбрасывает,
-        // а `valueOf()` читает тот же отслеживаемый `value`.
-        for (const { key } of configsRef.current) {
-          currentSignals[key]?.valueOf();
-        }
-        // Слушатели значений — здесь же, без своих effect. Первый запуск тоже: подписка заводится
-        // после фиксации, и смена значения между ними иначе прошла бы мимо слушателя.
-        if (cache.__watched !== undefined)
-          untracked(() => notifyWatched(cache.__watched!, currentSignals));
+    const dispose = effect(() => {
+      const currentSignals = signalsRef.current;
+      const cache = cacheRef.current!;
+      // Подписка — только на сигналы из configs: сигнал вне них снапшот всё равно не
+      // пересобирает, а будил бы effect впустую.
+      //
+      // Чтение — ВЫЗОВОМ `valueOf()`, а не выражением `void signal?.value`. Terser с
+      // `pure_getters: "strict"` (умолчание webpack и Docusaurus) считает чтение через `?.`
+      // чистым и выбрасывает его: effect оставался без единой зависимости, и в production-сборке
+      // потребителя компонент не узнавал о замечаниях, касании, доступности — значения нод
+      // были верны, интерфейс стоял. Вызов метода минификатор не выбрасывает,
+      // а `valueOf()` читает тот же отслеживаемый `value`.
+      for (const { key } of configsRef.current) {
+        currentSignals[key]?.valueOf();
+      }
+      // Слушатели значений — здесь же, без своих effect. Первый запуск тоже: подписка заводится
+      // после фиксации, и смена значения между ними иначе прошла бы мимо слушателя.
+      if (cache.__watched !== undefined)
+        untracked(() => notifyWatched(cache.__watched!, currentSignals));
 
-        if (isFirstRun) {
-          isFirstRun = false;
-          return;
-        }
+      if (isFirstRun) {
+        isFirstRun = false;
+        return;
+      }
 
-        onStoreChange();
-      });
+      onStoreChange();
+    });
 
-      return dispose;
-    },
-    // subscriptionKey намеренно не читается в теле — он здесь КЛЮЧ ИДЕНТИЧНОСТИ подписки (см. JSDoc
-    // параметра). Убрать его (как предлагает автофикс) значит получить subscribe, созданный один раз
-    // навсегда: подмена контрола на другой узел перестанет пересоздавать effect. Тот же приём ниже
-    // у getSnapshot.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [subscriptionKey]
-  );
+    return dispose;
+  };
+  // subscriptionKey намеренно не читается в теле — он здесь КЛЮЧ ИДЕНТИЧНОСТИ подписки (см. JSDoc
+  // параметра). Убрать его (как предлагает автофикс) значит получить subscribe, созданный один раз
+  // навсегда: подмена контрола на другой узел перестанет пересоздавать effect. Тот же приём ниже
+  // у getSnapshot. Правило отключено на одну строку вызова: тело вынесено из него, чтобы
+  // отключение его не накрывало, а комментарий не оказался внутри выражения (сборка оставляет
+  // его в пакете).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const subscribe = useCallback(subscribeToSignals, [subscriptionKey]);
 
   const getSnapshot = useCallback((): TSnapshot => {
     const cache = cacheRef.current!;
@@ -278,7 +288,34 @@ export function useSignalSubscription<
     return cache.__snapshot;
   }, [subscriptionKey, tracked]);
 
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const serverValuesRef = useRef(serverValues);
+  serverValuesRef.current = serverValues;
+  const getServerSnapshot = useCallback((): TSnapshot => {
+    const current = getSnapshot();
+    const server = tracked ? serverValuesRef.current?.() : undefined;
+    if (server === undefined) return current;
+    const cache = cacheRef.current!;
+    const values = cache.__values!;
+    let same = true;
+    for (const key in values) {
+      if (key in server && !Object.is(server[key], values[key])) same = false;
+    }
+    // Совпало с текущим — тот же снимок: после гидратации перерисовывать не из-за чего.
+    if (same) return current;
+    // Снимок стабилен между вызовами (React сверяет повторный вызов), чтения отмечаются в том же
+    // `__used`, что и у текущих снимков.
+    if (cache.__server?.source !== server) {
+      const merged: Record<string, unknown> = { ...values };
+      for (const key in values) if (key in server) merged[key] = server[key];
+      cache.__server = {
+        source: server,
+        snapshot: new Proxy(merged, cache.__handler!) as TSnapshot,
+      };
+    }
+    return cache.__server.snapshot;
+  }, [getSnapshot, tracked]);
+
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
 /**

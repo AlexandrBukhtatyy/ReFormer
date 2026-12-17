@@ -31,6 +31,13 @@ export type { FormFlowSnapshot } from './hooks/use-form-flow';
 export { FormBundleContext, useFormBundleContext } from './form-bundle-context';
 // Видимость узла схемы в разметке JSX: `hideWhen` / `setHidden` поведения формы.
 export { useNodeHidden } from './hooks/use-node-hidden';
+// Приложение `createApp`: провайдер с запуском после монтирования, приложение из контекста,
+// значения лиц уровней и локальный уровень компонента.
+export { AppProvider, useApp } from './app/app-provider';
+export type { AppProviderProps } from './app/app-provider';
+export { useLevel } from './app/use-level';
+export type { LevelValues } from './app/use-level';
+export { useAppLevel } from './app/use-app-level';
 export type { FieldControlState, ArrayControlState } from './hooks/types';
 
 // Связка поля с контролом: адаптер диалекта (статика `reformerAdapter`) и императивный handle.

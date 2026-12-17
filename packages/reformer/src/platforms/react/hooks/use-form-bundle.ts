@@ -38,9 +38,21 @@ export interface FormBundleLike {
   dispose?(): void;
 }
 
-/** Живая проверка армируется в эффекте: на сервере эффекты не выполняются, и стратегия молчит. */
-const startLiveValidation = (bundle: FormBundleLike): (() => void) | undefined =>
-  bundle.validation?.controller.start();
+/**
+ * Ключ живой части формы-уровня (`formBundleLevel` из `@reformer/core/app/form`) на её лице.
+ * `Symbol.for` — тот же ключ без импорта модуля формы-уровня.
+ */
+const FORM_LIVE = Symbol.for('reformer.form.live');
+
+/**
+ * Живая часть запускается в эффекте: на сервере эффекты не выполняются, и стратегия молчит.
+ * Форма-уровень запускает её сама — поведение, синхронизацию строк и живую проверку, со счётчиком
+ * запусков; остальным формам хук армирует живую проверку.
+ */
+const startLive = (bundle: FormBundleLike): (() => void) | undefined => {
+  const live = (bundle as { [FORM_LIVE]?: () => () => void })[FORM_LIVE];
+  return live ? live() : bundle.validation?.controller.start();
+};
 
 /**
  * Собрать форму один раз и держать её стабильной; живую стратегию валидации армировать в эффекте
@@ -72,7 +84,19 @@ const startLiveValidation = (bundle: FormBundleLike): (() => void) | undefined =
  * сборщик мусора. В production инициализатор вызывается один раз и утечки нет. Побочные эффекты
  * на создание (запрос данных в фабрике или в `setup`) в разработке поэтому тоже срабатывают
  * дважды — запускайте их из поведения формы или из эффекта компонента.
+ *
+ * **Форма-уровень.** Форму-уровень (`formBundleLevel` из `@reformer/core/app/form`) в компоненте
+ * держит {@link useAppLevel}, а не этот хук: `useAppLevel(formBundleLevel(config), { key })`
+ * собирает её в рендере одной первой фазой, без регистрации в приложении, подключает после
+ * монтирования, и живую часть запускает приложение; снимает — после размонтирования. Экземпляр,
+ * выброшенный `StrictMode`, ничего не держит. Если же фабрика этого хука вернула форму-уровень,
+ * хук в эффекте запускает её живую часть — поведение, синхронизацию строк массивов и живую
+ * проверку, — а не армирует проверку сам; уже запущенную приложением форму он держит вторым
+ * запуском, не подключая заново. Но `() => app.create(formBundleLevel(config))` в фабрике под
+ * `StrictMode` регистрирует в приложении оба экземпляра двойного вызова, и приложение запускает
+ * выброшенный — сразу, если оно запущено, или при следующем `app.start()`. Его поведение пишет в
+ * модель приложения, ноды занимают узлы модели, а снимает его только `app.dispose()`.
  */
 export function useFormBundle<B extends FormBundleLike>(factory: () => B): B {
-  return useOwned(factory, startLiveValidation);
+  return useOwned(factory, startLive);
 }

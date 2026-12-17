@@ -40,13 +40,12 @@ npm install @reformer/ui-kit @reformer/core @reformer/cdk
 `@reformer/renderer-react` киту не нужен — ставьте его, только если рисуете форму по схеме через
 `FormRenderer`.
 
-Двенадцать компонентов построены на внешних библиотеках. Эти библиотеки — необязательные
+Одиннадцать компонентов построены на внешних библиотеках. Эти библиотеки — необязательные
 peer-зависимости: ставьте ту, чей компонент используете. Такие компоненты не входят в главный
 вход пакета и импортируются только из своего подпути.
 
 | Вход пакета                                 | Что поставить                  |
 | ------------------------------------------- | ------------------------------ |
-| `@reformer/ui-kit/table`                    | `@tanstack/react-table`        |
 | `@reformer/ui-kit/command`, `/combobox`     | `cmdk`                         |
 | `@reformer/ui-kit/chart`                    | `recharts`                     |
 | `@reformer/ui-kit/calendar`, `/date-picker` | `react-day-picker`, `date-fns` |
@@ -57,7 +56,8 @@ peer-зависимости: ставьте ту, чей компонент ис
 | `@reformer/ui-kit/sonner`                   | `sonner`                       |
 | `@reformer/ui-kit/message-scroller`         | `@shadcn/react`                |
 
-`@reformer/ui-kit/sidebar` тоже доступен только из подпути, но внешних зависимостей не требует.
+`@reformer/ui-kit/table` и `@reformer/ui-kit/sidebar` тоже доступны только из подпути, но внешних
+зависимостей не требуют: состояние `DataGrid` держит уровень таблицы ядра.
 
 ## Подключение стилей
 

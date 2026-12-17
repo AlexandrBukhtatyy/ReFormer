@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createModel, type FormModel } from '../../src/model/index';
+import { createModel, deferredWritesSettled, type FormModel } from '../../src/model/index';
 import { createFormFromModel } from '../../src/form/create-form';
 import { registerSignalNode } from '../../src/form/signal-node-registry';
 import {
@@ -21,6 +21,7 @@ import {
   defineFormBehavior,
   exclusiveFlag,
   onChange,
+  transformValue,
   type FormBehavior,
 } from '../../src/form/behaviors';
 import type { FormGroup } from '../../src/form/types/index';
@@ -142,6 +143,8 @@ describe('collections — applyEach', () => {
       })
     );
     const removed = model.lines.at(0);
+    // Запись в удалённую строку модель не видит — в разработке об этом предупреждение.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     model.lines.removeAt(0);
     removed.qty = 99;
@@ -153,6 +156,7 @@ describe('collections — applyEach', () => {
       keptTotal: 30,
       log: [3],
     });
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/model\.lines\.0: запись в строку/));
   });
 
   it('снятие поведения формы снимает поведения всех строк', async () => {
@@ -243,6 +247,102 @@ describe('collections — applyEach', () => {
     createFormFromModel<Invoice>({ model: longer, behavior: behaviorFor('длиннее') });
 
     expect(runs).toEqual(['длиннее']);
+  });
+
+  it('тысячи строк с нормализацией в каждой: записи затихают без ошибки цикла, обрезаны все', async () => {
+    interface Contact {
+      name: string;
+      phone: string;
+      email: string;
+      city: string;
+    }
+    interface Book {
+      source: number;
+      contacts: Contact[];
+    }
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const model = createModel<Book>({ source: 0, contacts: [] });
+    createFormFromModel<Book>({
+      model,
+      behavior: defineFormBehavior<Book>(({ model: book }) => {
+        // Загрузка пишет массив синхронно — его нормализация продолжает цепочку этой записи.
+        onChange(book.$.source, (count) => {
+          book.$.contacts.value = Array.from({ length: count }, (_, i) => ({
+            name: ` ${i} `,
+            phone: ` ${i} `,
+            email: ` ${i} `,
+            city: ` ${i} `,
+          }));
+        });
+        applyEach(
+          book.$.contacts,
+          defineFormBehavior<Contact>(({ model: row }) => {
+            transformValue(row.$.name, (v) => v.trim());
+            transformValue(row.$.phone, (v) => v.trim());
+            transformValue(row.$.email, (v) => v.trim());
+            transformValue(row.$.city, (v) => v.trim());
+          })
+        );
+      }),
+    });
+
+    model.source = 3000;
+    await deferredWritesSettled();
+
+    const contacts = model.get().contacts;
+    expect(contacts).toHaveLength(3000);
+    expect(contacts[0]).toEqual({ name: '0', phone: '0', email: '0', city: '0' });
+    expect(contacts[2999]).toEqual({ name: '2999', phone: '2999', email: '2999', city: '2999' });
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('onChange пишет строки, а правила строк — обратно: ширящийся цикл обрывается', async () => {
+    interface Cell {
+      offset: number;
+      amount: number;
+    }
+    interface Sheet {
+      source: number;
+      cells: Cell[];
+    }
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const model = createModel<Sheet>({
+      source: 0,
+      cells: Array.from({ length: 10 }, (_, offset) => ({ offset, amount: 0 })),
+    });
+    let calls = 0;
+    const form = createFormFromModel<Sheet>({
+      model,
+      behavior: defineFormBehavior<Sheet>(({ model: sheet }) => {
+        onChange(sheet.$.source, (source) => {
+          calls++;
+          // Страховка прогона: без потолка записей цикл кончится здесь, а не повесит воркер.
+          if (calls > 1_000_000) return;
+          for (const cell of sheet.cells) cell.amount = source;
+        });
+        // Каждая строка пишет источнику своё значение: одна запись источника будит десять.
+        applyEach(
+          sheet.$.cells,
+          defineFormBehavior<Cell>(({ model: cell }) => {
+            onChange(cell.$.amount, (amount) => {
+              calls++;
+              sheet.source = amount + cell.offset + 1;
+            });
+          })
+        );
+      }),
+    });
+
+    model.source = 1;
+    await deferredWritesSettled();
+
+    // Бюджет ширящейся цепочки до такого цикла не доходит: раунды ширятся через один. Цикл
+    // обрывает общий потолок записей, и сообщение одно.
+    expect(calls).toBeLessThan(250_000);
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(String(errors.mock.calls[0]![1])).toContain('продолжает записи');
+    expect(deferredWritesSettled()).toBeUndefined();
+    disposeForm(form);
   });
 });
 
@@ -442,12 +542,14 @@ describe('collections — exclusiveFlag', () => {
     build(model, exclusive);
     const removed = model.lines.at(0);
     model.lines.removeAt(0);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     model.lines.at(1).primary = true;
     removed.primary = true; // строки в массиве нет — соседей она не трогает
     await tick();
 
     expect(flags(model)).toEqual([false, true]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/model\.lines\.0: запись в строку/));
   });
 
   it('два выбора в одном тике оставляют ровно одну выбранную строку [ReFormer-qh2c]', async () => {

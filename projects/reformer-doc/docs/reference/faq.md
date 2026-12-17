@@ -167,11 +167,13 @@ if (outcome.status === 'submitted') bundle.form.reset();
 
 **Причина.** В приложение попали две копии `@reformer/core` или `@preact/signals-core` — например,
 в микрофронтендах или при неудачной установке зависимостей. Сигналы одной копии не видят эффектов
-другой, и реактивность молча пропадает.
+другой, и реактивность молча пропадает. Вторая копия `@reformer/core` предупреждает об этом в
+консоли разработки: «на странице загружено копий "@reformer/core": 2».
 
 **Решение.** Добейтесь одной копии: проверьте `npm ls @reformer/core @preact/signals-core`, в сборщике
 включите дедупликацию (`resolve.dedupe` у Vite). Для микрофронтендов в `@reformer/form-registry` есть
-проверка `stampRuntime` / `reportRuntime` (вход `@reformer/form-registry/guard`).
+проверка `stampRuntime` / `reportRuntime` (вход `@reformer/form-registry/guard`), а как вынести
+рантайм общим модулем — на странице [Микрофронтенды](../app/microfrontends.mdx#одна-копия-рантайма).
 
 ## React и рендер
 

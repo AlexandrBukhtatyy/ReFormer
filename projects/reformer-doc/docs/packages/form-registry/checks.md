@@ -97,14 +97,14 @@ assertSchemaValid('mfe-orders/checkout@1.0.0', schema, { registry }); // бро�
 форма ломается без единой ошибки: связи полей (`enableWhen`) перестают срабатывать, вычисляемые поля
 затираются, реактивность между копиями пропадает. Тесты этого не ловят — там копия одна.
 
-Вход `@reformer/form-registry/guard` находит дубли. Каждый бандл при загрузке ставит отметки:
+Вход `@reformer/form-registry/guard` находит дубли. `@reformer/core` ставит свою отметку сам при
+загрузке, а вторая копия ядра вдобавок предупреждает в консоли разработки. Отметку
+`@preact/signals-core` каждый бандл ставит при загрузке:
 
 ```ts title="в каждом микрофронтенде"
-import { CORE_RUNTIME_TOKEN } from '@reformer/core';
 import { Signal } from '@reformer/core/signals';
 import { stampRuntime } from '@reformer/form-registry/guard';
 
-stampRuntime('@reformer/core', CORE_RUNTIME_TOKEN);
 stampRuntime('@preact/signals-core', Signal);
 ```
 

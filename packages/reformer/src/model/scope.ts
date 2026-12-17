@@ -15,6 +15,7 @@
 
 import { effect as preactEffect } from '@preact/signals-core';
 import { isModelFacade } from './model-value-proxy';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 /**
  * Область жизни реакций: собирает отписки и снимает их разом.
@@ -25,6 +26,10 @@ export interface Scope {
   /**
    * Выполнить `fn` с этой областью как текущей: операторы модели, эффекты области и вложенные
    * области, созданные внутри, будут сняты её {@link Scope.dispose}.
+   *
+   * `fn` — синхронная: область захватывает только созданное до возврата из неё. Промис из `fn`
+   * (async-функция) в dev — ошибка: реакции после `await` области не принадлежат, и их очистка
+   * потерялась бы молча.
    */
   run<R>(fn: () => R): R;
   /**
@@ -50,8 +55,20 @@ export interface Scope {
   dispose(): void;
 }
 
+/**
+ * Владелец отписок операторов модели вне области: принимает отписку и возвращает функцию, которая
+ * убирает её у владельца, не вызывая. Так модель отдаёт отписки слою выше, не зная о нём: поведение
+ * формы передаёт их форме через {@link runWithOwner}.
+ *
+ * @internal
+ */
+export type CleanupOwner = (cleanup: () => void) => () => void;
+
 /** Текущая область — та, внутри `run` которой идёт выполнение. */
 let active: ScopeImpl | undefined;
+
+/** Владелец отписок операторов модели, когда области нет; см. {@link runWithOwner}. */
+let owner: CleanupOwner | undefined;
 
 class ScopeImpl implements Scope {
   disposed = false;
@@ -66,7 +83,19 @@ class ScopeImpl implements Scope {
   }
 
   run<R>(fn: () => R): R {
-    return withActive(this, fn);
+    const result = withActive(this, undefined, fn);
+    if (
+      /* @__PURE__ */ canReadNodeEnvironment() &&
+      process.env.NODE_ENV !== 'production' &&
+      isThenable(result)
+    ) {
+      silenceRejection(result);
+      throw new TypeError(
+        '[@reformer/core] scope.run(fn): fn вернула промис (async-функция?). Реакции после await ' +
+          'области не принадлежат, и dispose() их не снимет: создавайте их до первого await.'
+      );
+    }
+    return result;
   }
 
   add(cleanup: () => void): () => void {
@@ -114,6 +143,23 @@ class ScopeImpl implements Scope {
 }
 
 const noop = (): void => {};
+
+/** Промис или другой thenable — результат async-функции. */
+const isThenable = (value: unknown): boolean =>
+  value !== null &&
+  (typeof value === 'object' || typeof value === 'function') &&
+  typeof (value as { then?: unknown }).then === 'function';
+
+/**
+ * Погасить отказ промиса, который область отбросила: об этом промисе уже сообщает ошибка, и его
+ * поздний отказ не должен всплыть вторым сбоем — `unhandledRejection` без связи с причиной.
+ *
+ * Только у промиса: `unhandledRejection` бывает лишь у него. Чужой thenable `then` не вызывается —
+ * «ленивый» (построитель запроса) запустил бы на нём работу уже после ошибки разработчика.
+ */
+function silenceRejection(thenable: unknown): void {
+  if (thenable instanceof Promise) thenable.then(undefined, noop);
+}
 
 /**
  * Создать область жизни реакций. Созданная внутри другой области становится её дочерней и
@@ -164,7 +210,7 @@ export function onScopeDispose(cleanup: () => void): void {
     active.add(cleanup);
     return;
   }
-  if (process.env.NODE_ENV !== 'production') {
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
     console.warn(
       '[@reformer/core] onScopeDispose вызван вне области: очистку некому вызвать. ' +
         'Вызывайте его внутри scope.run(...) или setup у createStore.'
@@ -173,14 +219,15 @@ export function onScopeDispose(cleanup: () => void): void {
 }
 
 /**
- * Привязать отписку оператора к текущей области. Ручной вызов возвращённой функции снимает
- * оператор и убирает его из области.
+ * Привязать отписку оператора к текущей области, а вне области — к владельцу из
+ * {@link runWithOwner} (поведение формы). Ручной вызов возвращённой функции снимает оператор и
+ * убирает его у владельца. Без области и владельца отписку держит только вызвавший.
  *
  * @internal
  */
 export function ownedByScope(stop: () => void): () => void {
-  if (!active) return stop;
-  const remove = active.add(stop);
+  const remove = active ? active.add(stop) : owner?.(stop);
+  if (!remove) return stop;
   return () => {
     remove();
     stop();
@@ -188,23 +235,47 @@ export function ownedByScope(stop: () => void): () => void {
 }
 
 /**
- * Выполнить `fn` без текущей области: созданное внутри области не принадлежит. Так подключается
- * поведение формы — его снимает форма, а не область, в которой форму собрали.
+ * Выполнить `fn` без текущей области и без владельца: созданное внутри никому не принадлежит. Так
+ * выполняется колбэк `scope.effect` — его повторные запуски идут вне `run`, и первый не должен
+ * отличаться от них. Так же собирается локальный уровень в две фазы (`app.prepare`): до
+ * подключения его не держит ни одна область.
  *
  * @internal
  */
 export function runWithoutScope<R>(fn: () => R): R {
-  return withActive(undefined, fn);
+  return withActive(undefined, undefined, fn);
 }
 
-/** Выполнить `fn` с `scope` как текущей областью и вернуть прежнюю. */
-function withActive<R>(scope: ScopeImpl | undefined, fn: () => R): R {
-  const prev = active;
+/**
+ * Выполнить `fn` без текущей области, отдавая отписки операторов модели, созданных внутри,
+ * владельцу `cleanupOwner`. Так подключается поведение формы: примитивы модели в нём
+ * (`computeFrom`, `watchField`, …) снимает форма, а не область, в которой форму собрали.
+ * Область, открытая внутри `fn` (`scope.run`), главнее: созданное в ней принадлежит ей.
+ *
+ * @internal
+ */
+export function runWithOwner<R>(cleanupOwner: CleanupOwner, fn: () => R): R {
+  return withActive(undefined, cleanupOwner, fn);
+}
+
+/**
+ * Выполнить `fn` с `scope` как текущей областью и `nextOwner` как владельцем отписок, затем вернуть
+ * прежние.
+ */
+function withActive<R>(
+  scope: ScopeImpl | undefined,
+  nextOwner: CleanupOwner | undefined,
+  fn: () => R
+): R {
+  const previousScope = active;
+  const previousOwner = owner;
   active = scope;
+  owner = nextOwner;
   try {
     return fn();
   } finally {
-    active = prev;
+    active = previousScope;
+    owner = previousOwner;
   }
 }
 
@@ -221,6 +292,9 @@ export type Store<T> = T & { dispose(): void };
  *
  * `setup` возвращает обычный объект — API стора: модель, вычисляемые значения, команды. Если у него
  * уже есть свой `dispose`, он вызывается первым, затем снимается область.
+ *
+ * `setup` — синхронный. Промис из него (`createStore(async () => …)`) в dev — ошибка: созданное
+ * после `await` области не принадлежит, и `dispose()` его бы молча не снял.
  *
  * @example
  * ```typescript
@@ -241,20 +315,38 @@ export type Store<T> = T & { dispose(): void };
  * @group Model
  */
 export function createStore<T extends object>(setup: (scope: Scope) => T): Store<T> {
-  const scope = createScope();
+  const scope = new ScopeImpl(active);
   let api: T;
   try {
-    api = scope.run(() => setup(scope));
+    // Не `scope.run`: о промисе из `setup` сообщает своя ошибка — с советом для стора.
+    api = withActive(scope, undefined, () => setup(scope));
   } catch (error) {
     scope.dispose();
     throw error;
   }
-  if (!isExtensibleObject(api)) {
+  if (
+    /* @__PURE__ */ canReadNodeEnvironment() &&
+    process.env.NODE_ENV !== 'production' &&
+    isThenable(api)
+  ) {
+    silenceRejection(api);
     scope.dispose();
     throw new TypeError(
-      '[@reformer/core] createStore: setup должен вернуть обычный объект — API стора ' +
-        '(например { model, total, add }). Модель или замороженный объект оберните: return { model }.'
+      '[@reformer/core] createStore: setup вернул промис (async-функция?). Созданное после await ' +
+        'области стора не принадлежит, и store.dispose() его не снимет: верните API сразу, а ' +
+        'загрузку запускайте без await — через resource или scope.effect.'
     );
+  }
+  if (!isExtensibleObject(api)) {
+    scope.dispose();
+    let message = '[@reformer/core] createStore: setup должен вернуть обычный объект — API стора.';
+    // Подсказка — сообщение разработчику: в production ошибка без неё.
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      message +=
+        ' Например { model, total, add }; модель или замороженный объект оберните: ' +
+        'return { model }.';
+    }
+    throw new TypeError(message);
   }
   const own = (api as { dispose?: unknown }).dispose;
   Object.defineProperty(api, 'dispose', {

@@ -1,4 +1,7 @@
 import { useMemo, useState } from 'react';
+import { arrayOf, createModel, createStore } from '@reformer/core/model';
+import { useStore } from '@reformer/core/react';
+import { createTable } from '@reformer/core/table';
 import {
   Table,
   TableHeader,
@@ -9,18 +12,21 @@ import {
   TableCell,
   TableCaption,
   DataGrid,
+  type TableColumn,
   type TableSettings,
+  type ClientTableSettings,
   type TableQuery,
   type TablePage,
 } from '@reformer/ui-kit/table';
-import { Badge } from '@reformer/ui-kit';
+import { Badge, Button } from '@reformer/ui-kit';
 import type { ComponentDocConfig } from '../types';
 
 /**
- * Table — не поле формы, два уровня. Части Table… — разметка таблицы руками. DataGrid — таблица,
- * которая сама запрашивает страницы у `dataProvider` и рисует загрузку, ошибку и пустой результат.
- * Импорт только из `@reformer/ui-kit/table`: DataGrid тянет необязательную зависимость
- * `@tanstack/react-table`. Variants — оба уровня, Examples — состояния DataGrid, API — таблица props.
+ * Table — не поле формы, два уровня. Части Table… — разметка таблицы руками. DataGrid — вид над
+ * уровнем таблицы `@reformer/core/table`: страницы у `dataProvider`, строки в памяти (`data`) или
+ * готовая таблица из стора (`table`). Своих библиотек у DataGrid нет — состояние держит уровень
+ * таблицы ядра; импорт только из `@reformer/ui-kit/table`, как у тяжёлых компонентов кита.
+ * Variants — оба уровня и три источника строк, Examples — состояния DataGrid, API — таблица props.
  * Обёртка `<div style>` в render — рамка демо, в `code` её нет.
  */
 
@@ -126,6 +132,76 @@ function FlakyGrid() {
   return <DataGrid settings={settings} />;
 }
 
+// Клиентская таблица из `data`: строки в памяти, грид сортирует, фильтрует и режет на страницы
+// сам. В ячейке роли — Badge, поэтому значение для сортировки задаёт `value`.
+const clientSettings: ClientTableSettings<User> = {
+  data: USERS.slice(0, 12),
+  columns: [
+    {
+      id: 'name',
+      header: 'Имя',
+      accessor: (u) => u.name,
+      sortable: true,
+      filterable: true,
+      filterPlaceholder: 'Поиск по имени',
+    },
+    {
+      id: 'role',
+      header: 'Роль',
+      accessor: (u) => (
+        <Badge variant={u.role === 'Админ' ? 'default' : 'secondary'}>{u.role}</Badge>
+      ),
+      value: (u) => u.role,
+      sortable: true,
+    },
+  ],
+  pageSize: 5,
+  rowKey: (u) => u.id,
+};
+
+const blankUser = (): User => ({ id: 0, name: '', email: '', role: 'Гость' });
+
+const modelColumns: TableColumn<User>[] = [
+  { id: 'name', header: 'Имя', accessor: (u) => u.name },
+  { id: 'email', header: 'E-mail', accessor: (u) => u.email },
+  { id: 'role', header: 'Роль', accessor: (u) => u.role },
+];
+
+// Таблица уровня над массивом модели: стор держит модель и таблицу, грид только рисует. Правка
+// модели — новая строка, правка ячейки формой — сразу видна гриду.
+function ModelGrid() {
+  const app = useStore(() =>
+    createStore(() => {
+      const model = createModel({ users: arrayOf(blankUser, USERS.slice(0, 7)) });
+      const table = createTable({
+        data: model.$.users,
+        columns: [
+          { id: 'name', sortable: true, filterable: true },
+          { id: 'email' },
+          { id: 'role', sortable: true },
+        ],
+        getRowKey: (u) => u.id,
+        pageSize: 5,
+        selection: 'multiple',
+        locale: () => 'ru', // одна коллация на сервере и в браузере
+      });
+      return { model, table };
+    })
+  );
+  const add = () => {
+    const id = app.model.users.length + 1;
+    app.model.users.push({ id, name: `Новый ${id}`, email: `new${id}@example.com`, role: 'Гость' });
+  };
+  return (
+    <div className="space-y-2">
+      <DataGrid table={app.table} columns={modelColumns} />
+      <Button variant="outline" onClick={add}>
+        Добавить строку в модель
+      </Button>
+    </div>
+  );
+}
+
 export const tableDocConfig: ComponentDocConfig = {
   name: 'Table',
   importFrom: '@reformer/ui-kit/table',
@@ -202,7 +278,7 @@ export const tableDocConfig: ComponentDocConfig = {
       id: 'data-grid',
       title: 'DataGrid: страницы и фильтр',
       description:
-        'dataProvider получает { filters, sorting, pagination } и возвращает { rows, total }. Ввод в фильтр, щелчок по заголовку ID или Имя и переход по страницам — новый запрос. Блок загрузки виден только до первой страницы, дальше таблица на время запроса приглушается.',
+        'dataProvider получает { filters, sorting, pagination } и возвращает { rows, total }. Ввод в фильтр (запрос — после паузы в наборе, а не на каждую клавишу), щелчок по заголовку ID или Имя и переход по страницам — новый запрос. Блок загрузки виден только до первой страницы, дальше таблица на время запроса приглушается.',
       render: () => (
         <div style={{ width: '100%' }}>
           <DataGrid settings={gridSettings} />
@@ -280,8 +356,98 @@ const gridSettings: TableSettings<User> = {
   );
 }`,
     },
+    {
+      id: 'data-grid-model',
+      title: 'DataGrid над таблицей уровня',
+      description:
+        'Таблица уровня из @reformer/core/table над массивом модели живёт в сторе, грид только рисует её: table={app.table}. Сортировка, фильтр и страницы считаются в памяти, правка модели сразу видна гриду. Флажок шапки показывает неопределённое состояние, когда выбрана часть строк страницы.',
+      render: () => (
+        <div style={{ width: '100%' }}>
+          <ModelGrid />
+        </div>
+      ),
+      code: `import { arrayOf, createModel, createStore } from '@reformer/core/model';
+import { useStore } from '@reformer/core/react';
+import { createTable } from '@reformer/core/table';
+import { DataGrid, type TableColumn } from '@reformer/ui-kit/table';
+
+const columns: TableColumn<User>[] = [
+  { id: 'name', header: 'Имя', accessor: (u) => u.name },
+  { id: 'email', header: 'E-mail', accessor: (u) => u.email },
+  { id: 'role', header: 'Роль', accessor: (u) => u.role },
+];
+
+function ModelGrid() {
+  const app = useStore(() =>
+    createStore(() => {
+      const model = createModel({ users: arrayOf(blankUser, users) });
+      const table = createTable({
+        data: model.$.users,
+        // Сортируемость и фильтр колонки — у таблицы уровня, отрисовка — у колонок грида.
+        columns: [
+          { id: 'name', sortable: true, filterable: true },
+          { id: 'email' },
+          { id: 'role', sortable: true },
+        ],
+        getRowKey: (u) => u.id,
+        pageSize: 5,
+        selection: 'multiple',
+        locale: () => 'ru', // одна коллация на сервере и в браузере
+      });
+      return { model, table };
+    })
+  );
+  const add = () => {
+    const id = app.model.users.length + 1;
+    app.model.users.push({ id, name: \`Новый \${id}\`, email: \`new\${id}@example.com\`, role: 'Гость' });
+  };
+  return (
+    <>
+      <DataGrid table={app.table} columns={columns} />
+      <Button variant="outline" onClick={add}>Добавить строку в модель</Button>
+    </>
+  );
+}`,
+    },
   ],
   examples: [
+    {
+      id: 'client-data',
+      title: 'Строки в памяти: settings.data',
+      description:
+        'Вместо dataProvider — data: грид сам сортирует, фильтрует и режет строки на страницы, загрузки нет. В ячейке роли — Badge, поэтому сортирует колонку value: (u) => u.role, а не разметка ячейки.',
+      render: () => (
+        <div style={{ width: '100%' }}>
+          <DataGrid settings={clientSettings} />
+        </div>
+      ),
+      code: `const clientSettings: ClientTableSettings<User> = {
+  data: users,
+  columns: [
+    {
+      id: 'name',
+      header: 'Имя',
+      accessor: (u) => u.name,
+      sortable: true,
+      filterable: true,
+      filterPlaceholder: 'Поиск по имени',
+    },
+    {
+      id: 'role',
+      header: 'Роль',
+      accessor: (u) => (
+        <Badge variant={u.role === 'Админ' ? 'default' : 'secondary'}>{u.role}</Badge>
+      ),
+      value: (u) => u.role, // значение для сортировки и фильтра
+      sortable: true,
+    },
+  ],
+  pageSize: 5,
+  rowKey: (u) => u.id,
+};
+
+<DataGrid settings={clientSettings} />`,
+    },
     {
       id: 'empty',
       title: 'Пустой результат',
@@ -337,9 +503,26 @@ function FlakyGrid() {
     },
     {
       name: 'DataGrid.settings',
-      type: 'TableSettings<Row>',
+      type: 'TableSettings<Row> | ClientTableSettings<Row>',
       description:
-        'Обязательный. Колонки, источник данных, размер страницы, ключ строки, выбор и колбэк выбора.',
+        'Грид сам создаёт таблицу: колонки, источник строк (dataProvider — серверная таблица, data — клиентская), размер страницы, ключ строки, выбор и колбэк выбора. Либо settings, либо table.',
+    },
+    {
+      name: 'DataGrid.table',
+      type: 'Table<Row, string>',
+      description:
+        'Готовая таблица уровня (createTable из @reformer/core/table) — её создаёт стор приложения. Сортируемость, фильтр, страницы и режим выбора задаёт она; грид только рисует. Либо table, либо settings.',
+    },
+    {
+      name: 'DataGrid.columns',
+      type: 'TableColumn<Row>[]',
+      description:
+        'С table — отрисовка колонок по id. Колонка без пары в таблице (действия) рисуется всегда, колонку, скрытую уровнем, грид не рисует.',
+    },
+    {
+      name: 'DataGrid.onSelectionChange',
+      type: '(selection: TableSelection<Row>) => void',
+      description: 'С table — выбранные строки после каждого изменения выбора.',
     },
     {
       name: 'DataGrid.className',
@@ -350,7 +533,13 @@ function FlakyGrid() {
       name: 'settings.dataProvider',
       type: '(query: TableQuery) => Promise<TablePage<Row>>',
       description:
-        'Обязательный. Получает { filters, pagination: { pageIndex, pageSize }, sorting: { id, desc }[] }, возвращает { rows, total }. Вызывается при монтировании и при каждой смене страницы, фильтра или сортировки. Отказ промиса — блок ошибки с кнопкой «Повторить».',
+        'Серверная таблица. Получает { filters, pagination: { pageIndex, pageSize }, sorting: { id, desc }[] }, возвращает { rows, total }. Вызывается при монтировании и при каждой смене страницы, фильтра или сортировки. Отказ промиса — блок ошибки с кнопкой «Повторить».',
+    },
+    {
+      name: 'settings.data',
+      type: 'readonly Row[]',
+      description:
+        'Клиентская таблица вместо dataProvider: строки в памяти, грид сам сортирует (по value колонки), фильтрует и режет на страницы. Новый массив — новые строки, сортировка и фильтр остаются.',
     },
     {
       name: 'settings.columns',
@@ -399,6 +588,13 @@ function FlakyGrid() {
       description: 'Содержимое ячейки: текст, Badge, ссылка. Без него ячейка пустая.',
     },
     {
+      name: 'column.value',
+      type: '(row: Row) => unknown',
+      default: 'row[id]',
+      description:
+        'Значение для сортировки и фильтра клиентской таблицы из settings.data — когда в ячейке разметка, а сортировать надо по данным. Серверная таблица сортирует сама; с table значение задаёт колонка уровня.',
+    },
+    {
       name: 'column.sortable',
       type: 'boolean',
       default: 'false',
@@ -410,7 +606,14 @@ function FlakyGrid() {
       type: 'boolean',
       default: 'false',
       description:
-        'Текстовое поле фильтра над таблицей. Значение уходит в query.filters[id] на каждое нажатие клавиши; смена фильтра возвращает на первую страницу.',
+        'Текстовое поле фильтра над таблицей. Значение уходит в query.filters[id] после паузы в наборе (filterDelay); смена фильтра возвращает на первую страницу.',
+    },
+    {
+      name: 'column.filterDelay',
+      type: 'number',
+      default: '300 / 0',
+      description:
+        'Пауза в миллисекундах между последним нажатием и записью фильтра. По умолчанию у серверной таблицы 300 — запрос не на каждую клавишу, у клиентской 0 — строки фильтруются сразу.',
     },
     {
       name: 'column.filterPlaceholder',

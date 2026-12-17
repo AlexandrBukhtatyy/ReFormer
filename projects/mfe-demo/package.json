@@ -1,0 +1,42 @@
+{
+  "name": "mfe-demo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Демо микрофронтенда ReFormer: хост на React и ремоуты на Vue и Angular на одном приложении createApp, рантайм ядра — общим модулем по import map",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs",
+    "test": "node ../../scripts/run-vitest.mjs",
+    "e2e": "playwright test",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p host-react/tsconfig.json --noEmit && tsc -p remote-vue/tsconfig.json --noEmit && ngc -p remote-angular/tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@angular/common": "^21.2.0",
+    "@angular/compiler": "^21.2.0",
+    "@angular/core": "^21.2.0",
+    "@angular/platform-browser": "^21.2.0",
+    "@preact/signals-core": "^1.8.0",
+    "@reformer/core": "*",
+    "@reformer/form-registry": "*",
+    "app-demo": "*",
+    "react": "^19.2.1",
+    "react-dom": "^19.2.1",
+    "rxjs": "^7.8.0",
+    "tslib": "^2.8.1",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@angular/build": "^21.2.0",
+    "@angular/cli": "^21.2.0",
+    "@angular/compiler-cli": "^21.2.0",
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.2",
+    "vitest": "^4.0.8"
+  }
+}

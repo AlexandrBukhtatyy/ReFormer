@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * DataGrid в DOM: то, что SSR-тест (`table.test.tsx`) не видит, — данные из `dataProvider`,
- * клики и состояние между запросами (ReFormer-6od).
+ * клики и состояние между запросами.
  *
  * Без глобалов vitest автоочистки testing-library нет — снимаем отрисовку сами (`afterEach`).
  */

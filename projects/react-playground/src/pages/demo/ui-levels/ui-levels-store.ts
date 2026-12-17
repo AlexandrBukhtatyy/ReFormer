@@ -1,27 +1,30 @@
 /**
- * Стор демо «Уровни UI»: одна модель приложения и уровни над ней — тема, язык, две таблицы.
+ * Приложение демо «Уровни UI»: одна модель и уровни над ней — тема, язык, две таблицы — в
+ * `createApp`.
  *
  * Тема и язык привязаны к полям `settings` модели: форма настроек над этими полями управляет ими
  * без клея. Клиентская таблица стоит над массивом `users` модели — правка строки сразу видна в
- * таблице. Серверная таблица грузит страницу из «сервера» с задержкой; правило между уровнями
+ * таблице, коллация сортировки — язык приложения (зависимость по токену уровня языка). Серверная
+ * таблица грузит страницу из «сервера» уровня `demo` с задержкой; правило приложения
  * перезапрашивает её при смене языка.
  *
- * Стор — синглтон на время жизни страницы: тема и язык — состояние приложения, а не компонента
- * (и под StrictMode не должны создаваться дважды).
+ * Приложение — одно на время жизни страницы: тема и язык — состояние приложения, а не компонента.
+ * Оно стартует сразу при создании (клиент без снимка), `AppProvider` страницы только держит запуск,
+ * пока страница на экране.
  */
 
+import { createApp, defineLevel, webStorage } from '@reformer/core/app';
 import { createLocaleLoader } from '@reformer/core/i18n';
-import { createLanguage, webStorage } from '@reformer/core/language';
+import { LanguageToken, languageLevel } from '@reformer/core/language';
 import {
   arrayOf,
-  createModel,
-  createStore,
   defineBehavior,
+  modelOf,
   watchField,
+  type ModelArraySignals,
 } from '@reformer/core/model';
-import { signal, type Signal } from '@reformer/core/signals';
-import { createTable, type Table, type TablePage, type TableQuery } from '@reformer/core/table';
-import { createTheme, type ThemePreference } from '@reformer/core/theme';
+import { tableLevel, type TablePage, type TableQuery } from '@reformer/core/table';
+import { themeLevel, type ThemePreference } from '@reformer/core/theme';
 import { loadKitLocale } from '@reformer/ui-kit/locale';
 
 export interface User {
@@ -120,18 +123,24 @@ export interface RequestLogEntry {
   readonly state: 'pending' | 'done' | 'aborted';
 }
 
+/** Журнал запросов уровня: чтение и запись. */
+interface RequestLog {
+  readonly view: { peek(): readonly RequestLogEntry[] };
+  set(entries: readonly RequestLogEntry[]): void;
+}
+
 /** «Сервер»: фильтр, сортировка и страница — на стороне провайдера, ответ через 700 мс. */
-function fakeServer(log: Signal<readonly RequestLogEntry[]>) {
+function fakeServer(log: RequestLog) {
   let counter = 0;
   const mark = (n: number, state: RequestLogEntry['state']) => {
-    log.value = log.value.map((entry) => (entry.n === n ? { ...entry, state } : entry));
+    log.set(log.view.peek().map((entry) => (entry.n === n ? { ...entry, state } : entry)));
   };
   return (query: TableQuery, { signal: abort }: { signal: AbortSignal }) => {
     const n = ++counter;
     const summary = `page=${query.pagination.pageIndex + 1} filter=${JSON.stringify(query.filters)} sort=${query.sorting
       .map((s) => `${s.id}${s.desc ? '↓' : '↑'}`)
       .join(',')}`;
-    log.value = [{ n, query: summary, state: 'pending' as const }, ...log.value].slice(0, 12);
+    log.set([{ n, query: summary, state: 'pending' as const }, ...log.view.peek()].slice(0, 12));
     return new Promise<TablePage<Order>>((resolve, reject) => {
       const timer = setTimeout(() => {
         const needle = String(query.filters.customer ?? '').toLowerCase();
@@ -161,8 +170,28 @@ function fakeServer(log: Signal<readonly RequestLogEntry[]>) {
   };
 }
 
+/**
+ * Уровень демо: «сервер» заказов с журналом запросов и добавление пользователя. Журнал — сигнал
+ * уровня только для чтения; провайдер страницы берёт серверная таблица зависимостью.
+ */
+const demoLevel = defineLevel({
+  id: 'ui-levels/demo@1',
+  setup(ctx, options: { users: ModelArraySignals<User, User[]> }) {
+    const log = ctx.owned<readonly RequestLogEntry[]>([]);
+    return {
+      log: log.view,
+      dataProvider: fakeServer(log),
+      addUser: ctx.command('addUser', (): void => {
+        const users = modelOf(options.users);
+        const id = Math.max(0, ...users.toArray().map((user) => user.id)) + 1;
+        users.push({ id, name: `Новый ${id}`, city: 'Москва', age: 20 + (id % 30) });
+      }),
+    };
+  },
+});
+
 /** Правило между уровнями: сервер сортирует своей коллацией — при смене языка перезапросить. */
-const reloadOnLanguage = defineBehavior<{ code: { value: string }; table: Table<Order> }>(
+const reloadOnLanguage = defineBehavior<{ code: { value: string }; table: { reload(): void } }>(
   ({ code, table }) => {
     watchField(code as never, () => table.reload());
   },
@@ -170,76 +199,65 @@ const reloadOnLanguage = defineBehavior<{ code: { value: string }; table: Table<
 );
 
 function createDemoApp() {
-  return createStore(() => {
-    const model = createModel({
+  // Тема и язык помнят выбор в localStorage под своими ключами — как до перехода на createApp.
+  const storage = webStorage();
+  return createApp({
+    model: {
       settings: { theme: 'system' as ThemePreference, lang: 'ru' } satisfies Settings,
-      users: arrayOf((): User => ({ id: 0, name: '', city: '', age: 18 }), USERS),
-    });
-    const storage = webStorage();
-
-    const theme = createTheme({
-      preference: model.$.settings.theme,
-      storage,
-      storageKey: 'reformer.demo.theme',
-    });
-    const language = createLanguage({
-      lang: model.$.settings.lang,
-      load: loadDemoLocale,
-      supported: ['ru', 'en'],
-      detect: null,
-      storage,
-      storageKey: 'reformer.demo.lang',
-    });
-
-    const users = createTable({
-      data: model.$.users,
-      columns: [
-        { id: 'name', sortable: true, filterable: true },
-        { id: 'city', sortable: true, filterable: true },
-        { id: 'age', sortable: true },
-      ],
-      getRowKey: (u) => u.id,
-      pageSize: 5,
-      selection: 'single',
-      locale: () => language.code.value,
-    });
-
-    const log = signal<readonly RequestLogEntry[]>([]);
-    const orders = createTable({
-      dataProvider: fakeServer(log),
-      columns: [
-        { id: 'id', sortable: true },
-        { id: 'customer', sortable: true, filterable: true },
-        { id: 'total', sortable: true },
-      ],
-      getRowKey: (o: Order) => o.id,
-      pageSize: 8,
-      selection: 'multiple',
-    });
-    reloadOnLanguage.attach({ code: language.code, table: orders as Table<Order> });
-
-    let nextId = USERS.length + 1;
-    return {
-      model,
-      theme,
-      language,
-      users,
-      orders,
-      log,
-      addUser(): void {
-        const id = nextId++;
-        model.users.push({ id, name: `Новый ${id}`, city: 'Москва', age: 20 + (id % 30) });
-      },
-    };
+      users: arrayOf((): User => ({ id: 0, name: '', city: '', age: 18 }), USERS, { key: 'id' }),
+    },
+    levels: (model) => ({
+      theme: themeLevel({
+        preference: model.$.settings.theme,
+        storage,
+        storageKey: 'reformer.demo.theme',
+      }),
+      language: languageLevel({
+        lang: model.$.settings.lang,
+        load: loadDemoLocale,
+        supported: ['ru', 'en'],
+        detect: null,
+        storage,
+        storageKey: 'reformer.demo.lang',
+      }),
+      // Коллация сортировки — язык приложения: уровень языка находится по токену.
+      users: tableLevel.with({ language: LanguageToken }, ({ language }) => ({
+        data: model.$.users,
+        columns: [
+          { id: 'name', sortable: true, filterable: true },
+          { id: 'city', sortable: true, filterable: true },
+          { id: 'age', sortable: true },
+        ],
+        getRowKey: (user: User) => user.id,
+        pageSize: 5,
+        selection: 'single',
+        locale: () => language.code.value,
+      })),
+      demo: demoLevel({ users: model.$.users }),
+      orders: tableLevel.with({ demo: demoLevel }, ({ demo }) => ({
+        dataProvider: demo.dataProvider,
+        columns: [
+          { id: 'id', sortable: true },
+          { id: 'customer', sortable: true, filterable: true },
+          { id: 'total', sortable: true },
+        ],
+        getRowKey: (order: Order) => order.id,
+        pageSize: 8,
+        selection: 'multiple',
+      })),
+    }),
+    rules: (app) => {
+      reloadOnLanguage.attach({ code: app.language.code, table: app.orders });
+    },
   });
 }
 
-export type DemoApp = ReturnType<typeof createDemoApp>;
+export type UiLevelsApp = ReturnType<typeof createDemoApp>;
 
-let app: DemoApp | undefined;
+let app: UiLevelsApp | undefined;
 
-/** Стор демо — один на страницу; создаётся при первом показе демо. */
-export function getDemoApp(): DemoApp {
+/** Приложение демо — одно на страницу; создаётся при первом показе демо. */
+export function getDemoApp(): UiLevelsApp {
   app ??= createDemoApp();
   return app;
 }

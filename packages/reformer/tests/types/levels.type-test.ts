@@ -14,8 +14,11 @@ import type { Model } from '../../src/model/types';
 import { defineBehavior } from '../../src/model/behavior';
 import { createTheme } from '../../src/theme/create-theme';
 import type { ThemePreference } from '../../src/theme/adapters';
-import { createLanguage } from '../../src/language/create-language';
+import { createLanguage, languageLevel, type Language } from '../../src/language/create-language';
 import type { LocaleLoad } from '../../src/i18n/locale-store';
+import type { LevelSpec } from '../../src/levels/define-level';
+import type { FaceOf } from '../../src/levels/token';
+import type { AsyncStatus } from '../../src/resource/machine';
 import { createTable } from '../../src/table/create-table';
 import type { Table, TableColumnFace, TableRow } from '../../src/table/types';
 
@@ -55,6 +58,14 @@ export function levelsTypeChecks(load: LocaleLoad): void {
   expectTypeOf(theme.resolved.value).toEqualTypeOf<'light' | 'dark'>();
   const language = createLanguage({ lang: model.$.settings.lang, load });
   expectTypeOf(language.set).returns.toEqualTypeOf<Promise<void>>();
+  expectTypeOf(language.status.value).toEqualTypeOf<AsyncStatus>();
+  // Определение уровня языка — токен зависимости: лицо — уровень без dispose (снимает хозяин).
+  expectTypeOf<FaceOf<typeof languageLevel>>().toEqualTypeOf<Omit<Language, 'dispose'>>();
+  expectTypeOf(languageLevel({ load, supported: ['ru'] })).toEqualTypeOf<
+    LevelSpec<Omit<Language, 'dispose'>>
+  >();
+  // @ts-expect-error — без загрузчика уровня языка не бывает
+  languageLevel({ supported: ['ru'] });
 
   // Правило между уровнями — контекст типизирован.
   const rule = defineBehavior<{ table: Table<User, 'name' | 'role'> }>(({ table }) => {

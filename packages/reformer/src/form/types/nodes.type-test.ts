@@ -23,6 +23,11 @@ interface Order {
   items: Item[];
   tags: string[];
   note?: string;
+  // Поле, которое бывает null, — поле над значением целиком, как в рантайме.
+  spare: { city: string } | null;
+  extras: Item[] | null;
+  // Необязательная группа (без null) — по-прежнему группа.
+  billing?: { city: string };
 }
 
 declare const form: FormGroup<Order>;
@@ -48,6 +53,15 @@ export function formGroupTypeChecks(): void {
   const tags: FormControl<string[]> = form.tags;
   const note: FormControl<string | undefined> = form.note;
 
+  // Поле `T | null` — FormControl над значением целиком, а не группа и не массив под-форм.
+  const spare: FormControl<{ city: string } | null> = form.spare;
+  const extras: FormControl<Item[] | null> = form.extras;
+  const billingCity: FormControl<string> = form.billing.city;
+  // @ts-expect-error — у поля «группа или null» нет нод полей группы
+  void form.spare.city;
+  // @ts-expect-error — и строк массива под-форм
+  void form.extras.at(0);
+
   // Удалённые члены ноды больше не компилируются.
   // @ts-expect-error — markAsDirty удалён: dirty ставит setValue
   form.markAsDirty();
@@ -63,5 +77,5 @@ export function formGroupTypeChecks(): void {
   void form.items.length.value;
 
   void [id, status, fields, submit, total, valueField, issuesField, city, items, count, row, key];
-  void [tags, note];
+  void [tags, note, spare, extras, billingCity];
 }

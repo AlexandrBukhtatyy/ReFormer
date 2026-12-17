@@ -247,7 +247,7 @@ describe('locale-store — кэш загрузчика и устаревшие �
     store.setLang('de');
 
     expect(store.getState()).toEqual({ lang: 'de', locale: de, pending: false, error: undefined });
-    expect(load).toHaveBeenCalledExactlyOnceWith('ru');
+    expect(load).toHaveBeenCalledExactlyOnceWith('ru', { signal: expect.any(AbortSignal) });
 
     // Ответ за брошенный язык приходит позже и уже ничего не меняет.
     await settle('ru', 'resolve');
@@ -343,10 +343,95 @@ describe('locale-store — повтор и прежняя локаль [ReFormer
       error: undefined,
     });
     store.setLang('ru');
-    expect(load).toHaveBeenCalledExactlyOnceWith('ru');
+    expect(load).toHaveBeenCalledExactlyOnceWith('ru', { signal: expect.any(AbortSignal) });
 
     await settle('ru', 'resolve');
     expect(store.getState().locale).toEqual(locale('ru'));
     expect(store.getState().locale).not.toBe(shown);
+  });
+});
+
+describe('locale-store — отмена запроса и снятие', () => {
+  /** Сигнал отмены, с которым хранилище вызвало загрузчик. */
+  const signalOf = (call: readonly unknown[] | undefined): AbortSignal =>
+    (call![1] as { signal: AbortSignal }).signal;
+
+  it('запрос, с которого ушли, получает отмену; нужный — нет', () => {
+    const { load } = controlledLoad();
+    const store = createLocaleStore(load, 'ru');
+    store.setLang('ru');
+    store.setLang('en');
+
+    expect(signalOf(load.mock.calls[0]).aborted).toBe(true);
+    expect(signalOf(load.mock.calls[1]).aborted).toBe(false);
+  });
+
+  it('возврат к показанному языку и локаль из кэша отменяют идущий запрос', async () => {
+    const { load, settle } = controlledLoad();
+    const de = locale('de');
+    const store = createLocaleStore(
+      Object.assign(load, { peek: (code: string) => (code === 'de' ? de : undefined) }),
+      'ru'
+    );
+    store.setLang('ru');
+    await settle('ru', 'resolve');
+
+    store.setLang('en');
+    const toEn = signalOf(load.mock.calls[1]);
+    store.setLang('ru');
+    expect(toEn.aborted).toBe(true);
+
+    store.setLang('fr');
+    const toFr = signalOf(load.mock.calls[2]);
+    store.setLang('de');
+    expect(toFr.aborted).toBe(true);
+    expect(store.getState()).toEqual({ lang: 'de', locale: de, pending: false, error: undefined });
+  });
+
+  it('dispose отменяет запрос; поздний отказ не зовёт onError, поздний ответ ничего не меняет', async () => {
+    const { load, settle } = controlledLoad();
+    const onError = vi.fn();
+    const store = createLocaleStore(load, 'ru', { onError });
+    store.setLang('ru');
+    await settle('ru', 'resolve');
+    store.setLang('en');
+    store.setLang('de');
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const toDe = signalOf(load.mock.calls[2]);
+
+    store.dispose();
+
+    expect(toDe.aborted).toBe(true);
+    // Последнее уведомление снимает pending: ждущим загрузки больше нечего ждать.
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.getState()).toMatchObject({ lang: 'de', pending: false, error: undefined });
+    expect(store.getState().locale?.code).toBe('ru');
+
+    const disposed = store.getState();
+    await settle('de', 'reject', new Error('сеть'));
+    await settle('en', 'resolve');
+    expect(onError).not.toHaveBeenCalled();
+    expect(store.getState()).toBe(disposed);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('после dispose setLang и retry ничего не запрашивают; повторный dispose — no-op', async () => {
+    const { load, settle } = controlledLoad();
+    const store = createLocaleStore(load, 'ru');
+    store.setLang('ru');
+    await settle('ru', 'reject', new Error('сеть'));
+    const listener = vi.fn();
+    store.subscribe(listener);
+
+    store.dispose();
+    store.dispose();
+    store.retry();
+    store.setLang('en');
+
+    expect(load).toHaveBeenCalledTimes(1);
+    // Запроса в пути не было — снятие состояние не меняет и подписчиков не будит.
+    expect(listener).not.toHaveBeenCalled();
+    expect(store.getState()).toMatchObject({ lang: 'ru', pending: false });
   });
 });

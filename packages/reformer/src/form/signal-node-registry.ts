@@ -13,7 +13,9 @@
  * ленивый лист, который построит ноду при первом чтении) она оставляет в самом узле модели — узел у
  * сборки под рукой, а запись поля дешевле записи в `WeakMap`. Узел модели помнит последнюю сборку;
  * сборка, чья запись уже перезаписана (над моделью собрана ещё одна форма), находит свою ноду по
- * пути узла от своего корня. Ручки не из модели (их привязывают только явно) лежат в `WeakMap`.
+ * пути узла от своего корня. Снятая форма свои записи в узлах освобождает — модель приложения
+ * переживает формы над ней и не должна держать их деревья. Ручки не из модели (их привязывают
+ * только явно) лежат в `WeakMap`.
  *
  * Кто пишет и кто читает. Пишет сборка формы (`create-form`). Читают валидация — разнос замечаний,
  * `pending`, касание полей, триггер `blur` — и поведение — state-операции и подключение под-схем.
@@ -110,13 +112,14 @@ export function registerSignalNode(signal: object, node: FormNode<any>): void {
 /**
  * Найти ноду формы по ручке модели.
  *
- * Возвращает `undefined`, если форма ещё не построена или эта часть модели в форме не
+ * Возвращает `undefined`, если форма ещё не построена, уже снята или эта часть модели в форме не
  * материализована (например, массив без item-схемы).
  *
  * Если над моделью собрано несколько форм, у ручки несколько нод, и здесь — нода последней
- * собранной формы (или явной перепривязки {@link registerSignalNode}). Ноду конкретной сборки
- * отдаёт `bundle.render.nodeOf(handle)`: через неё проверка, поведение и рендерер сборки и
- * находят свои ноды.
+ * собранной формы (или явной перепривязки {@link registerSignalNode}). Когда её снимают, ручка
+ * остаётся без ноды — и до новой сборки здесь `undefined`, даже если жива форма, собранная раньше.
+ * Ноду конкретной сборки отдаёт `bundle.render.nodeOf(handle)`: через неё проверка, поведение и
+ * рендерер сборки и находят свои ноды.
  *
  * @param signal - Ручка из {@link FormModel}: `model.$.<поле>`, `model.$.<группа>`, `model.$.<массив>`
  * @returns Нода формы — поля, группы или массива — либо `undefined`
@@ -177,6 +180,27 @@ export interface NodeScope {
    * нода общего реестра.
    */
   get(handle: object): AnyNode | undefined;
+  /**
+   * Освободить узлы модели поддерева: запись, которая всё ещё указывает на ноду этой области,
+   * очищается. Запись, которую заняла другая сборка, остаётся ей. Зовёт форма (корень сборки или
+   * строка массива), когда её снимают: иначе узел модели держал бы всё дерево снятой формы, а
+   * {@link getNodeForSignal} отдавал бы её мёртвые ноды. @internal
+   */
+  release(model: ModelNode): void;
+}
+
+/**
+ * Обойти поддерево узла модели: сам узел, дети группы, элементы массива.
+ *
+ * @internal
+ */
+export function forEachModelNode(model: ModelNode, visit: (node: ModelNode) => void): void {
+  const pending: ModelNode[] = [model];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    visit(node);
+    if (node.kind === 'group') for (const child of node.children.values()) pending.push(child);
+    else if (node.kind === 'array') for (const item of node.items.peek()) pending.push(item);
+  }
 }
 
 /** Путь узла относительно корня сборки; `undefined` — узел вне её модели. */
@@ -199,7 +223,11 @@ function modelNodeAt(root: ModelNode, path: string): ModelNode | undefined {
   return node;
 }
 
-/** Нода сборки по пути от её корня: группа → ребёнок по имени, массив → строка по индексу. */
+/**
+ * Нода сборки по пути от её корня: группа → ребёнок по имени, массив → строка по индексу. Индекс в
+ * пути — индекс элемента модели; массив переводит его в индекс строки формы (строк у `null`-элементов
+ * нет), иначе при пустом элементе нашлась бы строка соседнего элемента.
+ */
 function findByPath(root: AnyNode, path: string): AnyNode | undefined {
   let node: unknown = rawNode(root);
   if (path !== '') {
@@ -208,7 +236,9 @@ function findByPath(root: AnyNode, path: string): AnyNode | undefined {
       if (kind === 'group') {
         node = (node as { childAt(key: string): unknown }).childAt(segment);
       } else if (kind === 'array') {
-        const row = (node as { rowAt(index: number): object | undefined }).rowAt(Number(segment));
+        const row = (
+          node as { rowAtModelIndex(index: number): object | undefined }
+        ).rowAtModelIndex(Number(segment));
         node = row === undefined ? undefined : rawNode(row);
       } else {
         return undefined;
@@ -274,6 +304,12 @@ export function createNodeScope(): NodeScope {
       const redirect = explicit.get(handle);
       return redirect !== undefined && redirect.seq > scope.seq ? resolve(redirect.node) : mine;
     },
+    release(model) {
+      forEachModelNode(model, (node) => {
+        // Ленивый лист и пара контейнера одинаково несут свою область.
+        if ((node.formSlot as Bound | undefined)?.scope === scope) node.formSlot = undefined;
+      });
+    },
   };
   return scope;
 }
@@ -292,4 +328,6 @@ export const GLOBAL_NODES: NodeScope = {
   },
   attachRoot: () => {},
   get: getNodeForSignal,
+  // Узлы модели общий реестр не занимает (`bind` пуст): освобождать нечего.
+  release: () => {},
 };

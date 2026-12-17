@@ -15,6 +15,8 @@
 import { effect, untracked, type Signal, type ReadonlySignal } from '@preact/signals-core';
 import { deferredWrites } from './safe-effect';
 import { ownedByScope } from './scope';
+import { markDerived, unmarkDerived } from './derived-registry';
+import { isReplaying } from './replay';
 
 /** Функция отписки от behavior-эффекта. */
 export type BehaviorCleanup = () => void;
@@ -24,11 +26,11 @@ export type BehaviorCleanup = () => void;
 /**
  * Вычисляемое поле: `target = fn(...sourceValues)` при изменении источников.
  *
- * Примитив модели: цель вычисляемой НЕ помечает. Поэтому массовая запись (`model.set`,
- * `model.patch`, `model.reset`) её перезаписывает, а `isDirty()` её учитывает — до следующей смены
- * источников. Оператор поведения `computeFrom` из `@reformer/core/behaviors` цель помечает
- * (`markDerived`) и защищён от циклов: массовая запись такую цель не трогает. В поведении формы
- * нужен оператор; примитив — для модели без формы.
+ * Цель помечается производной (`markDerived`), как у оператора поведения `computeFrom` из
+ * `@reformer/core/behaviors`: запись данных (`model.set`, `model.patch`, гидратация) и сброс
+ * (`model.reset`) её не трогают, а `isDirty()` её не учитывает — значением владеет расчёт. Цель
+ * может быть и массивом целиком (`model.$.items`). Отписка снимает пометку. В поведении формы
+ * нужен оператор — он ещё и защищён от циклов; примитив — для модели без формы.
  *
  * Пересчёт запускают только `sources`: сигналы, прочитанные внутри `fn` и `when`, — снимок на момент
  * пересчёта, а не зависимость.
@@ -51,18 +53,27 @@ export function computeFrom<R>(
   fn: (...values: any[]) => NoInfer<R>,
   options?: { when?: (...values: any[]) => boolean }
 ): BehaviorCleanup {
-  return ownedByScope(
-    effect(() => {
-      const values = sources.map((s) => s.value); // подписка — только на источники
-      if (options?.when && !untracked(() => options.when!(...values))) return;
-      const next = untracked(() => fn(...values));
-      if (target.peek() !== next) target.value = next;
-    })
-  );
+  markDerived(target); // запись данных и сброс не затирают вычисляемое поле
+  let marked = true;
+  const stop = effect(() => {
+    const values = sources.map((s) => s.value); // подписка — только на источники
+    if (options?.when && !untracked(() => options.when!(...values))) return;
+    const next = untracked(() => fn(...values));
+    if (target.peek() !== next) target.value = next;
+  });
+  return ownedByScope(() => {
+    stop();
+    // Отписку зовут и область, и вызывающий: пометка снимается один раз (счётчик владельцев).
+    if (marked) unmarkDerived(target);
+    marked = false;
+  });
 }
 
 /**
  * Копирование значения `source → target` (опционально по условию/с трансформом).
+ *
+ * Гидратация приложения цель не переписывает: снимок уже согласован, и копирование на запись
+ * снимка не отвечает.
  *
  * @group Model
  * @example
@@ -79,6 +90,8 @@ export function copyFrom<T>(
     effect(() => {
       const value = source.value; // подписка на источник
       if (options?.when && !options.when()) return; // условие тоже реактивно (читает свои сигналы)
+      // Гидратация пропускается после чтений: подписки на условие и источник остаются прежними.
+      if (isReplaying()) return;
       const next = options?.transform ? options.transform(value) : value;
       if (target.peek() !== next) target.value = next;
     })
@@ -89,7 +102,9 @@ export function copyFrom<T>(
  * Реакция на изменение поля: вызывает `cb(value)` при каждом изменении (по умолчанию без вызова на
  * инициализации; `immediate: true` — вызвать сразу).
  *
- * Реакция зависит только от `source`: сигналы, которые колбэк читает, его не перезапускают.
+ * Реакция зависит только от `source`: сигналы, которые колбэк читает, его не перезапускают. На
+ * гидратацию приложения реакции нет: город, только что пришедший из снимка, смена страны в том же
+ * снимке не стирает.
  *
  * @group Model
  * @example
@@ -112,7 +127,7 @@ export function watchField<T>(
       if (initial) {
         initial = false;
         if (!options?.immediate) return;
-      }
+      } else if (isReplaying()) return;
       // Вне отслеживания: иначе каждое чтение внутри колбэка подписало бы эффект, и колбэк
       // срабатывал бы на смену чужих сигналов с прежним значением источника.
       untracked(() => cb(value));
@@ -123,6 +138,7 @@ export function watchField<T>(
 /**
  * Трансформация значения поля (идемпотентная): при изменении пишет `transformer(value)` обратно.
  * Запись отложена (`runOutsideEffect`) во избежание «Cycle detected» (эффект читает и пишет один сигнал).
+ * Значение из гидратации приложения не трансформируется: оно пришло таким, каким его сохранили.
  *
  * @group Model
  * @example
@@ -138,7 +154,8 @@ export function transformValue<T>(
   const writes = deferredWrites();
   const stop = effect(() => {
     void target.value; // подписка
-    if (applying) return; // игнорируем собственную запись (не зацикливаемся)
+    // Собственная запись не зацикливает оператор; запись гидратации он не трансформирует.
+    if (applying || isReplaying()) return;
     writes.schedule(() => {
       // Текущее значение, а не замкнутое при прогоне: иначе подписчик увидел бы откат к
       // преобразованию старого значения ('abc' → 'AB' → 'ABC').
@@ -150,7 +167,7 @@ export function transformValue<T>(
       } finally {
         applying = false;
       }
-    });
+    }, target);
   });
   return ownedByScope(() => {
     stop();
@@ -191,7 +208,7 @@ export function resetWhen<T>(
       // Условие — в момент записи: если к нему оно снова ложно (сброс и загрузка данных в одном
       // обработчике), поле не стирается.
       if (condition() && target.peek() !== resetValue) target.value = resetValue;
-    });
+    }, target);
   });
   return ownedByScope(() => {
     stop();
@@ -203,7 +220,8 @@ export function resetWhen<T>(
  * Двусторонняя синхронизация двух полей (опционально с трансформом `a → b`).
  * Сходимость обеспечивается peek-guard'ом; флаг предотвращает лишние круги. При создании источник —
  * `a`: `b` получает его значение (через `transform`), обратной записи при создании нет. Записи в
- * оба поля в одном тике — побеждает последняя.
+ * оба поля в одном тике — побеждает последняя. Гидратация приложения пишет пару как есть, без
+ * синхронизации: снимок её уже согласовал.
  *
  * @group Model
  * @example
@@ -228,6 +246,7 @@ export function syncFields<T>(
     void a.value;
     if (updating) return;
     writes.cancelAll();
+    if (isReplaying()) return;
     writes.schedule(() => {
       updating = true;
       try {
@@ -237,7 +256,7 @@ export function syncFields<T>(
       } finally {
         updating = false;
       }
-    });
+    }, b);
   });
   const d2 = effect(() => {
     void b.value;
@@ -248,6 +267,7 @@ export function syncFields<T>(
     }
     if (updating) return;
     writes.cancelAll();
+    if (isReplaying()) return;
     writes.schedule(() => {
       updating = true;
       try {
@@ -261,7 +281,7 @@ export function syncFields<T>(
       } finally {
         updating = false;
       }
-    });
+    }, a);
   });
   return ownedByScope(() => {
     d1();

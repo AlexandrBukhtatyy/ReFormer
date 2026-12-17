@@ -76,7 +76,8 @@ slot.
 ## Reactivity
 
 Form state lives in the signals of `@reformer/core`; the renderer bridges them into `shallowRef`s
-(`useSignalValue`, `useFormControl`). The bundle and form nodes are marked with `markRaw`: the core
+(`useSignalValue` — the bridge of `@reformer/core/vue`, re-exported here — and `useFormControl`).
+On the server (`renderToString`) the bridge reads a value once and creates no effect. The bundle and form nodes are marked with `markRaw`: the core
 matches nodes and model handles by reference, so a Vue proxy around a node would silently detach
 the field from the form. Do not wrap them in `reactive()` yourself.
 

@@ -23,9 +23,9 @@ import {
   type ReactNode,
 } from 'react';
 import { useSyncExternalStore } from 'use-sync-external-store/shim';
-import { DEFAULT_LOCALE, type FormLocale } from '../../../i18n/locale';
-import { createLocaleStore, type LocaleLoad } from '../../../i18n/locale-store';
-import { createI18n } from '../../../i18n/translator';
+import { DEFAULT_LOCALE, createI18n, createLocaleStore } from '@reformer/core/i18n';
+import type { FormLocale } from '../../../i18n/locale';
+import type { LocaleLoad } from '../../../i18n/locale-store';
 import type { Language } from '../../../language/create-language';
 import { useComputed } from '../hooks/useComputed';
 import {
@@ -97,13 +97,17 @@ export interface I18nLoadingProviderProps {
   children?: ReactNode;
 }
 
-/** Режим «уровень языка»: язык живёт в `createLanguage`, провайдер его только показывает. */
+/**
+ * Режим «уровень языка»: язык живёт в уровне языка (`createLanguage` или `app.language`),
+ * провайдер его только показывает.
+ */
 export interface I18nLanguageProviderProps {
   /**
-   * Уровень языка (`createLanguage` из `@reformer/core/language`). Язык меняют им самим или полем
-   * модели, к которому он привязан, — перерисовки родителя для этого не нужно.
+   * Уровень языка: `createLanguage` из `@reformer/core/language` или лицо `app.language` приложения
+   * `createApp` (у него нет `dispose` — уровнем владеет приложение). Язык меняют им самим или
+   * полем модели, к которому он привязан, — перерисовки родителя для этого не нужно.
    */
-  language: Language;
+  language: Omit<Language, 'dispose'>;
   /** Что показать, пока не загружена самая первая локаль. Как у режима `lang` + `load`. */
   fallback?: ReactNode;
   children?: ReactNode;
@@ -222,6 +226,17 @@ function LanguageProvider({
  * </I18nProvider>;
  *
  * language.set('en'); // компоненты переключатся, когда словарь загрузится
+ * ```
+ *
+ * @example Язык приложения createApp
+ * ```tsx
+ * const app = createApp({ levels: () => ({ language: languageLevel({ load: loadLocale }) }) });
+ *
+ * <AppProvider app={app}>
+ *   <I18nProvider language={app.language}>
+ *     <CreditForm />
+ *   </I18nProvider>
+ * </AppProvider>;
  * ```
  *
  * @example Готовая локаль — SSR и тесты

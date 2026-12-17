@@ -9,7 +9,7 @@
  */
 
 import type { FormModel, PathAwareSignal } from './types';
-import { type ModelNode, ModelGroupNode } from './model-nodes';
+import { type ModelNode, buildRootNode } from './model-nodes';
 import { makeFormModel, rootByFacade } from './model-value-proxy';
 import { signalsProxy } from './model-signals-proxy';
 
@@ -30,10 +30,22 @@ function walkLeaves(
     for (const child of node.children.values()) walkLeaves(child, visit, withArrays);
     return;
   }
+  // Поле `nullable` обходится как лист: его ручка — сигнал значения целиком, и подписка на неё
+  // видит и правку полей группы, и смену `null` на объект. Группа появляется и снимается, поэтому
+  // в её поля обход не спускается.
+  if (node.kind === 'nullable') {
+    visit(signalsProxy(node) as PathAwareSignal<unknown>);
+    return;
+  }
   if (withArrays) visit(signalsProxy(node) as PathAwareSignal<unknown>);
   // array: читаем `items.value` (а не `.peek()`) — внутри effect это подписка на СОСТАВ массива,
   // поэтому добавление/удаление элемента ретригерит обходчика (напр. реактивную стратегию валидации).
-  for (const item of node.items.value) walkLeaves(item, visit, withArrays);
+  // Длина — на начало обхода: `push` из `visit` дописывает в тот же массив узлов, и в этот обход
+  // новая строка не попадает.
+  const items = node.items.value;
+  for (let index = 0, length = items.length; index < length; index++) {
+    walkLeaves(items[index], visit, withArrays);
+  }
 }
 
 /**
@@ -45,6 +57,7 @@ function walkLeaves(
  *
  * Сами массивы обход не посещает — только их элементы. Поле, привязанное к массиву целиком
  * (мультивыбор), живёт на сигнале массива; чтобы увидеть и его, берите {@link eachValueSignal}.
+ * Поле `nullable` обход посещает как лист — ручкой значения целиком, без спуска в поля группы.
  *
  * @group Model
  */
@@ -82,9 +95,17 @@ export function eachValueSignal<T>(
 /**
  * Создать реактивную модель данных формы.
  *
+ * Имена полей лучше не брать из API модели: на фасаде это `$`, `get`, `set`, `patch`, `isDirty`,
+ * `reset`, `captureInitial`, `signalAt`, `toString`, на ручке `$` группы — `value`, `peek`,
+ * `subscribe`, `valueOf`, `toJSON`, `brand`, а также служебные `__path` и `__kind`. Поле с таким
+ * именем затеняет член API — в dev об этом предупреждает консоль. Данные с циклом (объект, который
+ * ссылается сам на себя, DOM-элемент) модель не принимает: в dev ошибка называет путь цикла, в
+ * production остаётся переполнение стека.
+ *
  * @group Model
  * @param initial Начальные значения (объект). Определяют форму данных и initial-снимок.
  * @returns {@link FormModel} с value-доступом, `$`-сигналами и API (get/set/patch/isDirty/reset/signalAt).
+ * @throws TypeError если в начальном значении есть цикл (в production — RangeError переполнения).
  *
  * @example
  * ```typescript
@@ -104,6 +125,6 @@ export function eachValueSignal<T>(
  * ```
  */
 export function createModel<T extends object>(initial: T): FormModel<T> {
-  const root = new ModelGroupNode(initial as Record<string, unknown>, '');
+  const root = buildRootNode(initial as Record<string, unknown>);
   return makeFormModel(root) as FormModel<T>;
 }

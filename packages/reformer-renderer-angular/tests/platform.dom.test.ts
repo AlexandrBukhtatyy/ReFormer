@@ -124,6 +124,32 @@ describe('ownFormBundle', () => {
     expect(stop).toHaveBeenCalledTimes(1);
     expect(dispose).toHaveBeenCalledTimes(1);
   });
+
+  it('форма-уровень: после отрисовки запускает её живую часть, а не армирует проверку сам', async () => {
+    const start = vi.fn();
+    const stopLive = vi.fn();
+    const live = vi.fn(() => stopLive);
+    factory = () => {
+      const created = createForm<Shape>({
+        initial: initial(),
+        schema,
+        validation: defineValidation<Shape>(({ model }) => {
+          validate(model.$.name, [required({ code: 'name.required' })]);
+        }),
+      });
+      created.validation!.controller.start = start as never;
+      // Ключ живой части формы-уровня (`formBundleLevel` из `@reformer/core/app/form`).
+      Object.defineProperty(created, Symbol.for('reformer.form.live'), { value: live });
+      return created;
+    };
+
+    const { unmount } = await mount(Owner);
+    expect(live).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+
+    unmount();
+    expect(stopLive).toHaveBeenCalledTimes(1);
+  });
 });
 
 // ---------------------------------------------------------------------------

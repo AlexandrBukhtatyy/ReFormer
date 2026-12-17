@@ -242,6 +242,7 @@ export type ModelEntry = [
   typeof Model.markDerived,
   typeof Model.runOutsideEffect,
   typeof Model.deferredWritesSettled,
+  typeof Model.onDeferredWriteError,
   typeof Model.deepEqual,
   Model.Scope,
   Model.Store<{ count: number }>,

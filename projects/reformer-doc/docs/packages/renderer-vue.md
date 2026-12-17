@@ -236,6 +236,10 @@ export const NextStep = defineComponent({
 `const value = useSignalValue(() => props.control.value.value)`.
 
 - Хуки вызываются в `setup`: подписки живут в его области и снимаются вместе с компонентом.
+  `useSignalValue` вне области в разработке бросает ошибку: подписку снять было бы некому.
+- `useSignalValue` — мост привязки ядра к Vue (`@reformer/core/vue`), рендерер отдаёт его под
+  прежним именем. При рендере на сервере (`renderToString`) мост читает значение один раз и effect
+  не заводит: серверный рендерер Vue не останавливает области компонентов.
 - `useFormControl` и `useFormFlow` подписываются лениво — при первом чтении ключа. Компонент,
   который не читает `pending`, на асинхронную проверку не перерисовывается.
 - **Сборка и ноды помечены `markRaw`.** Ядро сопоставляет ноды и ручки модели по ссылке, а прокси
@@ -273,7 +277,7 @@ export const NextStep = defineComponent({
 | `useFormControl`, `FormControlRefs`, `useFieldError`      | состояние ноды поля и текст замечания ссылками Vue                   |
 | `useIssueMessage`, `provideIssueMessages`, `provideI18n`  | тексты замечаний: резолвер, словарь формы, локаль поддерева          |
 | `useFormFlow`, `FormFlowRefs`                             | поток шагов ссылками Vue                                             |
-| `useSignalValue`                                          | мост сигналов ядра в `shallowRef`                                    |
+| `useSignalValue`                                          | мост сигналов ядра в `shallowRef` — из `@reformer/core/vue`          |
 | `RendererSettings`, `FieldWrapperProps`                   | настройки рендерера, пропы обёртки поля                              |
 | `ArrayComponentProps`, `ArrayItemSlot`                    | пропы компонента, который рисует массив                              |
 | `RenderNodeFn`, `SelfManagedProps`                        | пропы компонента, который рисует детей-узлы сам                      |

@@ -11,7 +11,11 @@
  * - `i18n/translator.ts` — `isDev()`: битое сообщение словаря (`console.error`) и ключ без
  *   перевода, показанный как есть (`console.warn`);
  * - `model/model-nodes.ts` — `set` группы с неполным объектом (`console.warn`);
- * - `model/safe-effect.ts` — сбой отложенной записи (`console.error`).
+ * - `model/model-nodes.ts`, `model/model-value-proxy.ts`, `model/scope.ts` — подсказки в
+ *   ошибках модели (`push` без шаблона, индекс за концом, `modelOf` листа, `createStore`): в
+ *   production ошибка та же, но без подсказки;
+ * - `model/safe-effect.ts` — сбой отложенной записи без обработчика `onDeferredWriteError`
+ *   (`console.error`); обработчик получает сбой в обоих режимах — это проверено отдельно.
  *
  * Каждая сцена прогоняется дважды на свежезагруженных модулях (`vi.resetModules()` + динамический
  * импорт после `vi.stubEnv`): в development она обязана задеть свою dev-ветку (иначе тест ничего
@@ -22,12 +26,15 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { tick } from '../test-utils/async';
 import { InputStub, SectionStub } from '../test-utils/stubs';
+import { forgetRuntimeStamps } from '../test-utils/runtime-realm';
 import type { FormModel } from '../../src/model/types';
 import type { CompiledChild } from '../../src/form/schema/compiled';
 
 /** Модули ядра, загруженные заново — под текущим значением `NODE_ENV`. */
 async function loadCore() {
   vi.resetModules();
+  // Свежая загрузка — вторая копия ядра; её предупреждение о дубле здесь не предмет проверки.
+  forgetRuntimeStamps();
   const model = await import('../../src/model/index');
   const bundle = await import('../../src/form/form-bundle');
   const behaviors = await import('../../src/form/behaviors');
@@ -228,5 +235,64 @@ describe('production — dev-ветки молчат, поведение то ж
       },
       { error: 2 }
     );
+  });
+});
+
+describe('production — обработчик сбоев отложенных записей', { timeout: 30_000 }, () => {
+  it('onDeferredWriteError получает сбой записи и обрыв цепочки в обоих режимах', async () => {
+    const scene = async ({ safeEffect }: Core): Promise<string[]> => {
+      const received: unknown[] = [];
+      const stop = safeEffect.onDeferredWriteError((error) => received.push(error));
+      safeEffect.runOutsideEffect(() => {
+        throw new Error('сбой записи');
+      });
+      const loop = (): void => void safeEffect.runOutsideEffect(loop);
+      safeEffect.runOutsideEffect(loop);
+      await tick();
+      stop();
+      return received.map((error) => (error as Error).message.slice(0, 40));
+    };
+    const development = await observe('development', scene);
+    const production = await observe('production', scene);
+
+    expect(production.outcome).toEqual(['сбой записи', '[@reformer/core] Цикл отложенных записей']);
+    expect(production.outcome).toEqual(development.outcome);
+    expect([development.error, production.error, production.unhandled]).toEqual([0, 0, 0]);
+  });
+});
+
+describe('production — ошибки модели без подсказок разработчику', { timeout: 30_000 }, () => {
+  it('ошибка та же и начинается так же, подсказка — только в development', async () => {
+    const scene = ({ model: core }: Core): string[] => {
+      const messageOf = (run: () => unknown): string => {
+        try {
+          run();
+        } catch (error) {
+          return (error as Error).message;
+        }
+        return 'не бросила';
+      };
+      const model = core.createModel({ tags: [] as string[], title: '' });
+      return [
+        messageOf(() => model.tags.push()),
+        messageOf(() => model.tags.insertAt(5, 'a')),
+        messageOf(() => core.modelOf(model.$.title as never)),
+        messageOf(() => core.createStore(() => Object.freeze({}))),
+      ];
+    };
+    const development = await observe('development', scene);
+    const production = await observe('production', scene);
+
+    expect(production.outcome).toEqual([
+      '[@reformer/core] tags: добавление элемента без значения, а шаблона у массива нет.',
+      '[@reformer/core] model.tags.insertAt(5): индекс 5 за концом массива (длина 0, наибольший допустимый — 0).',
+      '[@reformer/core] modelOf: ручка «title» — лист, у него нет под-модели.',
+      '[@reformer/core] createStore: setup должен вернуть обычный объект — API стора.',
+    ]);
+    development.outcome.forEach((message, index) => {
+      const short = production.outcome[index]!;
+      expect(message.startsWith(short)).toBe(true);
+      expect(message.length).toBeGreaterThan(short.length);
+    });
   });
 });

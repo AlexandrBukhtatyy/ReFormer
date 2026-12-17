@@ -10,6 +10,29 @@
     <script>
       performance.mark('bench:html');
     </script>
+    <!--
+      Тема демо приложения до первой отрисовки — только на его странице (сегмент пути app):
+      настройки лежат в localStorage под ключом app-demo:settings (конверт persist { v, data }).
+      Уровень темы применит то же самое после старта приложения — скрипт только убирает мигание
+      светлой темы при перезагрузке. Маркер — класс dark и color-scheme на html.
+    -->
+    <script>
+      (function () {
+        if (location.pathname.split('/').indexOf('app') < 0) return;
+        var theme;
+        try {
+          var stored = JSON.parse(localStorage.getItem('app-demo:settings') || 'null');
+          theme = stored && stored.data && stored.data.theme;
+        } catch (error) {
+          theme = undefined;
+        }
+        var dark =
+          theme === 'dark' ||
+          (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

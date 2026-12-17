@@ -4,7 +4,7 @@
  *
  * - `exports`: фиксированные точки (`.`, `./meta`, `./styles`) + subpath на каждый компонент.
  * - `src/index.ts`: главный barrel — реэкспорт **лёгких** компонентов + их field (тяжёлые НЕ в barrel,
- *   доступны только своим subpath, чтобы не тащить recharts/tanstack/... в основной бандл).
+ *   доступны только своим subpath, чтобы не тащить recharts/cmdk/... в основной бандл).
  */
 import { readdirSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';

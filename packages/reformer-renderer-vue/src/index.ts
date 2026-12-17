@@ -26,7 +26,7 @@ export type { FormControlRefs } from './platform/form-control';
 export { useFormFlow } from './platform/form-flow';
 export type { FormFlowRefs } from './platform/form-flow';
 
-// Мост сигналов ядра в реактивность Vue.
+// Мост сигналов ядра в реактивность Vue — из привязки ядра (`@reformer/core/vue`).
 export { useSignalValue } from './bridge/signals';
 
 export type {

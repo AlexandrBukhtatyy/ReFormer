@@ -1,6 +1,40 @@
 /// <reference types="vitest" />
 
-import { defineConfig } from 'vitest/config';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, type Plugin } from 'vitest/config';
+
+/** Голый спецификатор самого ядра: `@reformer/core` и любой его вход. */
+const SELF_SPECIFIER = /^@reformer\/core(?:\/(.+))?$/;
+
+/**
+ * Самоссылки ядра → исходники. Мосты к фреймворкам (`src/platforms/*`) импортируют рантайм как
+ * `@reformer/core/<вход>` (см. SELF_RUNTIME в vite.config.ts); без этого разрешения vitest нашёл
+ * бы пакет в `node_modules` и взял бы собранный `dist`. Тот же файл, что у относительного импорта,
+ * — один экземпляр модуля. Порядок поиска — как у `paths` в tsconfig.json: `src/<вход>`, затем
+ * `src/form/<вход>` (входы формы: `validation`, `behaviors`, `validators/*`).
+ */
+function selfReference(): Plugin {
+  // Прямые слэши, как у id модулей Vite: иначе на Windows файл получил бы второй id и второй
+  // экземпляр модуля.
+  const src = fileURLToPath(new URL('src/', import.meta.url)).replaceAll('\\', '/');
+  return {
+    name: 'reformer-core-self-reference',
+    enforce: 'pre',
+    resolveId(source) {
+      const match = SELF_SPECIFIER.exec(source);
+      if (!match) return null;
+      const entry = match[1];
+      if (entry === undefined) return `${src}index.ts`;
+      for (const base of [entry, `form/${entry}`]) {
+        for (const file of [`${base}.ts`, `${base}/index.ts`]) {
+          if (existsSync(src + file)) return src + file;
+        }
+      }
+      return null;
+    },
+  };
+}
 
 /**
  * Отдельный vitest config — без `vite-plugin-dts` из общего vite.config.ts.
@@ -16,6 +50,7 @@ import { defineConfig } from 'vitest/config';
  * `// @vitest-environment happy-dom` в первой строке файла — см. tests/README.md.
  */
 export default defineConfig({
+  plugins: [selfReference()],
   test: {
     // `vi.stubEnv` (prod-ветки) откатывается после каждого теста сам.
     unstubEnvs: true,

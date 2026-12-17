@@ -1,0 +1,337 @@
+---
+title: Микрофронтенды
+description: Одно состояние приложения для хоста и ремоутов на React, Vue и Angular — общее приложение хоста, дочерние приложения, одна копия рантайма через import map или Module Federation, мост свой — рантайм общий, Angular без зоны, одиночки страницы и реестр форм.
+---
+
+# Микрофронтенды
+
+Хост и ремоуты на одной странице — в том числе на разных фреймворках — делят одно
+[приложение](../app.mdx): вход, права, тему, язык, уведомления и адрес. Ремоут получает приложение
+хоста, рисует свою часть привязкой своего фреймворка и держит своё состояние локальным уровнем. Вход
+в хосте сразу виден ремоутам, смена языка в хосте переводит их тексты, уведомление ремоута
+показывает хост.
+
+Условие одно: **одна копия рантайма ядра на страницу**. Сигналы двух копий друг друга не видят, и
+всё ломается молча.
+
+## Когда нужно
+
+- Части приложения делают разные команды и выкладывают отдельно, а вход, права и тема — общие.
+- Ремоуты написаны на разных фреймворках: хост на React, ремоуты на Vue и Angular.
+- Ремоут нужно запускать и тестировать отдельно, а встроенный — подключать к общему состоянию.
+
+Если микрофронтенды обмениваются формами, а не состоянием, — см.
+[@reformer/form-registry](../packages/form-registry.md). Связь двух подходов — [ниже](#реестр-форм).
+
+## Топологии
+
+| Топология                          | Когда                                                    | Как устроено                                                                                                  |
+| ---------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **A. Общее приложение хоста**      | основная: хост владеет общим состоянием, ремоуты — любые | хост собирает `createApp`, ремоут монтируется как `mount(element, { app })`, своё состояние — `app.create(…)` |
+| **B. Своё приложение с родителем** | ремоут разворачивается и тестируется отдельно            | `createApp({ parent: hostApp, levels })`: зависимости — свои, затем родителя                                  |
+| **C. Изолированные рантаймы**      | `iframe`, разные мажорные версии ядра                    | общими сигналы быть не могут; в этой версии не поддерживается                                                 |
+
+### A. Общее приложение хоста
+
+Хост собирает приложение с общими уровнями и передаёт его ремоуту. Ремоут рисует свою часть, а
+своё состояние объявляет локальным уровнем с ключом: уровень снимается при размонтировании и
+попадает в снимок по `key`.
+
+```tsx
+// Ремоут на React: приложение хоста не снимает.
+import { createRoot } from 'react-dom/client';
+import { assertOwnRuntime, type AppState } from '@reformer/core/app';
+import { AppProvider, useAppLevel, useLevel } from '@reformer/core/react';
+
+export function mount(element: HTMLElement, { app }: { app: AppState }) {
+  assertOwnRuntime(app, 'billing: mount'); // приложение другой копии ядра — FOREIGN_RUNTIME
+  const root = createRoot(element);
+  root.render(
+    <AppProvider app={app}>
+      <BillingPage />
+    </AppProvider>
+  );
+  return () => root.unmount(); // свой запуск остановлен, приложение хоста живо
+}
+
+function BillingPage() {
+  // Своё состояние ремоута — локальный уровень: зависимости берёт у приложения хоста.
+  const billing = useAppLevel(billingLevel({ pageSize: 20 }), { key: 'billing' });
+  const { invoices } = useLevel(billing);
+  return <InvoiceList items={invoices} />;
+}
+```
+
+Ремоут на Vue — так же: `provideApp(app)` в корневом компоненте и `useAppLevel` в странице. Ремоут на
+Angular — [ниже](#ремоут-на-angular).
+
+### B. Своё приложение с родителем
+
+Ремоут собирает своё приложение. Отдельно он объявляет тему, язык и вход сам, а встроенный получает
+их у хоста:
+
+```typescript
+export function mount(element: HTMLElement, { host }: { host?: AppState } = {}) {
+  const app = createApp({
+    parent: host, // без хоста ремоут объявляет общие уровни сам
+    model: { invoices: [] as Invoice[] },
+    levels: (model) => ({
+      invoices: tableLevel.with({ language: languageLevel }, ({ language }) => ({
+        data: model.$.invoices,
+        columns,
+        locale: () => language.code.value, // язык — уровень хоста
+      })),
+    }),
+    storageKey: 'billing', // ключи хранилища: host:billing:…
+  });
+  const unmount = render(element, app);
+  return () => {
+    unmount();
+    app.dispose(); // уровни хоста не тронуты
+  };
+}
+```
+
+- **Зависимости** — свои, затем родителя и выше. Токены сравниваются по ключу, поэтому
+  определение, попавшее в бандлы хоста и ремоута копиями, находится у родителя.
+- **Окружение** — родителя: незаданные поля `env` (сервер, хранилище, сеть запроса) берутся у него,
+  ключи хранилища получают префикс родителя.
+- **Снятие.** Уровни родителя ребёнок не снимает. Снятие родителя снимает и ребёнка: его зависимости
+  — уровни родителя.
+- **Обзор и события.** `host.inspect().children` — обзоры детей. Плагины хоста (devtools) получают
+  события детей в `{ type: 'child', app, event }`.
+
+### C. Изолированные рантаймы
+
+Приложение в `iframe` или ремоут на другой мажорной версии ядра общих сигналов с хостом иметь не
+может. В этой версии моста между такими приложениями нет: у каждого своё приложение, а общее
+состояние передаётся своим протоколом поверх `postMessage` — например, снимками `snapshot()` и
+`hydrate()` или событиями плагина.
+
+## Одна копия рантайма
+
+Две копии `@reformer/core` или `@preact/signals-core` на странице не видят реестров и эффектов друг
+друга: запись хоста не доходит до ремоута, правила формы молча не срабатывают. Юнит-тесты и
+dev-сервер этого не показывают — там копия всегда одна. Дубль появляется в собранных бандлах, и
+проверять его нужно на них.
+
+Защита:
+
+- **Штамп ядра.** Ядро отмечает себя при загрузке, вторая копия предупреждает в консоли
+  разработки. Копии на странице показывает `checkRuntime()` из `@reformer/form-registry/guard` — см.
+  [Вторая копия библиотеки](../packages/form-registry/checks.md#вторая-копия-библиотеки).
+- **Граница.** `createApp`, `app.create` и привязки, получив модель, приложение или лицо уровня
+  другой копии ядра, бросают `FOREIGN_RUNTIME` вместо тихой поломки. Своя точка монтирования
+  проверяет приложение хоста тем же способом — `assertOwnRuntime(app, 'billing: mount')`.
+
+### Мост свой — рантайм общий
+
+Ремоут вшивает в свой бандл фреймворк и мост к нему (`@reformer/core/react`, `/vue`, `/angular`), а
+рантайм ядра берёт общим модулем. Мост ссылается на рантайм голыми спецификаторами входов, поэтому
+сборщик ремоута, вшивая мост, не вшивает вторую копию рантайма. Фреймворк общим делать не нужно.
+
+Общим модулем выносятся **входы рантайма по списку**, а не пакет целиком:
+
+```js
+// vite.config.ts ремоута на Vue — build.rollupOptions.external
+external: [
+  '@preact/signals-core',
+  '@reformer/core/app',
+  '@reformer/core/signals',
+  '@reformer/core/model',
+  '@reformer/core/i18n',
+  // корень @reformer/core — только если ремоут сам строит формы
+],
+```
+
+- Надёжнее всего вынести все входы рантайма из `exports` ядра, кроме мостов, плюс
+  `@preact/signals-core`: лишние записи безвредны, а тот же список задаёт import map хоста.
+- `@reformer/core` целиком во внешних зависимостях не годится: `external` пакета в esbuild (Angular
+  CLI) захватывает и его входы, и мост ушёл бы общим модулем вместе со своим голым `@angular/core`
+  или `vue`.
+
+### Import map
+
+Import map — общий механизм для сборщиков разных фреймворков: Vite, Angular CLI и сборка хоста
+читают один список. Все входы указывают в один каталог `dist` ядра, поэтому относительные чанки
+рантайма у всех совпадают по адресу и загружаются один раз.
+
+```html
+<script type="importmap">
+  {
+    "imports": {
+      "@preact/signals-core": "/vendor/signals-core.mjs",
+      "@reformer/core": "/vendor/reformer-core/index.js",
+      "@reformer/core/app": "/vendor/reformer-core/app.js",
+      "@reformer/core/signals": "/vendor/reformer-core/signals.js",
+      "@reformer/core/model": "/vendor/reformer-core/model.js",
+      "@reformer/core/i18n": "/vendor/reformer-core/i18n.js"
+    }
+  }
+</script>
+```
+
+Angular CLI выносит те же входы опцией `externalDependencies` сборки
+(`@angular/build:application`).
+
+### Module Federation
+
+Если все бандлы собирает один сборщик с поддержкой Module Federation, рантайм делают общим модулем
+одиночкой: `shared` с `singleton: true` и `requiredVersion` для `@preact/signals-core`,
+`@reformer/core` и тех его входов, которые импортирует код. Плагин Module Federation для Vite не
+покрывает Angular CLI, поэтому для хоста и ремоутов на разных сборщиках проще import map.
+
+## Ремоут на Angular
+
+- **Только без зоны** — `provideZonelessChangeDetection()`. `zone.js` ремоута патчит `Promise` и
+  таймеры всей страницы, включая хост. Сигналы ядра доходят до шаблонов через мост, зона не нужна.
+- **Монтирование** — `createApplication` с провайдерами ремоута, затем `createComponent` и
+  `appRef.attachView`; размонтирование — `destroy()` компонента и приложения Angular.
+- **Angular Router в ремоуте не используется:** у истории был бы второй владелец. Ремоут рисует
+  страницы по `router.scope('/reports').match`, ссылки — через `href` того же вида.
+
+```typescript
+import { createComponent, provideZonelessChangeDetection } from '@angular/core';
+import { createApplication } from '@angular/platform-browser';
+import type { AppState } from '@reformer/core/app';
+import { provideReformerApp, provideReformerLanguage } from '@reformer/core/angular';
+
+export async function mount(element: HTMLElement, { app }: { app: HostApp & AppState }) {
+  const appRef = await createApplication({
+    providers: [
+      provideZonelessChangeDetection(), // ремоуту зона запрещена
+      provideReformerApp(app, { transferState: false }), // готовый экземпляр — не снимается
+      provideReformerLanguage(app.language),
+    ],
+  });
+  const page = createComponent(ReportsPage, {
+    environmentInjector: appRef.injector,
+    hostElement: element,
+  });
+  appRef.attachView(page.hostView);
+  return () => {
+    page.destroy();
+    appRef.destroy(); // свой запуск остановлен, приложение хоста живо
+  };
+}
+```
+
+## Владение экземпляром
+
+Снимает приложение тот, кто его создал. Привязка, получившая готовый экземпляр
+(`<AppProvider app>`, `provideApp(app)`, `provideReformerApp(app)`), только вызывает `app.start()`
+после монтирования и останавливает свой запуск при размонтировании. Фабрику
+(`provideReformerApp(() => createApp(…))`) привязка вызывает сама и снимает результат вместе с
+собой.
+
+`start()` со счётчиком: размонтирование одного ремоута не останавливает `onStart` уровней хоста и
+других ремоутов, а локальный уровень ремоута снимается вместе с ним.
+
+## Одиночки страницы
+
+Некоторые уровни на странице может быть только по одному. Их держит хост, а ремоуты берут готовые:
+
+| Уровень       | Как ремоут с ним работает                                                                                                                 |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| маршрутизатор | у истории один владелец. Ремоут получает вид `router.scope('/billing')`: `href` и `navigate` относительно базы, `bindQuery` с префиксом   |
+| тема          | общая. Ремоуту в Shadow DOM — своя цель: `documentTheme({ root: shadowHost })` или документ окружения `env.document`                      |
+| язык          | общий. Словари ремоута добавляет `app.language.extend({ ru, en })` — ключи переводятся языком хоста; функция снятия — при размонтировании |
+| вход          | общий: ремоут читает `app.auth` или берёт его зависимостью `optional(AuthToken)`                                                          |
+| хранилище     | ключи — `${storageKey}:${ключ}`. Два приложения с одним ключом одного хранилища перезаписывают друг друга — в разработке предупреждение   |
+| devtools      | одно подключение у корневого приложения; дочерние приходят в его журнал с меткой `#1/…`                                                   |
+
+Свой уровень ремоута с тем же `id`, что одиночка хоста, затеняет его — в режиме разработки
+предупреждение: два экземпляра делили бы один документ или одну историю.
+
+## Типы
+
+`Register` описывает только приложение хоста. Ремоут не импортирует `typeof app` хоста — он
+типизируется общим пакетом контракта: токены `defineToken` и типы лиц.
+
+```typescript
+// @acme/app-contract — общий для хоста и ремоутов
+import { defineToken } from '@reformer/core/app';
+import type { AuthState } from '@reformer/core/auth';
+
+export interface BillingHost {
+  readonly auth: AuthState<User, Credentials>;
+}
+export const ReportsToken = defineToken<ReportsFace>('acme/reports@1');
+```
+
+## Модель хоста не растёт
+
+Ремоут не встраивает своё поддерево в модель хоста: модель не принимает новых ключей после
+создания, а словарей с динамическими ключами в этой версии нет. У каждого микрофронтенда своя
+модель — в локальном уровне или в дочернем приложении, а модель хоста держит только общее.
+
+## Реестр форм
+
+`FormRegistryProvider` из `@reformer/form-registry/react` ждёт `context` с
+`permissions: ReadonlySet<string>` и `locale`. В приложении их даёт адаптер над уровнями прав и
+языка, а не ручные множества. Соответствие имени права из записей реестра паре «действие, тип» —
+решение приложения:
+
+```tsx
+import { computed } from '@reformer/core/signals';
+import { useSignalSnapshot } from '@reformer/core/react';
+import type { ResolveContext } from '@reformer/form-registry';
+import { FormRegistryProvider } from '@reformer/form-registry/react';
+
+// Имя права в записях реестра → проверка уровня прав.
+const REGISTRY_PERMISSIONS: Record<string, readonly [action: string, subject: string]> = {
+  'loans.apply': ['create', 'LoanApplication'],
+  'loans.approve': ['approve', 'LoanApplication'],
+};
+const FLAGS: ReadonlySet<string> = new Set(['new-checkout']);
+
+// Новый объект — только когда сменились права, пользователь, язык или адрес.
+const registryContext = computed<ResolveContext>(() => ({
+  permissions: new Set(
+    Object.keys(REGISTRY_PERMISSIONS).filter((name) => {
+      const [action, subject] = REGISTRY_PERMISSIONS[name]!;
+      return app.permissions.can(action, subject);
+    })
+  ),
+  flags: FLAGS,
+  locale: app.language.code.value,
+  route: { path: app.router.pathname.value },
+}));
+
+export function RegistryHost({ children }: { children: React.ReactNode }) {
+  const context = useSignalSnapshot(registryContext);
+  return (
+    <FormRegistryProvider registry={registry} baseRegistry={baseRegistry} context={context}>
+      {children}
+    </FormRegistryProvider>
+  );
+}
+```
+
+`can` внутри `computed` реактивна: выход пользователя или новые правила пересобирают контекст, и
+реестр сразу прячет недоступные формы.
+
+## Подводные камни
+
+- **Проверка на dev-сервере.** Там копия рантайма всегда одна, дубль не воспроизводится. Проверяйте
+  собранные бандлы: `checkRuntime().ok` и одна загрузка каждого файла ядра.
+- **`@reformer/core` целиком во внешних зависимостях.** Вместе с рантаймом уходит мост — со своим
+  голым импортом фреймворка, которого в import map нет.
+- **Ремоут снимает приложение хоста.** Ремоут, получивший готовое приложение, только размонтирует
+  своё дерево; `app.dispose()` — забота хоста.
+- **Свой маршрутизатор в ремоуте.** Второй владелец истории спорит с хостом за адрес. Берите
+  `router.scope(base)` хоста.
+- **`zone.js` в Angular-ремоуте** меняет поведение `Promise` и таймеров хоста.
+- **Плагин devtools у каждого дочернего приложения.** Подключение одно — у корня.
+
+## См. также
+
+- [Приложение](../app.mdx) — `createApp`, локальные уровни, владение и привязки.
+- [Маршрутизатор](./router.md) — `router.scope` для ремоута.
+- [@reformer/form-registry](../packages/form-registry.md) — формы, которые приложение получает от
+  микрофронтендов.
+- Рецепт [48-app](https://github.com/AlexandrBukhtatyy/ReFormer/blob/main/packages/reformer/docs/llms/48-app.md),
+  раздел «Микрофронтенды»; привязки Vue и Angular —
+  [57-vue-angular-bindings](https://github.com/AlexandrBukhtatyy/ReFormer/blob/main/packages/reformer/docs/llms/57-vue-angular-bindings.md).
+- Демо [mfe-demo](https://github.com/AlexandrBukhtatyy/ReFormer/tree/main/projects/mfe-demo) — хост на React
+  и ремоуты на Vue и Angular на одном приложении; e2e проверяет собранные бандлы.

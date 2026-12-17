@@ -8523,10 +8523,10 @@
           },
           "settings": {
             "type": "object",
-            "description": "Конфигурация грида: dataProvider строк, описание колонок, размер страницы, ключ строки и режим выделения.",
+            "description": "Конфигурация грида: источник строк (dataProvider — серверная таблица, data — клиентская), описание колонок, размер страницы, ключ строки и режим выделения.",
             "x-doc": {
               "group": "Options",
-              "type": "TableSettings<Row>",
+              "type": "TableSettings<Row> | ClientTableSettings<Row>",
               "kind": "readonly"
             }
           },
@@ -8535,7 +8535,7 @@
             "description": "Таблица уровня (`createTable` из `@reformer/core/table`) — её создаёт стор приложения.",
             "x-doc": {
               "group": "Behavior",
-              "type": "Table<Row, string>"
+              "type": "Omit<Table<Row, string>, \"dispose\">"
             }
           }
         }

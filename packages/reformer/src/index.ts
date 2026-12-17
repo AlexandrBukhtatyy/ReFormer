@@ -17,8 +17,10 @@ export * from './form/types/index';
 // `revalidateWhen`) в зонтик не входят: поведение формы пишут операторами
 // `@reformer/core/behaviors`, а сами примитивы остаются в сабпате `@reformer/core/model`.
 export { createModel, eachLeafSignal, eachValueSignal } from './model/create-model';
-export { arrayOf } from './model/model-nodes';
+export { arrayOf, nullable, opaque } from './model/model-nodes';
 export type {
+  ArrayOfOptions,
+  ArrayRowKey,
   DeepPartial,
   FormModel,
   Model,
@@ -29,6 +31,7 @@ export type {
   ModelValue,
   ModelSignals,
   ModelApi,
+  Opaque,
   PathAwareSignal,
 } from './model/types';
 export { isModelContainerSignal, isValueSignal } from './model/model-signals-proxy';

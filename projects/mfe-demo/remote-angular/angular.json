@@ -1,0 +1,89 @@
+{
+  "$schema": "../../../node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": {
+    "analytics": false,
+    "packageManager": "npm"
+  },
+  "newProjectRoot": "projects",
+  "projects": {
+    "remote-angular": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "prefix": "mfe",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": {
+              "base": "../dist/remotes/reports",
+              "browser": ""
+            },
+            "index": false,
+            "browser": "src/main.ts",
+            "tsConfig": "tsconfig.json",
+            "outputHashing": "none",
+            "extractLicenses": false,
+            "statsJson": true,
+            "externalDependencies": [
+              "@preact/signals-core",
+              "@reformer/core/signals",
+              "@reformer/core/i18n",
+              "@reformer/core/render",
+              "@reformer/core/locale",
+              "@reformer/core/locale/en",
+              "@reformer/core/locale/ru",
+              "@reformer/core/model",
+              "@reformer/core/resource",
+              "@reformer/core/theme",
+              "@reformer/core/language",
+              "@reformer/core/table",
+              "@reformer/core/notifications",
+              "@reformer/core/permissions",
+              "@reformer/core/auth",
+              "@reformer/core/router",
+              "@reformer/core/app",
+              "@reformer/core/persist",
+              "@reformer/core/undo",
+              "@reformer/core/devtools",
+              "@reformer/core/app/form",
+              "@reformer/core/behaviors",
+              "@reformer/core/validation",
+              "@reformer/core/validators",
+              "@reformer/core/validators/required",
+              "@reformer/core/validators/email",
+              "@reformer/core/validators/min",
+              "@reformer/core/validators/max",
+              "@reformer/core/validators/min-length",
+              "@reformer/core/validators/max-length",
+              "@reformer/core/validators/pattern",
+              "@reformer/core/validators/url",
+              "@reformer/core/validators/phone",
+              "@reformer/core/validators/is-number",
+              "@reformer/core/validators/integer",
+              "@reformer/core/validators/multiple-of",
+              "@reformer/core/validators/non-negative",
+              "@reformer/core/validators/non-zero",
+              "@reformer/core/validators/is-date",
+              "@reformer/core/validators/min-date",
+              "@reformer/core/validators/max-date",
+              "@reformer/core/validators/past-date",
+              "@reformer/core/validators/future-date",
+              "@reformer/core/validators/min-age",
+              "@reformer/core/validators/max-age"
+            ]
+          },
+          "configurations": {
+            "production": {},
+            "development": {
+              "optimization": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        }
+      }
+    }
+  }
+}

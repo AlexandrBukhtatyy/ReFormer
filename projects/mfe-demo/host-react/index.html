@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Микрофронтенды — хост на React, ремоуты на Vue и Angular</title>
+    <!--
+      import map рантайма ядра сборка ставит в <head> перед модулем хоста (плагин mfe-import-map в
+      vite.config.ts): @preact/signals-core и входы @reformer/core → один каталог /vendor/.
+
+      Тема до первой отрисовки: настройки хоста — в localStorage под ключом mfe-demo:settings
+      (конверт persist { v, data }). Уровень темы применит то же после старта приложения — скрипт
+      только убирает мигание светлой темы при перезагрузке.
+    -->
+    <script>
+      (function () {
+        var theme;
+        try {
+          var stored = JSON.parse(localStorage.getItem('mfe-demo:settings') || 'null');
+          theme = stored && stored.data && stored.data.theme;
+        } catch (error) {
+          theme = undefined;
+        }
+        var dark =
+          theme === 'dark' ||
+          (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./src/main.tsx"></script>
+  </body>
+</html>

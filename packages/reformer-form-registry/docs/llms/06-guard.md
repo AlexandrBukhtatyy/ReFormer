@@ -24,12 +24,17 @@
 ```ts
 // в каждом микрофронте, при загрузке:
 import { Signal } from '@reformer/core/signals';
-import { CORE_RUNTIME_TOKEN } from '@reformer/core';
 import { stampRuntime } from '@reformer/form-registry/guard';
 
 stampRuntime('@preact/signals-core', Signal);
-stampRuntime('@reformer/core', CORE_RUNTIME_TOKEN);
 ```
+
+`@reformer/core` штампует себя сам при загрузке — своим `CORE_RUNTIME_TOKEN`, в тот же слот, что
+читает guard. Вторая копия ядра на странице браузера вдобавок предупреждает в разработке; на
+сервере (SSR, React Server Components) и в тестах она молчит — там две копии в одном процессе
+законны, а строгий режим guard'а (`setRuntimeStrict`) по-прежнему делает её ошибкой. Ручной
+`stampRuntime('@reformer/core', CORE_RUNTIME_TOKEN)` не нужен, но и не вредит: повторный штамп того
+же объекта дублем не считается.
 
 ```ts
 // в хосте, после загрузки всех ремоутов:
@@ -80,6 +85,10 @@ Guard видит **только те копии, которые сами себ�
 Состояние лежит в `globalThis` под `Symbol.for('reformer.runtime.v1')`. `Symbol.for` живёт в
 cross-realm registry — это единственный ключ, совпадающий у двух независимо собранных копий модуля.
 Модульный синглтон здесь бесполезен: у каждой копии он был бы свой, и дубль остался бы незамеченным.
+
+Слот — протокол, общий с ядром: ключ и форма `{ runtimes: Map<пакет, Set<штамп>>, strict }`
+совпадают, поэтому guard видит штампы, которые ядро ставит само, а `setRuntimeStrict(true)` делает
+штамп второй копии ядра исключением. Guard от ядра при этом не зависит — у входа нет зависимостей.
 
 Тот же приём использует и сам реестр форм (`Symbol.for('reformer.form-registry.v1')`) — иначе при
 Module Federation без общего chunk'а хост не увидел бы форм, зарегистрированных ремоутом.

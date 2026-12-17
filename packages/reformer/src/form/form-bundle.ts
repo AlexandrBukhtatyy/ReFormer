@@ -14,9 +14,15 @@
  */
 
 import { createModel } from '../model/create-model';
+import { captureModelInitial, rootByFacade } from '../model/model-value-proxy';
 import { runAssemblyWrites } from '../model/safe-effect';
+import { getCurrentScope } from '../model/scope';
 import type { FormModel } from '../model/types';
-import { createFormFromCompiled, disposeForm } from './create-form';
+import {
+  createFormFromCompiled,
+  disposeForm,
+  type CreateFormFromCompiledArgs,
+} from './create-form';
 import type { FormBehavior } from './behaviors';
 import {
   createSchemaController,
@@ -31,7 +37,7 @@ import type { CompiledSchema, SchemaNodeId } from './schema/compiled';
 import type { FormSchemaNode } from './types/schema-node';
 import type { FormGroup } from './types/index';
 import type { FormNode } from './types/nodes';
-import { createNodeScope } from './signal-node-registry';
+import { createNodeScope, type NodeScope } from './signal-node-registry';
 import {
   createFormLevel,
   type FormFlowConfig,
@@ -39,6 +45,7 @@ import {
   type FormValidation,
 } from './form-level';
 import type { ValidationDefinition } from './validation';
+import { canReadNodeEnvironment } from '../runtime-environment';
 
 /**
  * Дерево, собранное реестром из документа схемы (JSON), и то, что реестр хочет донести до
@@ -110,7 +117,9 @@ export interface FormBundle<T> extends FormLevel<T> {
    * отправки — получают `cancelled`. Значения модели остаются. Идемпотентно.
    *
    * Владелец сборки — тот, кто вызвал `createForm`: вне React (тесты, сервер, своя оболочка)
-   * снимайте её этим вызовом, когда форма больше не нужна.
+   * снимайте её этим вызовом, когда форма больше не нужна. Сборка, созданная внутри области
+   * (`setup` у `createStore`, `scope.run`), принадлежит ей и снимается вместе с ней; снятая раньше
+   * области сборка убирает себя из неё.
    */
   dispose(): void;
 }
@@ -184,8 +193,10 @@ const quoted = (names: readonly string[]): string => names.map((name) => `"${nam
 /**
  * Dev-проверки селекторов корневой области: правила поведения без узла и шаги потока без узла
  * шага. Повтор `selector` здесь не проверяется — на нём падает компиляция.
+ *
+ * @internal
  */
-function checkSelectors<T>(
+export function checkSelectors<T>(
   compiled: CompiledSchema | undefined,
   maps: SchemaOverrideMaps,
   flow: CreateFormConfig<T>['flow']
@@ -246,6 +257,10 @@ function resolveTree<T>(config: CreateFormConfig<T>, model: FormModel<T>): Parti
  * Собрать модель, форму, уровень формы (проверка, отправка, поток шагов) и дерево для рендера за
  * один проход.
  *
+ * Внутри области (`setup` у `createStore`, `scope.run`) сборка принадлежит ей: снятие области
+ * снимает и форму. Поведение формы подключается вне области — его снимает сама форма, поэтому
+ * сборка, снятая раньше области, не оставляет в ней своих операторов.
+ *
  * @typeParam T - Форма данных модели.
  * @param config - {@link CreateFormConfig}: (`initial` | `model`) + опц. `schema`, `registry`,
  *   `behavior`, `validation`, `flow`, `seed`, `setup`.
@@ -284,8 +299,43 @@ function resolveTree<T>(config: CreateFormConfig<T>, model: FormModel<T>): Parti
  * ```
  */
 export function createForm<T extends object>(config: CreateFormConfig<T>): FormBundle<T> {
+  return assembleForm(config);
+}
+
+/**
+ * Двухфазная сборка (форма как уровень приложения): область нод, которая откладывает привязки
+ * узлов модели до запуска.
+ *
+ * @internal
+ */
+export interface FormStaging {
+  readonly nodes: NodeScope;
+}
+
+/**
+ * Сборка формы — общая для `createForm` и формы как уровня.
+ *
+ * Без `staging` — `createForm`: поведение подключается при сборке, сборка принадлежит активной
+ * области, `setup` вызывается в конце. Со `staging` — первая фаза двухфазной сборки: ноды и строки
+ * массивов без подписок на модель, без поведения, без области и без `setup` — их подключает тот,
+ * кто сборку запускает (`form/app/stage-form`).
+ *
+ * @param config - Конфиг {@link createForm}.
+ * @param staging - Двухфазная сборка: её область нод.
+ * @returns Бандл.
+ * @internal
+ */
+export function assembleForm<T extends object>(
+  config: CreateFormConfig<T>,
+  staging?: FormStaging
+): FormBundle<T> {
   const given = config?.model as { signalAt?: unknown } | undefined;
-  if (typeof given?.signalAt !== 'function' && config?.initial === undefined) {
+  // Модель узнаётся по узлу за фасадом, а не только по методу: поле `signalAt` затеняет метод.
+  if (
+    !rootByFacade.has(given as object) &&
+    typeof given?.signalAt !== 'function' &&
+    config?.initial === undefined
+  ) {
     throw new Error(
       `${AT}: нужна модель — \`model\` либо \`initial\`. Значения формы принадлежат модели: ` +
         "`createForm({ initial: { email: '' }, schema })`."
@@ -300,7 +350,7 @@ export function createForm<T extends object>(config: CreateFormConfig<T>): FormB
   const root = controller.scopeOf(model);
   // Ноды этой сборки: проверка, поведение и рендерер находят по ручке модели именно их, даже если
   // над моделью собрана ещё одна форма. Уровень получает область до нод — заполнит её сборка нод.
-  const nodes = createNodeScope();
+  const nodes = staging?.nodes ?? createNodeScope();
 
   // Уровень формы — до нод: поведение получает поток шагов.
   const level = createFormLevel<T>(model, {
@@ -312,29 +362,39 @@ export function createForm<T extends object>(config: CreateFormConfig<T>): FormB
     stepActive: (stepId) => !isNodeHidden(root.__overrideMaps, stepId),
   });
   const { validation } = level;
+  const args: CreateFormFromCompiledArgs<T> = {
+    model,
+    nodes,
+    ...(compiled !== undefined ? { compiled } : {}),
+    ...(config.behavior && !staging
+      ? { behavior: config.behavior, schemaController: controller }
+      : {}),
+    ...(level.flow !== undefined ? { flow: level.flow } : {}),
+    // Сброс формы для пользователя возвращает и живую проверку: `afterFirstSubmit` снова молчит
+    // до следующей попытки отправки, как форма, которую ещё не отправляли.
+    ...(validation !== undefined ? { onReset: () => validation.controller.resetPhase() } : {}),
+    ...(staging ? { staged: true } : {}),
+  };
   // Первые записи поведения (копия `syncFields`, нормализация, сброс выключенного поля) выполняются
   // до возврата, а не на микротаске: собранная форма уже согласована.
-  const form = runAssemblyWrites(() =>
-    createFormFromCompiled<T>({
-      model,
-      nodes,
-      ...(compiled !== undefined ? { compiled } : {}),
-      ...(config.behavior ? { behavior: config.behavior, schemaController: controller } : {}),
-      ...(level.flow !== undefined ? { flow: level.flow } : {}),
-      // Сброс формы для пользователя возвращает и живую проверку: `afterFirstSubmit` снова молчит
-      // до следующей попытки отправки, как форма, которую ещё не отправляли.
-      ...(validation !== undefined ? { onReset: () => validation.controller.resetPhase() } : {}),
-    })
-  );
+  const form = staging
+    ? createFormFromCompiled<T>(args)
+    : runAssemblyWrites(() => createFormFromCompiled<T>(args));
   // Точка отсчёта своей модели — собранная форма: правки `seed` и первые записи поведения. Сброс
   // (`form.reset()`, `model.reset()`) их не откатывает, а пара `syncFields` попадает в неё
   // согласованной. Точкой отсчёта переданной модели управляет её владелец.
-  if (config.model === undefined) model.captureInitial();
+  if (config.model === undefined) captureModelInitial(model);
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (
+    !staging &&
+    /* @__PURE__ */ canReadNodeEnvironment() &&
+    process.env.NODE_ENV !== 'production'
+  ) {
     checkSelectors(compiled, root.__overrideMaps, config.flow);
   }
 
+  // Убрать снятие сборки из области, в которой её собрали; вне области — `undefined`.
+  let leaveScope: (() => void) | undefined;
   const bundle: FormBundle<T> = {
     ...level,
     model,
@@ -349,10 +409,18 @@ export function createForm<T extends object>(config: CreateFormConfig<T>): FormB
     },
     // После `...level`: уровень снимает только себя, сборка — ещё и форму.
     dispose() {
+      // Снятая раньше области сборка уходит из неё: долгоживущий стор не копит ссылки на неё.
+      leaveScope?.();
+      leaveScope = undefined;
       disposeForm(form);
       level.dispose();
     },
   };
+  if (staging) return bundle;
+  // Сборка принадлежит области, в которой её собрали (`createStore`, `scope.run`): снятие области
+  // снимает и форму. Регистрация — до `setup`: то, что `setup` создаст в области, зависит от
+  // сборки и снимается раньше неё (область снимает очистки в обратном порядке).
+  leaveScope = getCurrentScope()?.add(() => bundle.dispose());
   try {
     config.setup?.(bundle);
   } catch (error) {

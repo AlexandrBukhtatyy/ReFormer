@@ -17,6 +17,7 @@ import { arrayOf, createModel } from '../../../src/model/index';
 import type { FormModel } from '../../../src/model/types';
 import { createFormFromModel } from '../../../src/form/create-form';
 import { isFormControl, isFormGroup } from '../../../src/form/type-guards';
+import { forgetRuntimeStamps } from '../../test-utils/runtime-realm';
 import { fieldOf } from '../../test-utils/form-from-fields';
 
 interface Phone {
@@ -129,6 +130,7 @@ describe('node-kind — две копии ядра в одном приложе�
 
   it('ноду независимо загруженной копии узнают kindOf, гарды и rawNode этой копии', async () => {
     vi.resetModules();
+    forgetRuntimeStamps(); // предупреждение о второй копии ядра — не предмет этого теста
     const copy = {
       control: await import('../../../src/form/nodes/form-control-node'),
       model: await import('../../../src/model/index'),

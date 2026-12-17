@@ -1,7 +1,7 @@
 /// <reference types="vitest" />
 /// <reference types="vite/client" />
 
-import { defineConfig } from 'vite';
+import { defineConfig, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import tailwindcss from '@tailwindcss/vite';
@@ -11,10 +11,33 @@ import { swaggerUIPlugin } from './src/mocks/vite-plugin-swagger-ui';
 // https://vite.dev/config/
 const isStackBlitz = process.env.STACKBLITZ === 'true';
 
+/**
+ * Страница демо приложения (`/cross/app/`) ведёт адреса историей браузера под своей базой:
+ * `/cross/app/users`, `/cross/app/users/7`. На такие адреса сервер отдаёт её HTML, как сервер
+ * приложения — на любой путь своей страницы; иначе Vite искал бы `cross/app/users/index.html` и
+ * отдал бы корневую страницу playground'а. Файлов с расширением под базой нет — правило их не
+ * трогает.
+ */
+function crossAppFallback(): Plugin {
+  const rewrite: Connect.NextHandleFunction = (request, _response, next) => {
+    const path = request.url?.split('?')[0] ?? '';
+    if (path.startsWith('/cross/app/') && !path.slice('/cross/app/'.length).includes('.')) {
+      request.url = '/cross/app/index.html';
+    }
+    next();
+  };
+  return {
+    name: 'cross-app-fallback',
+    configureServer: (server) => void server.middlewares.use(rewrite),
+    configurePreviewServer: (server) => void server.middlewares.use(rewrite),
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    crossAppFallback(),
     // Swagger UI доступен по /api-docs
     swaggerUIPlugin(),
     // В режиме StackBlitz используем MSW middleware вместо Service Worker

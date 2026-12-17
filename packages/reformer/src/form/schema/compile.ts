@@ -27,6 +27,7 @@ import {
 import {
   arrayHandleOf,
   groupHandleOf,
+  handleOfModel,
   isModelFacade,
   modelOf,
 } from '../../model/model-value-proxy';
@@ -51,6 +52,7 @@ import type {
   SchemaScopeId,
   SchemaTextPart,
 } from './compiled';
+import { canReadNodeEnvironment } from '../../runtime-environment';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -164,7 +166,11 @@ function isEmptyChild(child: unknown): boolean {
 }
 
 function warn(message: string): void {
-  if (process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {
+  if (
+    /* @__PURE__ */ canReadNodeEnvironment() &&
+    process.env.NODE_ENV !== 'production' &&
+    typeof console !== 'undefined'
+  ) {
     console.warn(message);
   }
 }
@@ -324,7 +330,7 @@ function compileKnown(
   path: string,
   context: ScopeContext
 ): CompiledNode {
-  if (process.env.NODE_ENV !== 'production') {
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
     for (const key of Object.keys(node)) if (!NODE_KEYS.has(key)) context.unknownKeys.add(key);
   }
 
@@ -457,7 +463,7 @@ function compileScopeWith(
   if (tree === null || typeof tree !== 'object') {
     throw new Error(`${AT}: корень области «${scope}» — не узел схемы: ${String(tree)}.`);
   }
-  const modelRoot = model !== undefined ? (model as { $?: unknown }).$ : undefined;
+  const modelRoot = model !== undefined ? handleOfModel(model) : undefined;
   const context: ScopeContext = {
     scope,
     basePath: modelPathOf(modelRoot),

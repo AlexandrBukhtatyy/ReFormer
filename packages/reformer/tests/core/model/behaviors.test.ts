@@ -14,6 +14,8 @@ import {
   resetWhen,
   syncFields,
   revalidateWhen,
+  deferredWritesSettled,
+  onDeferredWriteError,
 } from '../../../src/model/index';
 
 // микротаск-флаш (transformValue/resetWhen/syncFields/revalidateWhen пишут через runOutsideEffect)
@@ -165,6 +167,136 @@ describe('transformValue (signals)', () => {
     await tick();
     expect(m.code).toBe('ABC');
   });
+
+  it('два transformValue с противоположной нормализацией: цикл обрывается ошибкой, а не виснет', async () => {
+    const m = createModel<{ code: string }>({ code: '' });
+    // Страховка прогона: без предела цепочки нормализации сдадутся здесь, а не повесят воркер.
+    let calls = 0;
+    const tired = (): boolean => ++calls > 20_000;
+    transformValue(m.$.code, (v) => (tired() ? v : v.toUpperCase()));
+    transformValue(m.$.code, (v) => (tired() ? v : v.toLowerCase()));
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      m.code = 'Ab';
+      // Ожидание отправки и перехода шага: с циклом оно не завершалось никогда.
+      await deferredWritesSettled();
+
+      // Запись до первого микротаска начинает несколько цепочек — каждая оборвана на 1000 раундах,
+      // а сообщение о цикле одно.
+      expect(calls).toBeLessThan(5000);
+      expect(errors).toHaveBeenCalledTimes(1);
+      expect(String(errors.mock.calls[0]![1])).toContain('Поля-участники: «code».');
+      expect(deferredWritesSettled()).toBeUndefined();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it('три transformValue с несовместимой нормализацией: цепочка ширится, бюджет её обрывает', async () => {
+    const m = createModel<{ code: string }>({ code: '' });
+    // Каждая запись будит два других правила: цепочка растёт вдвое за раунд, и предел раундов до
+    // неё не доходит. Страховка прогона: без бюджета нормализации сдадутся здесь, а не повесят
+    // воркер.
+    let calls = 0;
+    const tired = (): boolean => ++calls > 200_000;
+    transformValue(m.$.code, (v) => (tired() ? v : v.toUpperCase()));
+    transformValue(m.$.code, (v) => (tired() ? v : v.toLowerCase()));
+    transformValue(m.$.code, (v) =>
+      tired() ? v : v.charAt(0).toUpperCase() + v.slice(1).toLowerCase()
+    );
+    await tick(); // первые прогоны правил над пустым полем ничего не пишут
+    calls = 0;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      m.code = 'aB';
+      await deferredWritesSettled();
+
+      // Запись начинает три цепочки — по одной на правило; каждая не больше бюджета, сообщение
+      // одно.
+      expect(calls).toBeLessThanOrEqual(30_000);
+      expect(errors).toHaveBeenCalledTimes(1);
+      const message = String(errors.mock.calls[0]![1]);
+      expect(message).toContain('ширится раунд за раундом и поставила уже 10000 записей');
+      expect(message).toContain('Поля-участники: «code».');
+      expect(deferredWritesSettled()).toBeUndefined();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it('восемь transformValue с несовместимой нормализацией: ветвление 7 обрывает общий потолок', async () => {
+    const m = createModel<{ code: string }>({ code: '' });
+    // Каждая запись будит семь других правил: бюджет ширящейся цепочки сработал бы лишь на раунде в
+    // миллионы записей. Страховка прогона: без потолка нормализации сдадутся здесь, а не повесят
+    // воркер.
+    let calls = 0;
+    const tired = (): boolean => ++calls > 400_000;
+    for (let rule = 0; rule < 8; rule++) {
+      transformValue(m.$.code, (v) => (tired() || v === '' ? v : `r${rule}`));
+    }
+    await tick(); // первые прогоны правил над пустым полем ничего не пишут
+    calls = 0;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      m.code = 'start';
+      await deferredWritesSettled();
+
+      // Запись начинает восемь цепочек; потолок у них общий — 200 000 продолжений, по семь на
+      // выполненную запись, — и сообщение одно.
+      expect(calls).toBeLessThanOrEqual(30_000);
+      expect(errors).toHaveBeenCalledTimes(1);
+      const message = String(errors.mock.calls[0]![1]);
+      expect(message).toContain(
+        'продолжает записи, когда после последней записи приложения их поставлено уже 200000'
+      );
+      expect(message).toContain('Поля-участники: «code».');
+      expect(deferredWritesSettled()).toBeUndefined();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it('две сходящиеся нормализации, приложение пишет поле по микротаскам — без ложного обрыва', async () => {
+    const m = createModel<{ code: string }>({ code: '' });
+    transformValue(m.$.code, (v) => v.trim());
+    transformValue(m.$.code, (v) => v.toUpperCase());
+    await tick();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      // Отложенная запись читает поле при выполнении: цепочка прошлой записи нормализует уже новое
+      // значение и продолжается, пока приложение пишет, — дольше 1000 раундов.
+      for (let index = 0; index < 5000; index++) {
+        m.code = ` v${index} `;
+        await Promise.resolve();
+      }
+      await deferredWritesSettled();
+
+      expect(errors).not.toHaveBeenCalled();
+      expect(m.code).toBe('V4999');
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it('сбой нормализации получает обработчик onDeferredWriteError', async () => {
+    const m = createModel<{ code: string }>({ code: '' });
+    const failure = new Error('нормализация упала');
+    transformValue(m.$.code, (v) => {
+      if (v === 'boom') throw failure;
+      return v;
+    });
+    await tick(); // первый прогон оператора отработал
+    const errors: unknown[] = [];
+    const stop = onDeferredWriteError((error) => errors.push(error));
+    try {
+      m.code = 'boom';
+      await deferredWritesSettled();
+    } finally {
+      stop();
+    }
+
+    expect(errors).toEqual([failure]);
+  });
 });
 
 describe('resetWhen (signals)', () => {
@@ -209,6 +341,34 @@ describe('syncFields (signals)', () => {
     m.sms = '7999';
     await tick();
     expect(m.phone).toBe('7999');
+  });
+
+  it('приложение пишет тысячу моделей в цикле по микротаскам — без ложного обрыва и потерь', async () => {
+    const models = Array.from({ length: 1000 }, () => {
+      const m = createModel<{ a: string; b: string }>({ a: '', b: '' });
+      syncFields(m.$.a, m.$.b);
+      transformValue(m.$.b, (v) => v.toUpperCase());
+      return m;
+    });
+    await deferredWritesSettled();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      // Массовый импорт через async-функцию без ввода-вывода: отложенные записи между итерациями
+      // не затихают, но каждая запись приложения сходится за несколько раундов.
+      for (let index = 0; index < 140_000; index++) {
+        models[index % 1000]!.a = `v${index}`;
+        await Promise.resolve();
+      }
+      await deferredWritesSettled();
+
+      expect(errors).not.toHaveBeenCalled();
+      models.forEach((m, index) => {
+        const last = `V${139_000 + index}`;
+        expect([m.a, m.b]).toEqual([last, last]);
+      });
+    } finally {
+      errors.mockRestore();
+    }
   });
 });
 

@@ -287,6 +287,70 @@ describe('resource — прежние данные, ошибки, отмена',
     res.dispose();
   });
 
+  it('abort в первой загрузке не делает ключ мёртвым: равный ключ грузится снова', async () => {
+    const q = signal({ page: 1 });
+    const { load, calls } = controlledLoad<{ page: number }, string>();
+    const res = resource({ key: () => q.value, load });
+    await flushMicrotasks();
+    res.abort();
+    expect(calls[0]!.signal.aborted).toBe(true);
+    expect(res.status.value).toBe('idle');
+    q.value = { page: 1 }; // тот же ключ: ответа на него не было — запрос уходит снова
+    expect(res.status.value).toBe('loading');
+    await flushMicrotasks();
+    expect(calls.map((c) => c.key)).toEqual([{ page: 1 }, { page: 1 }]);
+    calls[1]!.answer.resolve('страница');
+    await res.settled();
+    expect(res.status.value).toBe('ready');
+    q.value = { page: 1 }; // теперь ответ есть — равный ключ нового запроса не даёт
+    await flushMicrotasks();
+    expect(calls).toHaveLength(2);
+    res.dispose();
+  });
+
+  it('abort в первой загрузке — reload грузит тот же ключ', async () => {
+    const { load, calls } = controlledLoad<number, string>();
+    const res = resource({ key: () => 7, load });
+    await flushMicrotasks();
+    res.abort();
+    res.reload();
+    expect(res.status.value).toBe('loading');
+    await flushMicrotasks();
+    expect(calls.map((c) => c.key)).toEqual([7, 7]);
+    calls[1]!.answer.resolve('данные');
+    await res.settled();
+    expect(res.data.value).toBe('данные');
+    res.dispose();
+  });
+
+  it('abort загрузки нового ключа поверх прежних данных — равный ключ грузится снова', async () => {
+    const q = signal({ id: 1 });
+    const { load, calls } = controlledLoad<{ id: number }, string>();
+    const res = resource({ key: () => q.value, load });
+    await flushMicrotasks();
+    calls[0]!.answer.resolve('первый');
+    await res.settled();
+    q.value = { id: 2 };
+    await flushMicrotasks();
+    res.abort();
+    expect(res.status.value).toBe('ready');
+    expect(res.data.value).toBe('первый');
+    q.value = { id: 2 };
+    await flushMicrotasks();
+    expect(calls.map((c) => c.key)).toEqual([{ id: 1 }, { id: 2 }, { id: 2 }]);
+    res.dispose();
+  });
+
+  it('равный ключ, пока запрос ждёт отправки, второго запроса не даёт', async () => {
+    const q = signal({ page: 1 });
+    const { load, calls } = controlledLoad<{ page: number }, string>();
+    const res = resource({ key: () => q.value, load });
+    q.value = { page: 1 };
+    await flushMicrotasks();
+    expect(calls).toHaveLength(1);
+    res.dispose();
+  });
+
   it('reload без ключа — no-op', async () => {
     const { load, calls } = controlledLoad<number, string>();
     const res = resource({ key: () => null, load });
@@ -308,6 +372,186 @@ describe('resource — прежние данные, ошибки, отмена',
     expect(res.data.value).toEqual([1, 2, 3]);
     expect(res.status.value).toBe('ready');
     expect(calls).toHaveLength(1);
+    res.dispose();
+  });
+
+  it('mutate во время перезапроса загруженного ключа отменяет его: поздний ответ правку не перезапишет', async () => {
+    const onSuccess = vi.fn();
+    const { load, calls } = controlledLoad<void, number[]>();
+    const res = resource({ load, onSuccess });
+    await flushMicrotasks();
+    calls[0]!.answer.resolve([1]);
+    await res.settled();
+    onSuccess.mockClear();
+    res.reload();
+    await flushMicrotasks();
+    expect(res.refreshing.value).toBe(true);
+    res.mutate([1, 2]);
+    expect(calls[1]!.signal.aborted).toBe(true);
+    expect(res.state.value).toEqual({
+      status: 'ready',
+      data: [1, 2],
+      error: null,
+      refreshing: false,
+    });
+    expect(res.isFetching.value).toBe(false);
+    calls[1]!.answer.resolve([9]); // поздний ответ
+    await res.settled();
+    await settle();
+    expect(res.data.value).toEqual([1, 2]);
+    expect(onSuccess).not.toHaveBeenCalled();
+    res.dispose();
+  });
+
+  it('mutate при запланированном перезапросе загруженного ключа снимает его', async () => {
+    const { load, calls } = controlledLoad<void, string>();
+    const res = resource({ load });
+    await flushMicrotasks();
+    calls[0]!.answer.resolve('данные');
+    await res.settled();
+    res.reload();
+    res.mutate('правка');
+    expect(res.refreshing.value).toBe(false);
+    await flushMicrotasks();
+    expect(calls).toHaveLength(1);
+    expect(res.data.value).toBe('правка');
+    res.dispose();
+  });
+
+  it('mutate во время загрузки нового ключа её не отменяет: новый ключ загружается', async () => {
+    const q = signal({ page: 1 });
+    const { load, calls } = controlledLoad<{ page: number }, string[]>();
+    const res = resource({ key: () => q.value, load });
+    await flushMicrotasks();
+    calls[0]!.answer.resolve(['a', 'b']);
+    await res.settled();
+    q.value = { page: 2 };
+    await flushMicrotasks();
+    // Оптимистичное удаление строки, пока открывается новая страница.
+    res.mutate((prev) => (prev ?? []).filter((row) => row !== 'a'));
+    expect(calls[1]!.signal.aborted).toBe(false);
+    expect(res.state.value).toEqual({
+      status: 'ready',
+      data: ['b'],
+      error: null,
+      refreshing: true,
+    });
+    expect(res.isFetching.value).toBe(true);
+    calls[1]!.answer.resolve(['c']); // ответ на новый ключ главнее правки
+    await res.settled();
+    expect(res.state.value).toEqual({
+      status: 'ready',
+      data: ['c'],
+      error: null,
+      refreshing: false,
+    });
+    q.value = { page: 2 }; // ответ есть — равный ключ нового запроса не даёт
+    await flushMicrotasks();
+    expect(calls).toHaveLength(2);
+    res.dispose();
+  });
+
+  it.each([
+    ['вне batch', (write: () => void) => write()],
+    ['в batch', (write: () => void) => batch(write)],
+  ])(
+    'mutate в том же тике, что смена ключа (%s), запрос нового ключа не снимает',
+    async (_, run) => {
+      const q = signal({ page: 1 });
+      const { load, calls } = controlledLoad<{ page: number }, string>();
+      const res = resource({ key: () => q.value, load });
+      await flushMicrotasks();
+      calls[0]!.answer.resolve('страница 1');
+      await res.settled();
+      run(() => {
+        q.value = { page: 2 };
+        res.mutate('правка');
+      });
+      await flushMicrotasks();
+      expect(calls.map((c) => c.key)).toEqual([{ page: 1 }, { page: 2 }]);
+      expect(calls[1]!.signal.aborted).toBe(false);
+      calls[1]!.answer.resolve('страница 2');
+      await res.settled();
+      expect(res.data.value).toBe('страница 2');
+      res.dispose();
+    }
+  );
+
+  it('mutate в первой загрузке: правка видна, запрос идёт, его ответ правку заменяет', async () => {
+    const { load, calls } = controlledLoad<void, string>();
+    const res = resource({ load });
+    await flushMicrotasks();
+    expect(res.status.value).toBe('loading');
+    res.mutate('черновик');
+    expect(calls[0]!.signal.aborted).toBe(false);
+    expect(res.state.value).toEqual({
+      status: 'ready',
+      data: 'черновик',
+      error: null,
+      refreshing: true,
+    });
+    calls[0]!.answer.resolve('с сервера');
+    await res.settled();
+    expect(res.state.value).toEqual({
+      status: 'ready',
+      data: 'с сервера',
+      error: null,
+      refreshing: false,
+    });
+    res.dispose();
+  });
+
+  it('mutate в первой загрузке, затем отказ — ошибка рядом с правкой', async () => {
+    const onError = vi.fn();
+    const { load, calls } = controlledLoad<void, string>();
+    const res = resource({ load, onError });
+    await flushMicrotasks();
+    res.mutate('черновик');
+    const error = new Error('нет сети');
+    calls[0]!.answer.reject(error);
+    await res.settled();
+    expect(res.state.value).toEqual({
+      status: 'error',
+      data: 'черновик',
+      error,
+      refreshing: false,
+    });
+    expect(onError).toHaveBeenCalledWith(error);
+    res.dispose();
+  });
+
+  it('mutate до отправки первого запроса его не снимает: ключ всё равно загружается', async () => {
+    const { load, calls } = controlledLoad<void, string>();
+    const res = resource({ load });
+    res.mutate('сразу');
+    expect(res.status.value).toBe('ready');
+    expect(res.refreshing.value).toBe(true);
+    await flushMicrotasks();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.previous).toBe('сразу');
+    calls[0]!.answer.resolve('с сервера');
+    await res.settled();
+    expect(res.data.value).toBe('с сервера');
+    res.dispose();
+  });
+
+  it('abort в первой загрузке, затем mutate — правка ответом не считается, равный ключ грузится', async () => {
+    const q = signal({ page: 1 });
+    const { load, calls } = controlledLoad<{ page: number }, string>();
+    const res = resource({ key: () => q.value, load });
+    await flushMicrotasks();
+    res.abort();
+    res.mutate('черновик');
+    expect(res.state.value).toEqual({
+      status: 'ready',
+      data: 'черновик',
+      error: null,
+      refreshing: false,
+    });
+    q.value = { page: 1 };
+    expect(res.refreshing.value).toBe(true);
+    await flushMicrotasks();
+    expect(calls.map((c) => c.key)).toEqual([{ page: 1 }, { page: 1 }]);
     res.dispose();
   });
 

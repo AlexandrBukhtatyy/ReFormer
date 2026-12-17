@@ -9,14 +9,19 @@
  * как две копии разных версий, — раздваиваются модульные `WeakMap` (`derived-registry`,
  * `signal-node-registry`). Сравнение версий такой случай пропустило бы.
  *
+ * Ядро ставит этот штамп само при загрузке — в слот, который читает guard
+ * `@reformer/form-registry/guard`; вторая копия ядра на странице предупреждает в разработке.
+ * Ручной `stampRuntime('@reformer/core', CORE_RUNTIME_TOKEN)` поэтому не нужен, но и не вредит:
+ * повторный штамп того же объекта дублем не считается.
+ *
  * @see `@reformer/form-registry/guard`
  *
  * @example
  * ```ts
- * import { CORE_RUNTIME_TOKEN } from '@reformer/core';
- * import { stampRuntime } from '@reformer/form-registry/guard';
+ * import { checkRuntime } from '@reformer/form-registry/guard';
  *
- * stampRuntime('@reformer/core', CORE_RUNTIME_TOKEN);
+ * // в хосте, после загрузки ремоутов: каждая копия ядра уже поставила свой штамп
+ * const { duplicates } = checkRuntime();
  * ```
  */
 export const CORE_RUNTIME_TOKEN: object = Object.freeze({ runtime: 'reformer-core', v: 1 });

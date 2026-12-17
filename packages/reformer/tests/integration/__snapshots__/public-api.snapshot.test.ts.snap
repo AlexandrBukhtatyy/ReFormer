@@ -3,6 +3,8 @@
 exports[`public API — входы сабпатов > PA-02 · . — имена и виды экспортов 1`] = `
 {
   "ActionCheck": "тип",
+  "ArrayOfOptions": "тип",
+  "ArrayRowKey": "тип",
   "BehaviorCleanup": "тип",
   "CORE_RUNTIME_TOKEN": "объект, заморожен",
   "CompileSchemaOptions": "тип",
@@ -48,6 +50,7 @@ exports[`public API — входы сабпатов > PA-02 · . — имена 
   "ModelSignals": "тип",
   "ModelValue": "тип",
   "NodeLifecycleHooks": "тип",
+  "Opaque": "тип",
   "PathAwareSignal": "тип",
   "ResolvedSchema": "тип",
   "RuleOptions": "тип",
@@ -95,6 +98,8 @@ exports[`public API — входы сабпатов > PA-02 · . — имена 
   "isValueSignal": "функция",
   "markDerived": "функция",
   "modelOf": "функция",
+  "nullable": "функция",
+  "opaque": "функция",
   "registerSignalNode": "функция",
   "runOutsideEffect": "функция",
   "safeCallback": "функция",
@@ -102,6 +107,97 @@ exports[`public API — входы сабпатов > PA-02 · . — имена 
   "schemaSubtree": "функция",
   "unknownSchemaSelectors": "функция",
   "unmarkDerived": "функция",
+}
+`;
+
+exports[`public API — входы сабпатов > PA-02 · ./angular — имена и виды экспортов 1`] = `
+{
+  "LevelSignals": "тип",
+  "REFORMER_LANGUAGE": "объект",
+  "ReformerAppContext": "тип",
+  "ReformerAppOptions": "тип",
+  "fromCoreSignal": "функция",
+  "injectApp": "функция",
+  "injectAppLevel": "функция",
+  "injectCoreComputed": "функция",
+  "injectLevel": "функция",
+  "provideReformerApp": "функция",
+  "provideReformerLanguage": "функция",
+}
+`;
+
+exports[`public API — входы сабпатов > PA-02 · ./app — имена и виды экспортов 1`] = `
+{
+  "AppApi": "тип",
+  "AppEnv": "тип",
+  "AppEvent": "тип",
+  "AppEventSubscribe": "тип",
+  "AppFaces": "тип",
+  "AppInspection": "тип",
+  "AppLevelInspection": "тип",
+  "AppLevels": "тип",
+  "AppOptions": "тип",
+  "AppPlugin": "тип",
+  "AppSnapshot": "тип",
+  "AppState": "тип",
+  "Clock": "тип",
+  "CommandEvent": "тип",
+  "DepsMap": "тип",
+  "FaceOf": "тип",
+  "LevelContext": "тип",
+  "LevelDef": "тип",
+  "LevelError": "тип",
+  "LevelErrorCode": "тип",
+  "LevelFaces": "тип",
+  "LevelLoad": "тип",
+  "LevelSpec": "тип",
+  "ModelValueOf": "тип",
+  "Optional": "тип",
+  "PersistSignalOptions": "тип",
+  "PreparedLevel": "тип",
+  "Register": "тип",
+  "RegisteredApp": "тип",
+  "ResolvedDeps": "тип",
+  "StorageAdapter": "тип",
+  "Token": "тип",
+  "assertOwnRuntime": "функция",
+  "createApp": "функция",
+  "createLevel": "функция",
+  "decodeSnapshot": "функция",
+  "defineLevel": "функция",
+  "defineToken": "функция",
+  "encodeSnapshot": "функция",
+  "optional": "функция",
+  "persistSignal": "функция",
+  "readSnapshot": "функция",
+  "serializeSnapshot": "функция",
+  "webStorage": "функция",
+}
+`;
+
+exports[`public API — входы сабпатов > PA-02 · ./app/form — имена и виды экспортов 1`] = `
+{
+  "FormBundleLevel": "тип",
+  "formBundleLevel": "функция",
+}
+`;
+
+exports[`public API — входы сабпатов > PA-02 · ./auth — имена и виды экспортов 1`] = `
+{
+  "AuthCall": "тип",
+  "AuthHttpError": "тип",
+  "AuthLevel": "тип",
+  "AuthOptions": "тип",
+  "AuthResult": "тип",
+  "AuthSession": "тип",
+  "AuthState": "тип",
+  "AuthStatus": "тип",
+  "AuthToken": "объект, заморожен",
+  "AuthTransport": "тип",
+  "HttpAuthOptions": "тип",
+  "authLevel": "функция",
+  "createAuth": "функция",
+  "httpAuth": "функция",
 }
 `;
 
@@ -140,6 +236,16 @@ exports[`public API — входы сабпатов > PA-02 · ./behaviors — �
   "revalidateWhen": "функция",
   "syncFields": "функция",
   "transformValue": "функция",
+}
+`;
+
+exports[`public API — входы сабпатов > PA-02 · ./devtools — имена и виды экспортов 1`] = `
+{
+  "InspectedApp": "тип",
+  "InspectedLevel": "тип",
+  "ReduxDevtoolsOptions": "тип",
+  "inspectApp": "функция",
+  "reduxDevtools": "функция",
 }
 `;
 
@@ -195,11 +301,13 @@ exports[`public API — входы сабпатов > PA-02 · ./language — и
   "Language": "тип",
   "LanguageOptions": "тип",
   "LanguageTarget": "тип",
+  "LanguageToken": "объект, заморожен",
   "StorageAdapter": "тип",
   "TextDirection": "тип",
   "browserLanguage": "функция",
   "createLanguage": "функция",
   "documentLang": "функция",
+  "languageLevel": "функция",
   "textDirection": "функция",
   "webStorage": "функция",
 }
@@ -226,6 +334,8 @@ exports[`public API — входы сабпатов > PA-02 · ./locale/ru — �
 
 exports[`public API — входы сабпатов > PA-02 · ./model — имена и виды экспортов 1`] = `
 {
+  "ArrayOfOptions": "тип",
+  "ArrayRowKey": "тип",
   "Behavior": "тип",
   "BehaviorCleanup": "тип",
   "DeepPartial": "тип",
@@ -239,6 +349,7 @@ exports[`public API — входы сабпатов > PA-02 · ./model — им�
   "ModelOf": "тип",
   "ModelSignals": "тип",
   "ModelValue": "тип",
+  "Opaque": "тип",
   "PathAwareSignal": "тип",
   "ResetWhenOptionsArg": "тип",
   "Scope": "тип",
@@ -261,7 +372,10 @@ exports[`public API — входы сабпатов > PA-02 · ./model — им�
   "isValueSignal": "функция",
   "markDerived": "функция",
   "modelOf": "функция",
+  "nullable": "функция",
+  "onDeferredWriteError": "функция",
   "onScopeDispose": "функция",
+  "opaque": "функция",
   "resetWhen": "функция",
   "revalidateWhen": "функция",
   "runOutsideEffect": "функция",
@@ -276,8 +390,55 @@ exports[`public API — входы сабпатов > PA-02 · ./model — им�
 }
 `;
 
+exports[`public API — входы сабпатов > PA-02 · ./notifications — имена и виды экспортов 1`] = `
+{
+  "Notice": "тип",
+  "NoticeAction": "тип",
+  "NoticeHandle": "тип",
+  "NoticeKey": "тип",
+  "NoticeKind": "тип",
+  "NoticeMessage": "тип",
+  "NoticeOptions": "тип",
+  "NoticePromiseMessages": "тип",
+  "NoticeUpdate": "тип",
+  "Notifications": "тип",
+  "NotificationsOptions": "тип",
+  "NotificationsToken": "объект, заморожен",
+  "createNotifications": "функция",
+  "notificationsLevel": "функция",
+}
+`;
+
+exports[`public API — входы сабпатов > PA-02 · ./permissions — имена и виды экспортов 1`] = `
+{
+  "PermissionObject": "тип",
+  "PermissionRule": "тип",
+  "PermissionRules": "тип",
+  "PermissionSet": "тип",
+  "PermissionSubject": "тип",
+  "PermissionVerdict": "тип",
+  "PermissionsLevel": "тип",
+  "PermissionsOptions": "тип",
+  "PermissionsToken": "объект, заморожен",
+  "createPermissions": "функция",
+  "permissionsLevel": "функция",
+}
+`;
+
+exports[`public API — входы сабпатов > PA-02 · ./persist — имена и виды экспортов 1`] = `
+{
+  "PersistOptions": "тип",
+  "Persistence": "тип",
+  "StorageAdapter": "тип",
+  "persist": "функция",
+  "webStorage": "функция",
+}
+`;
+
 exports[`public API — входы сабпатов > PA-02 · ./react — имена и виды экспортов 1`] = `
 {
+  "AppProvider": "функция",
+  "AppProviderProps": "тип",
   "ArrayControlState": "тип",
   "FIELD_WRAPPER_ONLY_PROPS": "массив",
   "FieldAdapter": "тип",
@@ -296,12 +457,15 @@ exports[`public API — входы сабпатов > PA-02 · ./react — им�
   "I18nProvider": "функция",
   "I18nProviderProps": "тип",
   "I18nStaticProviderProps": "тип",
+  "LevelValues": "тип",
   "UseFormValidationArgs": "тип",
   "UseFormValidationResult": "тип",
   "bindFieldProps": "функция",
   "getFieldAdapter": "функция",
   "hasInlineLabel": "функция",
   "makeElementFieldHandle": "функция",
+  "useApp": "функция",
+  "useAppLevel": "функция",
   "useArrayLength": "функция",
   "useComputed": "функция",
   "useFieldHandleRef": "функция",
@@ -313,6 +477,7 @@ exports[`public API — входы сабпатов > PA-02 · ./react — им�
   "useFormValidation": "функция",
   "useI18n": "функция",
   "useIssueMessage": "функция",
+  "useLevel": "функция",
   "useLocalized": "функция",
   "useMessages": "функция",
   "useNodeHidden": "функция",
@@ -334,6 +499,7 @@ exports[`public API — входы сабпатов > PA-02 · ./render — им
   "FieldValueSource": "тип",
   "VOID_HTML_TAGS": "объект",
   "bindControlledFieldProps": "функция",
+  "controlPropsOf": "функция",
   "fieldTestId": "функция",
   "formIndexOf": "функция",
   "getFieldAdapter": "функция",
@@ -358,12 +524,44 @@ exports[`public API — входы сабпатов > PA-02 · ./resource — и
   "AsyncResourceState": "тип",
   "AsyncStatus": "тип",
   "Resource": "тип",
+  "ResourceLevel": "тип",
   "ResourceOptions": "тип",
   "asyncResourceReducer": "функция",
   "defaultToError": "функция",
   "initialAsyncResourceState": "функция",
   "rejectionMessage": "функция",
   "resource": "функция",
+  "resourceLevel": "функция",
+}
+`;
+
+exports[`public API — входы сабпатов > PA-02 · ./router — имена и виды экспортов 1`] = `
+{
+  "BindQueryOptions": "тип",
+  "Codec": "тип",
+  "Codecs": "тип",
+  "HistoryAdapter": "тип",
+  "NavigateOptions": "тип",
+  "NavigateResult": "тип",
+  "NavigationBlocker": "тип",
+  "RouteDef": "тип",
+  "RouteMatch": "тип",
+  "RouteMeta": "тип",
+  "RouteParams": "тип",
+  "RouteQuery": "тип",
+  "RouteTarget": "тип",
+  "RouterLevel": "тип",
+  "RouterLocation": "тип",
+  "RouterOptions": "тип",
+  "RouterScopeOptions": "тип",
+  "RouterState": "тип",
+  "RouterToken": "объект, заморожен",
+  "browserHistory": "функция",
+  "codecs": "объект",
+  "createRouter": "функция",
+  "hashHistory": "функция",
+  "memoryHistory": "функция",
+  "routerLevel": "функция",
 }
 `;
 
@@ -394,6 +592,7 @@ exports[`public API — входы сабпатов > PA-02 · ./table — им�
   "TableColumnFace": "тип",
   "TableCommonOptions": "тип",
   "TableFilters": "тип",
+  "TableLevel": "тип",
   "TableOptions": "тип",
   "TablePage": "тип",
   "TableQuery": "тип",
@@ -401,6 +600,7 @@ exports[`public API — входы сабпатов > PA-02 · ./table — им�
   "TableSelection": "тип",
   "TableStateBindings": "тип",
   "createTable": "функция",
+  "tableLevel": "функция",
 }
 `;
 
@@ -413,13 +613,25 @@ exports[`public API — входы сабпатов > PA-02 · ./theme — им�
   "ThemeKind": "тип",
   "ThemeOptions": "тип",
   "ThemePreference": "тип",
+  "ThemeScriptOptions": "тип",
+  "ThemeScriptStorage": "тип",
   "ThemeTarget": "тип",
   "createTheme": "функция",
   "documentTheme": "функция",
   "fixedSystemTheme": "функция",
   "isThemePreference": "функция",
   "mediaQuerySystemTheme": "функция",
+  "themeLevel": "функция",
   "webStorage": "функция",
+}
+`;
+
+exports[`public API — входы сабпатов > PA-02 · ./undo — имена и виды экспортов 1`] = `
+{
+  "Undo": "тип",
+  "UndoCoalesce": "тип",
+  "UndoOptions": "тип",
+  "createUndo": "функция",
 }
 `;
 
@@ -559,6 +771,21 @@ exports[`public API — входы сабпатов > PA-02 · ./validators/<п�
 }
 `;
 
+exports[`public API — входы сабпатов > PA-02 · ./vue — имена и виды экспортов 1`] = `
+{
+  "LevelRefs": "тип",
+  "provideApp": "функция",
+  "provideLanguage": "функция",
+  "reformerPlugin": "функция",
+  "useApp": "функция",
+  "useAppLevel": "функция",
+  "useCoreComputed": "функция",
+  "useI18n": "функция",
+  "useLevel": "функция",
+  "useSignalValue": "функция",
+}
+`;
+
 exports[`public API — входы сабпатов > PA-03: одно имя в нескольких входах — одно значение либо намеренно разные 1`] = `
 {
   "FIELD_WRAPPER_ONLY_PROPS": "./react ./render — одно значение",
@@ -578,6 +805,8 @@ exports[`public API — входы сабпатов > PA-03: одно имя в 
   "isValueSignal": ". ./model — одно значение",
   "markDerived": ". ./model — одно значение",
   "modelOf": ". ./model — одно значение",
+  "nullable": ". ./model — одно значение",
+  "opaque": ". ./model — одно значение",
   "resetWhen": "./model ./behaviors — разные значения",
   "revalidateWhen": "./model ./behaviors — разные значения",
   "runOutsideEffect": ". ./model — одно значение",
@@ -586,6 +815,10 @@ exports[`public API — входы сабпатов > PA-03: одно имя в 
   "syncFields": "./model ./behaviors — разные значения",
   "transformValue": "./model ./behaviors — разные значения",
   "unmarkDerived": ". ./model — одно значение",
-  "webStorage": "./theme ./language — одно значение",
+  "useApp": "./react ./vue — разные значения",
+  "useAppLevel": "./react ./vue — разные значения",
+  "useI18n": "./react ./vue — разные значения",
+  "useLevel": "./react ./vue — разные значения",
+  "webStorage": "./theme ./language ./app ./persist — одно значение",
 }
 `;

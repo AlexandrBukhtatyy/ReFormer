@@ -8,9 +8,24 @@ createModel<T extends object>(initial: T): FormModel<T>
 // model.get() / model.set(full) / model.patch(partial) / model.isDirty()
 // model.reset() / model.captureInitial() / model.signalAt(path)
 // model.$.field            → PathAwareSignal<FieldType>  (ручка: привязка в схеме, правиле, операторе)
-// model.$.group.value      → снимок группы/массива; в dev заморожен — правка на месте бросает
+// model.$.group.value      → снимок группы/массива со структурным шарингом: запись листа
+//   пересобирает только уровни на пути к нему, нетронутые поддеревья — те же объекты (===);
+//   в dev заморожен — правка на месте бросает; своя изменяемая копия — model.get()
 // model.arrayField         → ModelArray<Item>            (push/insertAt/removeAt/move/swap/clear/at/map/length)
 //   итерируем (for…of, spread); Object.keys — индексы; insertAt/move за концом — RangeError
+
+// Массив модели: шаблон новой строки (push() без значения) и ключ строки
+arrayOf<U>(blank: (() => U) | null, items?: readonly U[], options?: { key?: keyof U | ((row: U) => unknown) }): U[]
+// с ключом set/patch/reset/$.arr.value сверяют строки по ключу: строка с тем же ключом — тот же
+// узел (сигналы, форма строки, keyAt); без ключа строки собираются заново
+
+// Пометки места в начальном значении модели или шаблоне строки
+opaque<T extends object>(value: T): Opaque<T>
+// значение листом целиком (URL, Error, экземпляр класса): без разбора на поля, снимок и
+// сравнение — по ссылке; в объявленном типе модели — Opaque<URL>
+nullable<T extends object>(blank: (() => T) | null, value?: T | null): T | null
+// поле «группа или null»: model.user = obj | null; сигналы полей (model.$.user.name) есть, пока
+// значение не null; под-модель — modelOf(model.$.user); тип поля — обычный T | null
 
 // Сборка одним вызовом: модель, форма, уровень формы и дерево для рендера
 createForm<T extends object>({
@@ -471,6 +486,11 @@ deepEqual(first: unknown, second: unknown): boolean
 // дождаться отложенных записей поведения текущего тика (onChange, resetOnDisable);
 // undefined — ждать нечего
 deferredWritesSettled(): Promise<void> | undefined
+// сбои отложенных записей (исключение, отклонённый промис, обрыв цепочки: 1000 раундов подряд,
+// рост раунд за раундом сверх 10 000 записей или 200 000 записей после последней записи
+// приложения) — обработчику в любом режиме (без него — только dev-лог console.error); возвращает
+// отписку
+onDeferredWriteError(handler: (error: unknown) => void): () => void
 ```
 
 ```typescript

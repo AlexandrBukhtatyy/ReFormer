@@ -104,7 +104,10 @@ Project scopes (не публикуются в npm):
 - `vue-playground`, `angular-playground` — хосты одной и той же формы на Vue и Angular с китами над библиотеками компонентов (`projects/vue-playground`, `projects/angular-playground`)
 - `renderer-contract` — общий набор сценариев, который проходят рендереры React, Vue и Angular (`projects/renderer-contract`)
 - `kit-fixtures` — формы на именах каталога компонентов для тестов китов (`projects/kit-fixtures`)
-- `cross-framework-e2e` — e2e одной формы на трёх фреймворках по DOM-контракту бенчмарка (`projects/cross-framework-e2e`)
+- `app-demo` — демо приложения: одно состояние `createApp` для хостов на React, Vue и Angular (`projects/app-demo`)
+- `mfe-demo` — демо микрофронтенда: хост на React и ремоуты на Vue и Angular на одном приложении, рантайм ядра — общим модулем по import map (`projects/mfe-demo`)
+- `ssr-demo` — демо SSR: React и Vue на Vite SSR поверх общего модуля `app-demo` (`projects/ssr-demo`)
+- `cross-framework-e2e` — e2e одной формы и демо приложения на трёх фреймворках по DOM-контракту (`projects/cross-framework-e2e`)
 
 Other scopes:
 

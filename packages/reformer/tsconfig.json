@@ -11,7 +11,12 @@
     "moduleResolution": "bundler",
     "esModuleInterop": true,
     "resolveJsonModule": true,
-    "types": ["node", "vite/client", "vitest/globals"]
+    "types": ["node", "vite/client", "vitest/globals"],
+    "baseUrl": ".",
+    "paths": {
+      "@reformer/core": ["./src/index.ts"],
+      "@reformer/core/*": ["./src/*", "./src/form/*"]
+    }
   },
   "include": ["src"]
 }

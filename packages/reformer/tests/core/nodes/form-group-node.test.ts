@@ -4,15 +4,16 @@
  * `setValue` с неизвестным ключом и с целями `compute` (их пропускают: значением владеет
  * поведение), `reset(partial)` — незаданные поля возвращаются к начальным, рекурсивный
  * `clearIssues`, `getValue` без подписки, идемпотентный `dispose` (`disposeForm` из test-utils —
- * `dispose` в контракт `FormGroup` не входит).
+ * `dispose` в контракт `FormGroup` не входит). `setValue` и `reset` — одна транзакция: одно
+ * уведомление подписчикам на всю запись.
  *
  * Зонды: `disable()` → `enable()` против поля, созданного с `disabled: true`; собственные
  * замечания выключенной группы; `setValue` с `null` на месте вложенной группы.
  */
 
 import { describe, expect, it } from 'vitest';
-import { effect } from '@preact/signals-core';
-import { arrayOf, createModel } from '../../../src/model/index';
+import { effect, signal } from '@preact/signals-core';
+import { arrayOf, computeFrom, createModel } from '../../../src/model/index';
 import type { FormModel } from '../../../src/model/types';
 import { markDerived, unmarkDerived } from '../../../src/model/derived-registry';
 import { createFormFromModel } from '../../../src/form/create-form';
@@ -113,6 +114,40 @@ describe('form-group-node — setValue', () => {
     unmarkDerived(model.$.address.street);
   });
 
+  it('производный массив (computeFrom, markDerived) setValue группы не перезаписывает', () => {
+    interface Basket {
+      tags: string;
+      lines: Phone[];
+    }
+    const model = createModel<Basket>({
+      tags: 'a',
+      lines: arrayOf(() => ({ number: '' }), []),
+    });
+    const stop = computeFrom([model.$.tags], model.$.lines, (tags: string) =>
+      tags.split(',').map((number) => ({ number }))
+    );
+    const form = createFormFromModel<Basket>({
+      model,
+      schema: { children: [{ model: model.$.lines, item: phoneRow }] },
+    });
+    expect(rawNode(form.lines).derived?.()).toBe(true);
+    expect(rawNode(form).derived).toBeUndefined(); // у группы признака нет
+
+    form.setValue({ tags: 'b,c', lines: [{ number: 'x' }] });
+
+    // Массивом владеет расчёт: запись группы его пропускает, а расчёт пересчитал по новым тегам.
+    expect(model.get().lines).toEqual([{ number: 'b' }, { number: 'c' }]);
+
+    // Пометка руками на ручке массива — так же.
+    stop();
+    markDerived(model.$.lines);
+    form.setValue({ tags: 'd', lines: [] });
+    expect(model.get()).toEqual({ tags: 'd', lines: [{ number: 'b' }, { number: 'c' }] });
+    unmarkDerived(model.$.lines);
+    form.setValue({ tags: 'd', lines: [] });
+    expect(model.get().lines).toEqual([]);
+  });
+
   it('значение массива под-форм заменяет его строки', () => {
     const { model, form } = createPerson();
     const before = form.phones.at(0);
@@ -197,6 +232,79 @@ describe('form-group-node — reset(partial)', () => {
     expect(form.dirty.value).toBe(false);
     expect(form.issues.value).toEqual([]);
     expect(form.valid.value).toBe(true);
+  });
+
+  it('производный массив сброс не пишет — ни через группу, ни сам; состояние снимается', () => {
+    interface Basket {
+      tags: string;
+      lines: Phone[];
+    }
+    const model = createModel<Basket>({ tags: 'a', lines: arrayOf(() => ({ number: '' }), []) });
+    computeFrom([model.$.tags], model.$.lines, (tags: string) =>
+      tags.split(',').map((number) => ({ number }))
+    );
+    const form = createFormFromModel<Basket>({
+      model,
+      schema: { children: [{ model: model.$.lines, item: phoneRow }] },
+    });
+    form.tags.setValue('b,c');
+    const row = form.lines.at(0)!;
+    row.number.markAsTouched();
+    row.number.setIssues([{ code: 'server' }]);
+    form.lines.setIssues([{ code: 'list' }]);
+
+    form.reset({ tags: 'd', lines: [{ number: 'x' }] });
+    // Строки — из расчёта по тегам, а не из значения сброса и не из точки отсчёта модели.
+    expect(model.get()).toEqual({ tags: 'd', lines: [{ number: 'd' }] });
+
+    form.tags.setValue('e,f');
+    form.lines.at(1)!.number.markAsTouched();
+    form.lines.at(1)!.number.setIssues([{ code: 'server' }]);
+    form.lines.reset();
+    expect(model.get().lines).toEqual([{ number: 'e' }, { number: 'f' }]);
+    expect(form.lines.touched.value).toBe(false);
+    expect(form.lines.issues.value).toEqual([]);
+    expect(form.lines.dirty.value).toBe(false);
+
+    // Явное значение сброса — явный код: пишется, как у производного поля.
+    form.lines.reset([{ number: 'z' }]);
+    expect(model.get().lines).toEqual([{ number: 'z' }]);
+  });
+
+  it('производный массив: сброс снимает и dirty полей строк — форма после сброса не изменена', () => {
+    interface Basket {
+      tags: string;
+      lines: Phone[];
+    }
+    const model = createModel<Basket>({
+      tags: 'a',
+      lines: arrayOf(() => ({ number: '' }), [{ number: 'a' }]),
+    });
+    markDerived(model.$.lines);
+    const form = createFormFromModel<Basket>({
+      model,
+      schema: { children: [{ model: model.$.lines, item: phoneRow }] },
+    });
+    const number = form.lines.at(0)!.number;
+    number.setValue('edited');
+    expect(form.dirty.value).toBe(true);
+
+    form.reset();
+    // Строкой владеет поведение: значение остаётся, а состояние снято целиком.
+    expect(model.get().lines).toEqual([{ number: 'edited' }]);
+    expect(number.dirty.value).toBe(false);
+    expect(form.lines.dirty.value).toBe(false);
+    expect(form.dirty.value).toBe(false);
+    expect(model.isDirty()).toBe(false);
+
+    // Сброс самого массива — так же.
+    number.setValue('again');
+    number.markAsTouched();
+    form.lines.reset();
+    expect(number.dirty.value).toBe(false);
+    expect(number.touched.value).toBe(false);
+    expect(form.lines.dirty.value).toBe(false);
+    unmarkDerived(model.$.lines);
   });
 });
 
@@ -356,5 +464,98 @@ describe('form-group-node — ожидание проверки', () => {
     form.disable();
 
     expect(form.pending.value).toBe(false);
+  });
+});
+
+describe('form-group-node — запись и сброс одной транзакцией', () => {
+  interface Wide {
+    a: string;
+    b: string;
+    c: string;
+    d: string;
+    e: string;
+  }
+  const createWide = () => {
+    const model = createModel<Wide>({ a: '', b: '', c: '', d: '', e: '' });
+    const form = createFormFromModel<Wide>({ model });
+    const runs = { form: 0, model: 0 };
+    const stops = [
+      effect(() => {
+        void form.value.value;
+        void form.dirty.value;
+        void form.touched.value;
+        void form.issues.value;
+        runs.form++;
+      }),
+      effect(() => {
+        void model.$.value;
+        runs.model++;
+      }),
+    ];
+    runs.form = runs.model = 0;
+    return { model, form, runs, stop: () => stops.forEach((stop) => stop()) };
+  };
+  const filled: Wide = { a: '1', b: '2', c: '3', d: '4', e: '5' };
+
+  it('setValue из N полей — одно уведомление подписчикам формы и модели, а не N', () => {
+    const { model, form, runs, stop } = createWide();
+
+    form.setValue(filled);
+    stop();
+
+    expect(runs).toEqual({ form: 1, model: 1 });
+    expect(model.get()).toEqual(filled);
+    expect(form.dirty.value).toBe(true);
+  });
+
+  it('синхронный эффект модели (computeFrom) срабатывает после всей записи, а не между полями', () => {
+    const model = createModel({ first: 'Анна', last: 'Иванова' });
+    const form = createFormFromModel({ model });
+    const full = signal('');
+    const written: string[] = [];
+    const stops = [
+      computeFrom([model.$.first, model.$.last], full, (first: string, last: string) =>
+        [first, last].join(' ')
+      ),
+      effect(() => void written.push(full.value)),
+    ];
+    written.length = 0;
+
+    form.setValue({ first: 'Борис', last: 'Петров' });
+    form.reset();
+    stops.forEach((stop) => stop());
+
+    // Ни «Борис Иванова», ни «Анна Петров»: промежуточного состояния эффект не застаёт.
+    expect(written).toEqual(['Борис Петров', 'Анна Иванова']);
+  });
+
+  it('reset() — одно уведомление: значения, замечания, touched и dirty вместе', () => {
+    const { model, form, runs, stop } = createWide();
+    form.setValue(filled);
+    form.markAsTouched();
+    form.a.setIssues([{ code: 'taken' }]);
+    form.setIssues([{ code: 'server' }]);
+    runs.form = runs.model = 0;
+
+    form.reset();
+    stop();
+
+    expect(runs).toEqual({ form: 1, model: 1 });
+    expect(model.get()).toEqual({ a: '', b: '', c: '', d: '', e: '' });
+    expect({
+      dirty: form.dirty.value,
+      touched: form.touched.value,
+      issues: form.issues.value,
+    }).toEqual({ dirty: false, touched: false, issues: [] });
+  });
+
+  it('reset(values) — тоже одно уведомление', () => {
+    const { model, form, runs, stop } = createWide();
+
+    form.reset(filled);
+    stop();
+
+    expect(runs).toEqual({ form: 1, model: 1 });
+    expect(model.get()).toEqual(filled);
   });
 });

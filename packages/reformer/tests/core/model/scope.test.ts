@@ -2,7 +2,8 @@
  * Область жизни реакций модели (`createScope`) и стор приложения (`createStore`) [ReFormer-lywn.2].
  *
  * Область собирает отписки операторов модели и эффектов, созданных внутри `run`, и снимает их одним
- * `dispose()`. Поведение формы, собранной внутри области, области не принадлежит — его снимает форма.
+ * `dispose()`. Форма, собранная внутри области, принадлежит ей и снимается вместе с ней; её поведение
+ * области не принадлежит — его снимает сама форма.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +15,7 @@ import {
   createModel,
   createScope,
   createStore,
+  defineBehavior,
   getCurrentScope,
   onScopeDispose,
   shallowEqual,
@@ -21,7 +23,7 @@ import {
   watchField,
 } from '../../../src/model/index';
 import { createForm } from '../../../src/form/form-bundle';
-import { defineFormBehavior } from '../../../src/form/behaviors';
+import { compute, defineFormBehavior, onDispose } from '../../../src/form/behaviors';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -271,7 +273,110 @@ describe('createStore', () => {
     expect(() => createStore(() => Object.freeze({ a: 1 }))).toThrow(/обычный объект/);
   });
 
-  it('форма, собранная в сторе, живёт своим поведением после снятия стора', () => {
+  it('асинхронный setup в dev — ошибка, и созданное до await снято', async () => {
+    const cleanup = vi.fn();
+    const late = vi.fn();
+    const asyncSetup = async () => {
+      onScopeDispose(cleanup);
+      await Promise.resolve();
+      late();
+      return { ready: true };
+    };
+
+    expect(() => createStore(asyncSetup)).toThrow(TypeError);
+    expect(() => createStore(asyncSetup)).toThrow(/createStore: setup вернул промис/);
+    expect(cleanup).toHaveBeenCalledTimes(2);
+    await settle();
+    expect(late).toHaveBeenCalledTimes(2);
+  });
+
+  it('отказ отброшенного промиса не всплывает unhandled rejection — ошибка о промисе остаётся', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      expect(() =>
+        createStore(async () => {
+          await Promise.resolve();
+          throw new Error('поздний сбой setup');
+        })
+      ).toThrow(/createStore: setup вернул промис/);
+      expect(() =>
+        createScope().run(async () => {
+          throw new Error('сбой fn');
+        })
+      ).toThrow(/scope\.run\(fn\): fn вернула промис/);
+      // Отказ, у которого нет обработчика, Node замечает после микрозадач — ждём макрозадачу.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it('then чужого thenable бросил — сообщение о промисе не теряется', () => {
+    const hostile = {
+      then: () => {
+        throw new Error('then упал');
+      },
+    };
+
+    expect(() => createStore(() => hostile)).toThrow(/createStore: setup вернул промис/);
+    expect(() => createScope().run(() => hostile)).toThrow(/fn вернула промис/);
+  });
+
+  it('then «ленивого» thenable не вызывается: работа на нём не запускается после ошибки', () => {
+    // Построитель запроса: работа начинается, только когда у него вызвали then.
+    const lazy = { then: vi.fn() };
+
+    expect(() => createStore(() => lazy)).toThrow(/createStore: setup вернул промис/);
+    expect(() => createScope().run(() => lazy)).toThrow(/fn вернула промис/);
+    expect(lazy.then).not.toHaveBeenCalled();
+  });
+
+  it('thenable без async-функции — тоже промис', () => {
+    const thenable = { then: (resolve: (value: unknown) => void) => resolve({}) };
+    expect(() => createStore(() => thenable)).toThrow(/setup вернул промис/);
+    // Функция с `then` — тоже thenable.
+    const callable = Object.assign(() => {}, { then: () => {} });
+    expect(() => createStore(() => callable)).toThrow(/setup вернул промис/);
+  });
+
+  it('в production асинхронный setup принимается, как и прежде', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const store = createStore(async () => ({ ready: true }));
+
+    expect(typeof store.dispose).toBe('function');
+    await expect(store).resolves.toEqual({ ready: true });
+  });
+
+  it('форма, собранная в сторе, снимается вместе со стором', () => {
+    interface Loan {
+      type: 'consumer' | 'mortgage';
+      rate: number;
+    }
+    const released = vi.fn();
+    const store = createStore(() => {
+      const bundle = createForm<Loan>({
+        initial: { type: 'consumer', rate: 0 },
+        behavior: defineFormBehavior<Loan>(({ model }) => {
+          compute(model.$.rate, () => (model.type === 'consumer' ? 15.9 : 9.9));
+          onDispose(released);
+        }),
+      });
+      return { bundle };
+    });
+    const { model } = store.bundle;
+    model.type = 'mortgage';
+    expect(model.rate).toBe(9.9);
+
+    store.dispose();
+    expect(released).toHaveBeenCalledTimes(1);
+    model.type = 'consumer';
+    expect(model.rate).toBe(9.9);
+  });
+
+  it('примитив модели в поведении формы из стора снимается вместе со стором', () => {
     interface Loan {
       type: 'consumer' | 'mortgage';
       rate: number;
@@ -290,7 +395,91 @@ describe('createStore', () => {
 
     store.dispose();
     model.type = 'mortgage';
-    expect(model.rate).toBe(9.9);
+    expect(model.rate).toBe(15.9);
+  });
+
+  it('scope.run: форма, собранная внутри, снимается вместе с областью', () => {
+    const released = vi.fn();
+    const scope = createScope();
+    scope.run(() =>
+      createForm({ initial: { name: '' }, behavior: defineFormBehavior(() => onDispose(released)) })
+    );
+
+    scope.dispose();
+    expect(released).toHaveBeenCalledTimes(1);
+  });
+
+  it('форма, снятая раньше стора, уходит из его области — стор её повторно не снимает', () => {
+    const store = createStore(() => ({ bundle: createForm({ initial: { name: '' } }) }));
+    const dispose = vi.spyOn(store.bundle, 'dispose');
+
+    store.bundle.dispose();
+    store.dispose();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('форма, собранная вне области, стору не принадлежит', () => {
+    const released = vi.fn();
+    const bundle = createForm({
+      initial: { name: '' },
+      behavior: defineFormBehavior(() => onDispose(released)),
+    });
+    createStore(() => ({ bundle })).dispose();
+    expect(released).not.toHaveBeenCalled();
+
+    bundle.dispose();
+    expect(released).toHaveBeenCalledTimes(1);
+  });
+
+  it('setup стора упал после сборки формы — форма снята вместе с ним', () => {
+    const released = vi.fn();
+    expect(() =>
+      createStore(() => {
+        createForm({
+          initial: { name: '' },
+          behavior: defineFormBehavior(() => onDispose(released)),
+        });
+        throw new Error('setup');
+      })
+    ).toThrow('setup');
+    expect(released).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('scope.run — промис из fn', () => {
+  it('в dev — ошибка: реакции после await области не принадлежат', () => {
+    const scope = createScope();
+
+    expect(() => scope.run(async () => {})).toThrow(TypeError);
+    expect(() => scope.run(async () => {})).toThrow(/scope\.run\(fn\): fn вернула промис/);
+    expect(() => scope.run(() => Promise.resolve(1))).toThrow(/вернула промис/);
+  });
+
+  it('синхронный результат, null и объект без then отдаются как есть', () => {
+    const scope = createScope();
+    const plain = { then: 'не функция' };
+
+    expect(scope.run(() => 1)).toBe(1);
+    expect(scope.run(() => null)).toBeNull();
+    expect(scope.run(() => plain)).toBe(plain);
+  });
+
+  it('правило с асинхронным setup в dev не подключается: ошибка и снятая область', () => {
+    const cleanup = vi.fn();
+    const rule = defineBehavior<void>(async () => {
+      onScopeDispose(cleanup);
+      await Promise.resolve();
+    });
+
+    expect(() => rule.attach()).toThrow(/вернула промис/);
+    expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it('в production промис из fn отдаётся как есть', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const scope = createScope();
+
+    await expect(scope.run(async () => 7)).resolves.toBe(7);
   });
 });
 

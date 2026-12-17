@@ -23,7 +23,7 @@ import {
 } from '@angular/core';
 import { signal as coreSignal } from '@reformer/core/signals';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fromCoreSignal } from '../src/lib/bridge/signals';
+import { fromCoreSignal } from '@reformer/core/angular';
 import { componentIoOf, splitProps } from '../src/lib/component-io';
 import { createHtmlElement } from '../src/lib/html-element.component';
 import { mount, unmountAll } from './mount';

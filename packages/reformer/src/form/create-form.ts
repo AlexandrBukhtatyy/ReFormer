@@ -20,7 +20,7 @@ import {
   isModelContainerSignal,
   signalsProxy,
 } from '../model/model-signals-proxy';
-import { modelOf, provideArrayBlank } from '../model/model-value-proxy';
+import { handleOfModel, modelOf, provideArrayBlank } from '../model/model-value-proxy';
 import { compileSchema } from './schema/compile';
 import type { CompiledArrayNode, CompiledFieldNode, CompiledSchema } from './schema/compiled';
 import type { FormGroup } from './types/index';
@@ -70,13 +70,20 @@ const EMPTY_CONTEXT: BuildContext = { fields: new Map(), arrays: new Map() };
 
 /**
  * Строитель формы строки массива под-форм: своя форма над скомпилированной схемой строки. Ноды
- * строки — ноды той же сборки, поэтому строка регистрируется в её области.
+ * строки — ноды той же сборки, поэтому строка регистрируется в её области. Строка, построенная до
+ * запуска двухфазной сборки, не живая: её массивы запустит массив, когда запустят его.
  */
 const rowFormBuilder =
   (array: CompiledArrayNode, nodes: NodeScope) =>
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (rowModel: any): FormGroup<any> =>
-    createFormFromCompiled({ model: rowModel, compiled: array.row(rowModel), nodes, row: true });
+  (rowModel: any, live: boolean): FormGroup<any> =>
+    createFormFromCompiled({
+      model: rowModel,
+      compiled: array.row(rowModel),
+      nodes,
+      row: true,
+      staged: !live,
+    });
 
 /**
  * Строит ноды группы по дереву сигналов модели (`model.$`) и сразу заполняет реестр ручка→нода.
@@ -98,7 +105,8 @@ const rowFormBuilder =
 function buildGroupNode(
   signals: Record<string, unknown>,
   context: BuildContext,
-  nodes: NodeScope
+  nodes: NodeScope,
+  live: boolean
 ): FormGroupNode<unknown> {
   const fields = new Map<string, GroupChild>();
   const unbound: string[] = [];
@@ -119,7 +127,7 @@ function buildGroupNode(
       const array = context.arrays.get(handle as object);
       if (array) {
         const control = modelOf(handle as { peek(): unknown[] }) as ModelArrayControl<object>;
-        const node = new FormArrayNode(control, rowFormBuilder(array, nodes));
+        const node = new FormArrayNode(control, rowFormBuilder(array, nodes), live);
         fields.set(key, node as unknown as InternalFormNode);
         if (modelNode !== undefined) nodes.bind(modelNode, node);
         else nodes.register(handle as object, node);
@@ -133,7 +141,7 @@ function buildGroupNode(
 
     if (isModelContainerSignal(handle)) {
       // Группа: её узел в дереве `$` перечисляет поля как собственные ключи.
-      const node = buildGroupNode(handle as Record<string, unknown>, context, nodes);
+      const node = buildGroupNode(handle as Record<string, unknown>, context, nodes, live);
       fields.set(key, node);
       if (modelNode !== undefined) nodes.bind(modelNode, node.proxy);
       else nodes.register(handle as object, node.proxy);
@@ -154,8 +162,9 @@ function buildGroupNode(
     for (const key of Object.keys(signals)) visit(key, signals[key]);
   }
 
-  // Лист связан со своим сигналом модели в самом листе: групповой setValue сверяет цели compute с
-  // записываемым сигналом, а не с computed-обёрткой value ноды (её markDerived не помечает).
+  // Лист связан со своим сигналом модели в самом листе, массив — со своим фасадом модели: групповой
+  // setValue сверяет пометку производного с ними, а не с computed-обёрткой value ноды (её
+  // markDerived не помечает).
   return new FormGroupNode<unknown>(fields, unbound);
 }
 
@@ -258,6 +267,11 @@ export interface CreateFormFromCompiledArgs<T> extends Omit<CreateFormFromModelA
   onReset?: () => void;
   /** Форма строки массива: её корень — не корень сборки, область находит её через массив. */
   row?: boolean;
+  /**
+   * Двухфазная сборка: массивы под-форм строят строки без подписки на модель, синхронизацию
+   * запускает `rawNode(form).start()`. Поведение такой формы подключает тот, кто её запускает.
+   */
+  staged?: boolean;
 }
 
 /**
@@ -277,20 +291,24 @@ export function createFormFromCompiled<T>(args: CreateFormFromCompiledArgs<T>): 
   // Ноды строятся одним проходом по дереву `model.$`; реестр ручка→нода заполняется по ходу:
   // он нужен state-операциям поведения (enableWhen), подключению под-схем (apply, applyEach) и
   // разносу замечаний валидации. Ключ — идентичность ручки модели: сигнал листа, узел-массив (поле
-  // над массивом целиком либо массив под-форм) или узел-группа.
-  const groupNode = buildGroupNode(
-    model.$ as unknown as Record<string, unknown>,
-    context,
-    nodes
-  ) as FormGroupNode<T>;
+  // над массивом целиком либо массив под-форм) или узел-группа. Ручка — в обход фасада: поле `$`
+  // модели затенило бы `model.$`.
+  const handle = handleOfModel(model);
+  const groupNode = buildGroupNode(handle, context, nodes, !args.staged) as FormGroupNode<T>;
   const form = groupNode.proxy;
   if (args.onReset) groupNode.attachResetHook(args.onReset);
   // Корень тоже регистрируется: у формы строки массива он — ручка этой строки.
-  nodes.register(model.$ as object, form);
+  nodes.register(handle, form);
   // Корень сборки: от него область найдёт свою ноду по пути, если запись в узле модели перезапишет
   // другая сборка над той же моделью.
-  const rootModel = containerNodeOf(model.$);
-  if (!args.row && rootModel !== undefined) nodes.attachRoot(form, rootModel);
+  const rootModel = containerNodeOf(handle);
+  if (rootModel !== undefined) {
+    if (!args.row) nodes.attachRoot(form, rootModel);
+    // Снятая форма (сборка целиком или удалённая строка) освобождает узлы своей модели: запись в
+    // узле держала бы всё её дерево, а общий реестр отдавал бы её мёртвые ноды. Запись, которую
+    // заняла другая сборка, остаётся ей.
+    groupNode.attachDisposeHook(() => nodes.release(rootModel));
+  }
 
   // Декларативное поведение: запускаем ПОСЛЕ заполнения реестра (enableWhen резолвит ноды по сигналу),
   // cleanup отдаём форме — отпишется в dispose() группы.

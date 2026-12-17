@@ -28,21 +28,157 @@ const NO_REACT_PATHS = [
   'use-sync-external-store/shim',
 ].map((name) => ({ name, allowTypeImports: false, message: REACT_MESSAGE }));
 
-/** Каталоги уровней UI над моделью — модель о них не знает. */
+/**
+ * Уровни над моделью, которые не импортируют друг друга: тема, язык, таблица и уровни, каталоги
+ * которых появятся (вход, права, уведомления, маршрутизация, сохранение, отмена). Загрузка
+ * (resource) сюда не входит: она примитив, на котором стоит таблица.
+ */
+const LEVEL_PEER_DIRS = [
+  'theme',
+  'language',
+  'table',
+  'auth',
+  'permissions',
+  'notifications',
+  'router',
+  'persist',
+  'undo',
+];
+const LEVEL_PEERS = LEVEL_PEER_DIRS.flatMap((dir) => [`**/${dir}/**`, `**/${dir}`]);
+
+/**
+ * Импорт чужого уровня, кроме его токена (`../auth/token`). Регулярное выражение, а не `group` с
+ * отрицанием: в синтаксисе gitignore файл внутри исключённого каталога (`auth`) отрицанием не
+ * вернуть, и токен остался бы под запретом.
+ */
+const LEVEL_PEER_IMPORT = `^(?:\\.{1,2}/)+(?:${LEVEL_PEER_DIRS.join('|')})(?:/(?!token$).*)?$`;
+
+/**
+ * Всё над моделью — модель о них не знает: набор уровня (levels), уровни, загрузка, контейнер
+ * приложения (app) и инструменты (devtools).
+ */
 const LEVEL_DIRS = [
   '**/levels/**',
-  '**/theme/**',
-  '**/language/**',
-  '**/table/**',
+  ...LEVEL_PEERS,
   '**/resource/**',
+  '**/app/**',
+  '**/app',
+  '**/devtools/**',
 ];
+
+/**
+ * Форма над моделью: из набора уровня — только определение (`levels/define-level`, токены —
+ * `levels/token`), на нём стоит форма как уровень (`src/form/app`). Контейнер приложения, уровни,
+ * загрузку и инструменты форма не импортирует — её передают им, а не наоборот; сборка формы
+ * (`src/form` вне `app`) о форме-уровне не знает. Выражение — от любого каталога внутри
+ * `src/form`: выход наружу на эти каталоги и спуск в `./app`.
+ */
+const FORM_UPWARD = {
+  regex: `^(?:\\.{1,2}/)+(?:levels/(?!define-level$|token$)|(?:app|devtools|resource|${LEVEL_PEER_DIRS.join('|')})(?:/|$))`,
+  message:
+    'Форма стоит на модели: из набора уровня — только определение уровня (levels/define-level, ' +
+    'levels/token). Контейнер приложения, уровни, загрузку и инструменты форма не импортирует; ' +
+    'форма как уровень — в src/form/app, сборка формы о ней не знает.',
+};
 
 const NO_PLATFORMS = {
   group: ['**/platforms/**', '**/platforms'],
   message:
     'Обратная зависимость слой→платформа запрещена: model, form и i18n не знают про биндинги. ' +
-    'Платформу отдаёт единственный вход — src/react.ts (@reformer/core/react).',
+    'Платформу отдаёт её вход-мост — src/react.ts, src/vue.ts, src/angular.ts ' +
+    '(@reformer/core/react, /vue, /angular).',
 };
+
+/**
+ * Vue и Angular — как React: зависимость от фреймворка живёт только в его мосте
+ * (src/platforms/vue, src/platforms/angular). Регулярные выражения, а не `group`: в синтаксисе
+ * gitignore `vue` совпал бы с сегментом пути `../platforms/vue/…`. Типы запрещены тоже.
+ */
+const NO_VUE = {
+  regex: '^(?:vue|@vue/.+)$',
+  message:
+    'Зависимость от Vue живёт только в src/platforms/vue/** и отдаётся входом @reformer/core/vue.',
+};
+const NO_ANGULAR = {
+  regex: '^@angular/',
+  message:
+    'Зависимость от Angular живёт только в src/platforms/angular/** и отдаётся входом ' +
+    '@reformer/core/angular.',
+};
+
+/**
+ * Мосты к фреймворкам (src/platforms/<фреймворк>) и их входы (src/<фреймворк>.ts): значения
+ * рантайма ядра — только голым спецификатором входа (`@reformer/core/model`, `/app`, `/i18n`…).
+ * Относительный импорт за пределы своей платформы в dist положил бы мост в общий чанк с рантаймом,
+ * и ремоут микрофронтенда, вшивая мост, вшил бы вторую копию ядра (страж по dist —
+ * tests/model/subpath-single-runtime.test.ts). Относительно можно типы (они стираются) и общий для
+ * мостов хелпер среды `platforms/environment`. Чужой фреймворк мосту запрещён.
+ */
+const BRIDGE_MESSAGE =
+  'Мост к фреймворку берёт рантайм ядра голым спецификатором входа (@reformer/core/model, ' +
+  '/app, /i18n…), а не относительным импортом: иначе в dist мост делит чанк с рантаймом, и ремоут ' +
+  'микрофронтенда вшивает вторую копию ядра. Относительно — только типы (import type) и ' +
+  'platforms/environment.';
+/**
+ * Корень `@reformer/core` — форма целиком: мост его не импортирует, иначе ремоут без форм выносил
+ * бы общим модулем и её (страж по dist — tests/model/subpath-single-runtime.test.ts). Типы можно.
+ */
+const NO_CORE_ROOT = {
+  name: '@reformer/core',
+  allowTypeImports: true,
+  message:
+    'Мост не импортирует корень @reformer/core (форму целиком): значения — из узких входов ' +
+    '(@reformer/core/model, /app, /render…), гард ноды — по её метке вида.',
+};
+const BRIDGES = {
+  react: { paths: [NO_CORE_ROOT], patterns: [NO_VUE, NO_ANGULAR] },
+  vue: { paths: [NO_CORE_ROOT, ...NO_REACT_PATHS], patterns: [NO_ANGULAR] },
+  angular: { paths: [NO_CORE_ROOT, ...NO_REACT_PATHS], patterns: [NO_VUE] },
+};
+const BRIDGE_TESTS = ['**/*.test.ts', '**/*.test.tsx', '**/*.type-test.ts'];
+/** Глубина каталога внутри моста → сколько `../` выводят из него. */
+const BRIDGE_DEPTHS = [0, 1, 2];
+const BRIDGE_BOUNDARIES = Object.entries(BRIDGES).flatMap(([framework, foreign]) => [
+  {
+    files: [`packages/reformer/src/${framework}.ts`],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: `^\\.(?!/platforms/${framework}/)`,
+              allowTypeImports: true,
+              message: BRIDGE_MESSAGE,
+            },
+            ...foreign.patterns,
+          ],
+          paths: foreign.paths,
+        },
+      ],
+    },
+  },
+  ...BRIDGE_DEPTHS.map((depth) => ({
+    files: [`packages/reformer/src/platforms/${framework}/${'*/'.repeat(depth)}*.{ts,tsx}`],
+    ignores: BRIDGE_TESTS,
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: `^(?:\\.\\./){${depth + 1}}(?!environment$)`,
+              allowTypeImports: true,
+              message: BRIDGE_MESSAGE,
+            },
+            ...foreign.patterns,
+          ],
+          paths: foreign.paths,
+        },
+      ],
+    },
+  })),
+]);
 
 /**
  * Домены-плагины проекта-образца билдера: `.ui_builder/plugins/<домен>/{core,<плагин>}`.
@@ -268,10 +404,13 @@ export default defineConfig([
             {
               group: LEVEL_DIRS,
               message:
-                'Граница model⇏уровни: модель не знает об уровнях над ней (тема, язык, таблица, ' +
-                'загрузка). Уровни строятся на модели, обратного направления нет.',
+                'Граница model⇏уровни: модель не знает о том, что над ней: набор уровня, уровни ' +
+                '(тема, язык, таблица, загрузка, …), контейнер приложения и инструменты. Они ' +
+                'строятся на модели, обратного направления нет.',
             },
             NO_PLATFORMS,
+            NO_VUE,
+            NO_ANGULAR,
           ],
           paths: NO_REACT_PATHS,
         },
@@ -279,17 +418,52 @@ export default defineConfig([
     },
   },
 
-  // Уровни UI над моделью (src/{levels,theme,language,table,resource}): строятся на модели и
-  // сигналах, без формы, React и платформ, и не импортируют друг друга — их связывает модель
-  // приложения и defineBehavior. Таблица опирается на загрузку (resource) — это разрешено: resource
-  // не уровень UI, а примитив загрузки.
+  // Набор уровня (src/levels): строится только на модели (src/model, проверка среды
+  // src/runtime-environment) и сигналах. Ни уровней, ни их токенов, ни загрузки (resource), ни
+  // формы, локализации, контейнера и платформ — на наборе стоят уровни, а не наоборот. Запрет —
+  // регулярным выражением на любой выход из каталога, кроме модели: так под него попадают и
+  // каталоги, которых ещё нет. Каталог плоский, поэтому `../` из него — всегда выход наружу.
+  {
+    files: ['packages/reformer/src/levels/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^\\.\\./(?!model(?:/|$)|runtime-environment$)',
+              message:
+                'Набор уровня (src/levels) импортирует только модель: уровни, их токены, загрузка ' +
+                '(resource), форма, локализация, контейнер и платформы стоят над ним.',
+            },
+            NO_VUE,
+            NO_ANGULAR,
+          ],
+          paths: NO_REACT_PATHS,
+        },
+      ],
+    },
+  },
+
+  // Уровни над моделью (src/{theme,language,table,resource,auth,permissions,notifications,router,
+  // persist,undo}): строятся на модели, сигналах и наборе уровня (src/levels), без формы,
+  // React и платформ, и не импортируют друг друга — их связывает модель приложения, правила и
+  // зависимости по токенам. Чужой уровень виден только через свой `token.ts` (`../auth/token`):
+  // токен — ключ и тип лица, без реализации. Таблица опирается на загрузку (resource) — это
+  // разрешено: resource не уровень UI, а примитив загрузки. Контейнер приложения (src/app) и
+  // инструменты (src/devtools) стоят над уровнями — уровни о них не знают.
   {
     files: [
-      'packages/reformer/src/levels/**/*.ts',
       'packages/reformer/src/theme/**/*.ts',
       'packages/reformer/src/language/**/*.ts',
       'packages/reformer/src/table/**/*.ts',
       'packages/reformer/src/resource/**/*.ts',
+      'packages/reformer/src/auth/**/*.ts',
+      'packages/reformer/src/permissions/**/*.ts',
+      'packages/reformer/src/notifications/**/*.ts',
+      'packages/reformer/src/router/**/*.ts',
+      'packages/reformer/src/persist/**/*.ts',
+      'packages/reformer/src/undo/**/*.ts',
     ],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
@@ -303,12 +477,20 @@ export default defineConfig([
                 'Связь с формой — через общую модель приложения (форма и уровень пишут одни сигналы).',
             },
             {
-              group: ['**/theme/**', '**/language/**', '**/table/**'],
+              regex: LEVEL_PEER_IMPORT,
               message:
-                'Уровни не импортируют друг друга: их связывает модель приложения (привязка к полю) ' +
-                'и defineBehavior из @reformer/core/model.',
+                'Уровни не импортируют друг друга: их связывает модель приложения (привязка к полю), ' +
+                'правила и зависимости по токенам. Чужой уровень виден только через его token.ts.',
+            },
+            {
+              group: ['**/app/**', '**/app', '**/devtools/**', '**/devtools'],
+              message:
+                'Уровни не знают о контейнере приложения и инструментах: контейнер собирает уровни, ' +
+                'а не наоборот. Нужное уровню приходит через ctx (deps, env).',
             },
             NO_PLATFORMS,
+            NO_VUE,
+            NO_ANGULAR,
           ],
           paths: NO_REACT_PATHS,
         },
@@ -316,13 +498,48 @@ export default defineConfig([
     },
   },
 
-  // form-слой: без рантайма React и без обратной зависимости на платформенные биндинги.
+  // Контейнер приложения (src/app): строится на модели и наборе уровня (src/levels). Уровни,
+  // форму и платформы он не импортирует — уровни ему передаёт приложение, а привязки фреймворков
+  // стоят над ним. Инструменты отладки (src/devtools) стоят над контейнером и берут его
+  // публичный контракт (src/app) и модель — с теми же запретами: уровни, форма, платформы.
+  {
+    files: ['packages/reformer/src/app/**/*.ts', 'packages/reformer/src/devtools/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/form/**', '**/form'],
+              message:
+                'Контейнер приложения и инструменты отладки не импортируют form-слой: форма — ' +
+                'уровень, который контейнеру передаёт приложение.',
+            },
+            {
+              group: [...LEVEL_PEERS, '**/resource/**', '**/resource', '**/devtools/**'],
+              message:
+                'Контейнер приложения и инструменты отладки не импортируют уровни: их собирает ' +
+                'приложение (createApp({ levels })), а контейнер знает только набор уровня ' +
+                '(src/levels). Контейнер не знает и инструментов отладки — они стоят над ним.',
+            },
+            NO_PLATFORMS,
+            NO_VUE,
+            NO_ANGULAR,
+          ],
+          paths: NO_REACT_PATHS,
+        },
+      ],
+    },
+  },
+
+  // form-слой: без рантайма React, без обратной зависимости на платформенные биндинги и без
+  // контейнера приложения и уровней (FORM_UPWARD): форма как уровень стоит на определении уровня.
   {
     files: ['packages/reformer/src/form/**/*.ts'],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
-        { patterns: [NO_PLATFORMS], paths: NO_REACT_PATHS },
+        { patterns: [FORM_UPWARD, NO_PLATFORMS, NO_VUE, NO_ANGULAR], paths: NO_REACT_PATHS },
       ],
     },
   },
@@ -331,9 +548,9 @@ export default defineConfig([
   // поведение (state-операции). Уровень формы, отправка и поток шагов нод не касаются — им ноды
   // достаются через раннер валидации.
   //
-  // ВАЖНО: NO_PLATFORMS и NO_REACT_PATHS повторены здесь намеренно. Flat-config мержит по ключу
-  // правила, а не по элементам patterns: без них этот блок молча снял бы для своих файлов запреты
-  // блока form/** выше.
+  // ВАЖНО: FORM_UPWARD, NO_PLATFORMS и NO_REACT_PATHS повторены здесь намеренно. Flat-config мержит
+  // по ключу правила, а не по элементам patterns: без них этот блок молча снял бы для своих файлов
+  // запреты блока form/** выше.
   {
     files: [
       'packages/reformer/src/form/form-level.ts',
@@ -352,7 +569,10 @@ export default defineConfig([
                 'формы, отправка и поток нод не касаются: касание и замечания — опции раннера ' +
                 '(`runAndApply(…, { touch })`, `controller.run({ touch })`).',
             },
+            FORM_UPWARD,
             NO_PLATFORMS,
+            NO_VUE,
+            NO_ANGULAR,
           ],
           paths: NO_REACT_PATHS,
         },
@@ -381,10 +601,13 @@ export default defineConfig([
     rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
-        { patterns: [NO_PLATFORMS], paths: NO_REACT_PATHS },
+        { patterns: [NO_PLATFORMS, NO_VUE, NO_ANGULAR], paths: NO_REACT_PATHS },
       ],
     },
   },
+
+  // Мосты к фреймворкам — см. BRIDGE_BOUNDARIES.
+  ...BRIDGE_BOUNDARIES,
 
   // Границы доменов-плагинов проекта-образца билдера — см. DOMAIN_PLUGIN_BOUNDARY.
   {

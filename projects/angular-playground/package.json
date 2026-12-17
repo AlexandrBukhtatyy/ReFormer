@@ -42,6 +42,7 @@
     "@taiga-ui/kit": "5.34.0",
     "@taiga-ui/polymorpheus": "^5.0.1",
     "@taiga-ui/styles": "5.34.0",
+    "app-demo": "*",
     "libphonenumber-js": "^1.12.0",
     "rxjs": "^7.8.0",
     "tslib": "^2.8.1"

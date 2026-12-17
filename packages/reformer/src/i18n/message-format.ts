@@ -42,6 +42,9 @@
  * @module i18n/message-format
  */
 
+import { BoundedCache, LOCALE_CACHE_LIMIT } from './bounded-cache';
+import { canReadNodeEnvironment } from '../runtime-environment';
+
 /** Узел разобранного сообщения. */
 export type MessageNode =
   | { readonly kind: 'text'; readonly value: string }
@@ -86,14 +89,15 @@ const SPACE = /\p{Pattern_White_Space}/u;
 /** Конец имени аргумента или ключа ветки — как в `intl-messageformat`: пробел или символ синтаксиса. */
 const NAME_END = /[\p{White_Space}\p{Pattern_Syntax}]/u;
 
-const pluralRulesCache = new Map<string, Intl.PluralRules>();
-const numberFormatCache = new Map<string, Intl.NumberFormat>();
-const intlLocales = new Map<string, string>();
+// Кэши с границей: код языка может прийти извне, и кэш без границы рос бы с каждым новым кодом.
+const pluralRulesCache = new BoundedCache<string, Intl.PluralRules>(LOCALE_CACHE_LIMIT);
+const numberFormatCache = new BoundedCache<string, Intl.NumberFormat>(LOCALE_CACHE_LIMIT);
+const intlLocales = new BoundedCache<string, string>(LOCALE_CACHE_LIMIT);
 
 /**
  * Код языка, пригодный для `Intl`. Некорректный (не BCP 47) заменяется на `en` — с предупреждением
- * в dev, один раз на код. Код может прийти извне (язык из адресной строки), и `RangeError` из
- * `Intl` ронял бы рендер на первом же `plural`, числе или дате.
+ * в dev, один раз на код, пока код помнит кэш. Код может прийти извне (язык из адресной строки), и
+ * `RangeError` из `Intl` ронял бы рендер на первом же `plural`, числе или дате.
  *
  * @param code - Код языка локали.
  * @returns Тот же код либо `en`.
@@ -106,7 +110,7 @@ export function intlLocale(code: string): string {
       safe = code;
     } catch {
       safe = 'en';
-      if (process.env.NODE_ENV !== 'production') {
+      if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
         console.warn(
           `[@reformer/core/i18n] код языка «${code}» не BCP 47 — числа, даты и формы слов ` +
             'форматируются по en.'

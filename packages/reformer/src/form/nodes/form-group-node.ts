@@ -6,7 +6,7 @@
  * @module form/nodes/form-group-node
  */
 
-import { computed, type ReadonlySignal, type Signal } from '@preact/signals-core';
+import { batch, computed, type ReadonlySignal } from '@preact/signals-core';
 import type { ValidationIssue } from '../types/contracts';
 import type { FormGroup, FormNode } from '../types/nodes';
 import { createAggregateSignals } from '../aggregate-signals';
@@ -35,8 +35,11 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
   readonly issues: ReadonlySignal<readonly ValidationIssue[]>;
   readonly ownIssues: ReadonlySignal<readonly ValidationIssue[]>;
 
-  /** Дети по именам полей данных: ноды и ленивые листья. */
-  private readonly children: ReadonlyMap<string, GroupChild>;
+  /**
+   * Дети по именам полей данных: ноды и ленивые листья. Обходит их и двухфазная сборка
+   * (`form/app/stage-form`). @internal
+   */
+  readonly children: ReadonlyMap<string, GroupChild>;
   /** Ноды всех детей — для сводных сигналов; создаются при первом их вычислении. */
   private allNodes: readonly InternalFormNode[] | undefined;
   /** Замечания самой группы (ответ сервера на форму целиком). */
@@ -44,14 +47,11 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
   private readonly availability = createAvailability();
   /** Ожидание async-правила на ручке самой группы. */
   private readonly ownPending = createPending();
-  /**
-   * Лист → его записываемый сигнал модели: по нему `setValue` узнаёт цели `compute` (их
-   * помечает `markDerived`), а не по computed-обёртке `value` ноды.
-   */
-  private readonly leafSignals = new WeakMap<InternalFormNode, Signal<unknown>>();
   private behaviorCleanup: (() => void) | undefined;
   /** Что сделать перед сбросом — у корня сборки: вернуть живую проверку в тихую фазу. */
   private beforeReset: (() => void) | undefined;
+  /** Что сделать после снятия — у корня формы: освободить узлы модели от её нод. */
+  private afterDispose: (() => void) | undefined;
   private face: FormGroup<T> | undefined;
   /** Поля-массивы модели без ноды (схема их не привязала) — о них предупреждает прокси. */
   private readonly unbound: ReadonlySet<string>;
@@ -110,49 +110,76 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
     return result as T;
   }
 
-  /** Записываемый источник значения ребёнка: сигнал модели листа либо `value` ноды. */
-  private sourceOf(child: GroupChild): Signal<unknown> | ReadonlySignal<unknown> {
-    if (isLazyLeaf(child)) return child.signal;
-    return this.leafSignals.get(child) ?? child.value;
+  /**
+   * Производный ли ребёнок: значением владеет поведение. Лист узнаёт цель `compute` и пометку
+   * `markDerived` по своему сигналу модели (не по computed-обёртке `value` ноды), массив — по
+   * своему фасаду модели (`computeFrom`, `markDerived(model.$.<массив>)`).
+   */
+  private derivedChild(child: GroupChild): boolean {
+    return isLazyLeaf(child) ? isDerived(child.signal) : child.derived?.() === true;
   }
 
-  /** Записать значения полей; цели `compute` пропускаются — ими владеет поведение. */
+  /**
+   * Записать значения полей; производные поля и массивы (цели `compute` и `computeFrom`, пометка
+   * `markDerived`) пропускаются — ими владеет поведение. Одной
+   * транзакцией (`batch`): подписчики группы и модели узнают о записи один раз, а не на каждое поле.
+   * Синхронные эффекты модели (`copyFrom`, `computeFrom`, `watchField`) тоже срабатывают после всей
+   * записи, а не между полями: эффект над двумя полями видит оба новых значения сразу.
+   */
   setValue(value: T): void {
     // Не объект (`null` на месте вложенной группы `{…} | null`) — группа остаётся прежней, как
     // при `model.patch`: обход ключей не начинается, частичной записи нет.
     if (value === null || typeof value !== 'object') return;
-    for (const [key, fieldValue] of Object.entries(value as Record<string, unknown>)) {
-      const child = this.children.get(key);
-      if (!child) continue;
-      if (isDerived(this.sourceOf(child) as Signal<unknown>)) continue;
-      (nodeOf(child) as FormNode<unknown>).setValue(fieldValue);
-    }
+    batch(() => {
+      for (const [key, fieldValue] of Object.entries(value as Record<string, unknown>)) {
+        const child = this.children.get(key);
+        if (!child) continue;
+        if (this.derivedChild(child)) continue;
+        (nodeOf(child) as FormNode<unknown>).setValue(fieldValue);
+      }
+    });
   }
 
   /**
    * Сбросить группу: замечания группы и всех полей, `touched`, `dirty` и значения. Без аргумента —
    * к точке отсчёта модели, той же, к которой возвращает `model.reset()` (значения создания модели
    * либо последнего `captureInitial()`), — и форма после сброса не изменена.
-   * Цели `compute` значения не получают, как и в `setValue`: ими владеет поведение.
+   * Производные поля и массивы значения не получают, как и в `setValue`: ими владеет поведение.
    *
    * Корень сборки `createForm` сначала возвращает живую проверку в исходную фазу — до записи
    * значений: иначе каждая запись разбудила бы прогон `afterFirstSubmit` по сброшенной форме.
+   * Сам сброс — одна транзакция (`batch`): подписчики и синхронные эффекты модели (`copyFrom` и
+   * т.п.) видят сброшенную группу целиком, а не каждое поле по очереди.
    */
   reset(value?: T): void {
     this.beforeReset?.();
+    batch(() => {
+      this.own.clear();
+      this.children.forEach((child, key) => {
+        const next = this.derivedChild(child)
+          ? undefined
+          : (value as Record<string, unknown> | undefined)?.[key];
+        nodeOf(child).reset(next);
+      });
+    });
+  }
+
+  /** Снять состояние без записи значений: замечания, касание и `dirty` группы и детей. @internal */
+  resetState(): void {
     this.own.clear();
-    this.children.forEach((child, key) => {
-      const next = isDerived(this.sourceOf(child) as Signal<unknown>)
-        ? undefined
-        : (value as Record<string, unknown> | undefined)?.[key];
-      nodeOf(child).reset(next);
+    this.children.forEach((child) => {
+      // Лист без ноды и так в исходном состоянии.
+      const node = isLazyLeaf(child) ? child.peek() : child;
+      if (node) rawNode(node).resetState();
     });
   }
 
   /** Сброс всех полей группы к значениям создания, у целей `compute` тоже. @internal */
   resetToCreation(): void {
-    this.own.clear();
-    this.children.forEach((child) => rawNode(nodeOf(child)).resetToCreation());
+    batch(() => {
+      this.own.clear();
+      this.children.forEach((child) => rawNode(nodeOf(child)).resetToCreation());
+    });
   }
 
   markAsTouched(): void {
@@ -216,9 +243,9 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
     this.beforeReset = hook;
   }
 
-  /** Связать лист с его сигналом модели для `setValue`. @internal */
-  registerLeafSignal(node: InternalFormNode, source: Signal<unknown>): void {
-    this.leafSignals.set(node, source);
+  /** Действие после снятия группы — его задаёт сборка корню формы и строки. @internal */
+  attachDisposeHook(hook: () => void): void {
+    this.afterDispose = hook;
   }
 
   /** Снять поведение и подписки всех детей. @internal */
@@ -229,5 +256,6 @@ export class FormGroupNode<T> implements InternalFormNode<T> {
       const node = isLazyLeaf(child) ? child.peek() : child;
       node?.dispose();
     });
+    this.afterDispose?.();
   }
 }

@@ -17,13 +17,17 @@
  */
 
 import { createModel } from './create-model';
-import { arrayOf } from './model-nodes';
+import { arrayOf, nullable, opaque } from './model-nodes';
+import { modelOf } from './model-value-proxy';
 import type {
+  ArrayOfOptions,
+  ArrayRowKey,
   DeepPartial,
   FormModel,
   ModelArray,
   ModelArraySignals,
   ModelGroupSignals,
+  Opaque,
   PathAwareSignal,
 } from './types';
 
@@ -188,6 +192,34 @@ export function createModelTypeChecks(): void {
   void [quantity, title, explicit];
 }
 
+/** `arrayOf` с ключом строки: имя поля строки либо функция; массив без шаблона — `null`. */
+export function arrayKeyTypeChecks(): void {
+  interface User {
+    id: number;
+    name: string;
+  }
+  const blankUser = (): User => ({ id: 0, name: '' });
+
+  const byField = createModel({ users: arrayOf(blankUser, [], { key: 'id' }) });
+  const byFunction = createModel({ users: arrayOf(blankUser, [], { key: (user) => user.id }) });
+  const withoutBlank = createModel<{ users: User[] }>({
+    users: arrayOf<User>(null, [], { key: 'id' }),
+  });
+  createModel({ tags: arrayOf<string>(null, ['a'], { key: (tag) => tag }) });
+  // Функция получает строку без `null`: такие строки ключа не несут.
+  createModel({ users: arrayOf<User | null>(null, [null], { key: (user) => user.id }) });
+  const fieldKey: ArrayRowKey<User> = 'name';
+  const options: ArrayOfOptions<User> = { key: fieldKey };
+  const name: string = byField.users.at(0).name;
+
+  // @ts-expect-error — ключ — поле строки
+  arrayOf(blankUser, [], { key: 'email' });
+  // @ts-expect-error — у строки-примитива полей нет: ключ — функция
+  arrayOf<string>(null, [], { key: 'length' });
+
+  void [byFunction, withoutBlank, options, name];
+}
+
 /** Массив целиком (`string[]`) и поле из начального `null` (`File[] | null`, `Address | null`). */
 export function arrayValueTypeChecks(model: FormModel<Profile>): void {
   // string[]: фасад массива строк и ручка значения целиком.
@@ -233,4 +265,72 @@ export function arrayValueTypeChecks(model: FormModel<Profile>): void {
 
   void [tags, firstTag, tagValues, strictTag, spreadPhones, files, spareHandle, filesValue];
   void [filesFacade, spareCity];
+}
+
+// ---------------------------------------------------------------------------
+// Пометки `opaque` и `nullable`
+// ---------------------------------------------------------------------------
+
+class Money {
+  constructor(readonly amount: number) {}
+  format(): string {
+    return String(this.amount);
+  }
+}
+
+interface Account {
+  owner: { name: string } | null;
+  endpoint: Opaque<URL>;
+  price: Opaque<Money>;
+}
+
+// Объявленный тип: поле `nullable` — обычное `T | null`, значение `opaque` — `Opaque<T>`.
+export function markedFields(): void {
+  const model = createModel<Account>({
+    owner: nullable(() => ({ name: '' })),
+    endpoint: opaque(new URL('https://api.example.com')),
+    price: opaque(new Money(1)),
+  });
+
+  // Поле `nullable` — значение `T | null`, ручка — сигнал значения целиком.
+  const owner: { name: string } | null = model.owner;
+  // @ts-expect-error — значение бывает `null`
+  void owner.name;
+  model.owner = null;
+  model.owner = { name: 'Анна' };
+  model.$.owner.value = null;
+  // Под-модель группы — через modelOf: тип без `null`.
+  const ownerModel: FormModel<{ name: string }> = modelOf(model.$.owner);
+  const ownerName: PathAwareSignal<string> = ownerModel.$.name;
+  model.patch({ owner: { name: 'Вера' } });
+  model.patch({ owner: null });
+
+  // Значение `opaque` — лист: значение и сигнал, а не под-модель.
+  const href: string = model.endpoint.href;
+  model.endpoint = new URL('https://backup.example.com');
+  const endpointSignal: PathAwareSignal<Opaque<URL>> = model.$.endpoint;
+  const formatted: string = model.price.format();
+  // @ts-expect-error — у листа нет API под-модели
+  void model.price.get;
+  model.patch({ endpoint: new URL('https://api.example.com') });
+
+  void [owner, ownerName, href, endpointSignal, formatted];
+}
+
+// Выведенный тип: метка `opaque` приезжает из начального значения сама.
+export function inferredMarks(): void {
+  const model = createModel({
+    link: opaque(new URL('https://example.com')),
+    point: opaque([55.75, 37.61]),
+    user: nullable(() => ({ name: '', tags: [] as string[] })),
+  });
+
+  const link: URL = model.link;
+  const lat: number = model.point[0];
+  // @ts-expect-error — массив `opaque` — значение, а не фасад массива модели
+  const pointFacade: ModelArray<number> = model.point;
+  const user: { name: string; tags: string[] } | null = model.user;
+  const nullableBlank: { name: string } | null = nullable<{ name: string }>(null);
+
+  void [link, lat, user, nullableBlank, pointFacade];
 }

@@ -4,8 +4,10 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  clearedFilter,
   defaultCompare,
   defaultMatch,
+  isEmptyBoundFilter,
   isEmptyFilter,
   nextDirection,
   withSort,
@@ -71,5 +73,18 @@ describe('цикл сортировки', () => {
   it('isEmptyFilter: undefined, null и пустая строка', () => {
     expect([undefined, null, ''].every(isEmptyFilter)).toBe(true);
     expect([0, false, ' ', []].some(isEmptyFilter)).toBe(false);
+  });
+
+  it('isEmptyBoundFilter: пустые фильтры карты и пустой список', () => {
+    expect([undefined, null, '', []].every(isEmptyBoundFilter)).toBe(true);
+    expect([0, false, ' ', ['admin']].some(isEmptyBoundFilter)).toBe(false);
+  });
+
+  it('clearedFilter: строке — пустая строка, списку — пустой список, прочему — null', () => {
+    expect(clearedFilter('ив')).toBe('');
+    expect(clearedFilter('')).toBe('');
+    expect(clearedFilter(['admin'])).toEqual([]);
+    expect(clearedFilter(30)).toBeNull();
+    expect(clearedFilter(undefined)).toBeNull();
   });
 });

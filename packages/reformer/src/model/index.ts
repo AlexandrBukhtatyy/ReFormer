@@ -13,14 +13,18 @@
  * Состав (реэкспорты — из тех же файлов, что использует зонтик `.`, поэтому `.` и `/model` — один
  * module-инстанс: общий `derived`-WeakMap, единая идентичность `Signal`):
  * - **модель** — `createModel` + типы `FormModel`/`ModelArray`/… + `PathAwareSignal`;
- * - **шаблон элемента массива** — `arrayOf(blank)`: что кладёт `push()` без значения;
+ * - **массив с шаблоном и ключом строки** — `arrayOf(blank, items, { key })`: что кладёт `push()`
+ *   без значения и по какому ключу запись массива целиком сохраняет строки;
+ * - **пометки места** — `opaque(value)` (значение листом целиком, без разбора на поля) и
+ *   `nullable(blank)` (поле «группа или null»);
  * - **обход значений** — `eachLeafSignal` (листья) и `eachValueSignal` (листья и массивы целиком);
  * - **ручка → фасад** — `modelOf(model.$.<группа | массив>)`: под-модель или фасад массива;
  * - **value-операции** (реактивные правила) — `computeFrom`/`copyFrom`/`watchField`/`transformValue`/
  *   `resetWhen`/`syncFields`/`revalidateWhen`;
  * - **producer-owned флаг** — `markDerived`/`isDerived`/`unmarkDerived`;
- * - **утилиты субстрата** — `runOutsideEffect`/`safeCallback`/`safeDebouncedCallback` и
- *   `deferredWritesSettled` (дождаться отложенных записей текущего тика);
+ * - **утилиты субстрата** — `runOutsideEffect`/`safeCallback`/`safeDebouncedCallback`,
+ *   `deferredWritesSettled` (дождаться отложенных записей текущего тика) и `onDeferredWriteError`
+ *   (куда уходят сбои отложенных записей);
  * - **сравнение значений** — `deepEqual`, на нём стоят `isDirty` и сверка «модель изменилась»;
  *   `shallowEqual` — для селекторов;
  * - **область жизни и стор** — `createScope`/`getCurrentScope`/`onScopeDispose` и `createStore`:
@@ -38,9 +42,13 @@
 
 // Реактивная модель данных.
 export { createModel, eachLeafSignal, eachValueSignal } from './create-model';
-// Массив модели с шаблоном нового элемента — `push()` / «Добавить» без значения.
+// Массив модели с шаблоном нового элемента (`push()` / «Добавить» без значения) и ключом строки.
 export { arrayOf } from './model-nodes';
+// Пометки места: значение листом целиком и поле «группа или null».
+export { nullable, opaque } from './model-nodes';
 export type {
+  ArrayOfOptions,
+  ArrayRowKey,
   DeepPartial,
   FormModel,
   Model,
@@ -51,6 +59,7 @@ export type {
   ModelValue,
   ModelSignals,
   ModelApi,
+  Opaque,
   PathAwareSignal,
 } from './types';
 export { isModelContainerSignal, isValueSignal } from './model-signals-proxy';
@@ -79,6 +88,7 @@ export {
   safeCallback,
   safeDebouncedCallback,
   deferredWritesSettled,
+  onDeferredWriteError,
 } from './safe-effect';
 
 // Сравнение значений модели — то же, на котором стоят `isDirty` и сверка «модель изменилась».

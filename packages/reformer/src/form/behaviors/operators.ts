@@ -22,6 +22,7 @@ import {
 import { markDerived, unmarkDerived } from '../../model/derived-registry';
 import { abortRun } from '../../model/abort';
 import { deferredWrites } from '../../model/safe-effect';
+import { isReplaying } from '../../model/replay';
 import { availabilityWrites, enableWhen as coreEnableWhen, type AvailabilityTarget } from './node';
 import type { NodeScope } from '../signal-node-registry';
 import { assertInsideSchema, getNodes, onDispose, effect } from './context';
@@ -35,6 +36,7 @@ import {
   makeCycleGuard,
 } from './internals';
 import type { ChangeContext } from './types';
+import { canReadNodeEnvironment } from '../../runtime-environment';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -91,7 +93,8 @@ export function computeFrom<R>(
  *
  * Группы разной формы копируются как `set` группы модели: поля цели, которых нет в значении,
  * остаются прежними; в dev об этом одно предупреждение на оператор. Значение цели целиком
- * собирает `transform`.
+ * собирает `transform`. На запись гидратации приложения копирование не отвечает: снимок уже
+ * согласован.
  */
 export function copyFrom<T>(
   source: ReadonlySignal<T> | object,
@@ -117,14 +120,20 @@ export function copyFrom<T>(
   effect(() => {
     readGroup(src); // подписка на все листья источника
     writes.cancelAll();
-    if (when && !when()) return;
+    // Гидратацию пропускаем после чтения условия: подписка на его сигналы остаётся.
+    if ((when && !when()) || isReplaying()) return;
     writes.schedule(() => {
       if (when && !untracked(when)) return;
       const snapshot = untracked(() => readGroup(src)) as unknown as T;
       const value = transform ? transform(snapshot) : snapshot;
       const missing: string[] = [];
       writeGroup(dst, value as unknown as Record<string, unknown>, missing);
-      if (missing.length > 0 && !warned && process.env.NODE_ENV !== 'production') {
+      if (
+        missing.length > 0 &&
+        !warned &&
+        /* @__PURE__ */ canReadNodeEnvironment() &&
+        process.env.NODE_ENV !== 'production'
+      ) {
         warned = true;
         console.warn(
           `[@reformer/core/behaviors] copyFrom(…, "${dst.__path ?? '?'}"): в значении нет полей ` +
@@ -132,7 +141,7 @@ export function copyFrom<T>(
             'Для групп разной формы соберите значение цели целиком в `transform`.'
         );
       }
-    });
+    }, dst);
   });
   onDispose(() => writes.cancelAll());
 }
@@ -161,7 +170,8 @@ export function onChange<T>(
     abortRun(controller); // аннулируем предыдущий in-flight вызов
     controller = new AbortController();
     const { signal } = controller;
-    calls.schedule(() => cb(v, { signal }));
+    // Пишет колбэк куда угодно; в ошибке цикла участником названо поле, на которое он реагирует.
+    calls.schedule(() => cb(v, { signal }), source);
   };
 
   if (!options?.debounce) {
@@ -216,12 +226,17 @@ export function disableWhen(
  * формы, или ручка чужой модели; в dev об этом предупреждение.
  */
 function warnWithoutNode(op: string, target: object, nodes: NodeScope): void {
-  if (process.env.NODE_ENV === 'production' || nodes.get(target)) return;
-  const path = (target as { __path?: string }).__path ?? '?';
-  console.warn(
-    `[@reformer/core/behaviors] ${op}("${path}"): у поля нет ноды формы — правило ничего не ` +
-      'сделает. Поле не описано в схеме формы, либо ручка взята из другой модели.'
-  );
+  if (
+    /* @__PURE__ */ canReadNodeEnvironment() &&
+    process.env.NODE_ENV !== 'production' &&
+    !nodes.get(target)
+  ) {
+    const path = (target as { __path?: string }).__path ?? '?';
+    console.warn(
+      `[@reformer/core/behaviors] ${op}("${path}"): у поля нет ноды формы — правило ничего не ` +
+        'сделает. Поле не описано в схеме формы, либо ручка взята из другой модели.'
+    );
+  }
 }
 
 function applyAvailability(
@@ -251,7 +266,7 @@ function enableGroup(
   // форма строки массива — отдельный корень. Поиск по пути в схеме строки ничего не находил.
   const node = nodes.get(g) as AvailabilityTarget | undefined;
   if (!node) return;
-  const writes = availabilityWrites(condition, options);
+  const writes = availabilityWrites(condition, options, g);
   effect(() => {
     condition(); // подписка на сигналы условия
     writes.schedule(node);

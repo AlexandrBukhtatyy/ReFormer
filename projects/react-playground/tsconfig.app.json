@@ -53,5 +53,11 @@
     "../reformer-builder-playground/.ui_builder/plugins/reformer/core/form-inspect",
     "../reformer-builder-playground/.ui_builder/plugins/reformer/core/form-mock"
   ],
-  "exclude": ["src/mocks/_generated", "src/pages/debug/mcp-*/**"]
+  // Тесты ui-kit идут своим конфигом: их псевдоним `@/` — каталог кита, а не src playground'а.
+  "exclude": [
+    "src/mocks/_generated",
+    "src/pages/debug/mcp-*/**",
+    "../../packages/reformer-ui-kit/src/**/*.test.ts",
+    "../../packages/reformer-ui-kit/src/**/*.test.tsx"
+  ]
 }

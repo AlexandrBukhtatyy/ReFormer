@@ -6,17 +6,25 @@
  * на время `setup`. Пользовательские операторы пишутся на тех же дверях: `getScope`, `onDispose`,
  * `effect`, `defer`. Проверяется, что доступно вне схемы и внутри, что область восстанавливается
  * после вложенного прогона и после сбоя, как `effect` чистит за собой и как `defer` обращается
- * с ошибками и со снятием поведения.
+ * с ошибками и со снятием поведения. Примитивы модели (`watchField`, `computeFrom`, …), вызванные
+ * в поведении напрямую, отдают отписку стоку схемы и снимаются вместе с формой.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createModel, type FormModel } from '../../src/model/index';
+import {
+  computeFrom,
+  createModel,
+  createScope,
+  watchField,
+  type FormModel,
+} from '../../src/model/index';
 import { createFormFromModel } from '../../src/form/create-form';
 import { createForm } from '../../src/form/form-bundle';
 import {
   apply,
   applyEach,
   compute,
+  copyFrom,
   defer,
   defineFormBehavior,
   effect,
@@ -254,6 +262,135 @@ describe('context — onDispose и effect', () => {
     model.a = 5;
 
     expect(model.b).toBe(10);
+  });
+});
+
+describe('context — примитивы модели в поведении', () => {
+  it('watchField снимается вместе с формой: после снятия запись в поле колбэк не будит', () => {
+    const changes = vi.fn();
+    const bundle = createForm<Profile>({
+      model: createProfile(),
+      behavior: defineFormBehavior<Profile>(({ model: m }) => {
+        watchField(m.$.a, changes);
+      }),
+    });
+    bundle.model.a = 2;
+    expect(changes).toHaveBeenCalledTimes(1);
+
+    bundle.dispose();
+    bundle.model.a = 3;
+    expect(changes).toHaveBeenCalledTimes(1);
+  });
+
+  it('computeFrom снимается вместе с формой: цель больше не пересчитывается', () => {
+    const model = createProfile();
+    const form = createFormFromModel<Profile>({
+      model,
+      behavior: defineFormBehavior<Profile>(({ model: m }) => {
+        computeFrom([m.$.a], m.$.b, (a: number) => a * 10);
+      }),
+    });
+    expect(model.b).toBe(10);
+
+    disposeForm(form);
+    model.a = 5;
+    expect(model.b).toBe(10);
+  });
+
+  it('ручная отписка снимает примитив сразу, остальное поведение живёт до снятия формы', () => {
+    const model = createProfile();
+    const stopped = vi.fn();
+    const alive = vi.fn();
+    let stop = (): void => {};
+    const form = createFormFromModel<Profile>({
+      model,
+      behavior: defineFormBehavior<Profile>(({ model: m }) => {
+        stop = watchField(m.$.a, stopped);
+        watchField(m.$.b, alive);
+      }),
+    });
+
+    stop();
+    model.a = 2;
+    model.b = 2;
+    disposeForm(form);
+    model.b = 3;
+    expect({ stopped: stopped.mock.calls.length, alive: alive.mock.calls }).toEqual({
+      stopped: 0,
+      alive: [[2]],
+    });
+  });
+
+  it('onDispose(примитив) и оператор над примитивом не сбивают снятие остальных отписок', () => {
+    const model = createProfile();
+    const log: string[] = [];
+    const form = createFormFromModel<Profile>({
+      model,
+      behavior: defineFormBehavior<Profile>(({ model: m }) => {
+        onDispose(watchField(m.$.a, () => log.push('правка a')));
+        copyFrom(m.$.a, m.$.b);
+        onDispose(() => log.push('первая'));
+        onDispose(() => log.push('вторая'));
+      }),
+    });
+
+    disposeForm(form);
+    model.a = 7;
+    expect({ log, b: model.b }).toEqual({ log: ['первая', 'вторая'], b: 1 });
+  });
+
+  it('примитив, созданный после сборки формы, ей не принадлежит', () => {
+    const model = createProfile();
+    const form = createFormFromModel<Profile>({
+      model,
+      behavior: defineFormBehavior<Profile>(() => {}),
+    });
+    const changes = vi.fn();
+    const stop = watchField(model.$.a, changes);
+
+    disposeForm(form);
+    model.a = 2;
+    stop();
+    expect(changes).toHaveBeenCalledTimes(1);
+  });
+
+  it('внутри scope.run в поведении примитив принадлежит области, а не форме', () => {
+    const model = createProfile();
+    const scope = createScope();
+    const changes = vi.fn();
+    const form = createFormFromModel<Profile>({
+      model,
+      behavior: defineFormBehavior<Profile>(({ model: m }) => {
+        scope.run(() => watchField(m.$.a, changes));
+      }),
+    });
+
+    disposeForm(form);
+    model.a = 2;
+    scope.dispose();
+    model.a = 3;
+    expect(changes.mock.calls).toEqual([[2]]);
+  });
+
+  it('примитив из колбэка scope.effect в поведении форме не принадлежит, как и при повторах', () => {
+    const model = createProfile();
+    const scope = createScope();
+    const changes = vi.fn();
+    let stop = (): void => {};
+    const form = createFormFromModel<Profile>({
+      model,
+      behavior: defineFormBehavior<Profile>(({ model: m }) => {
+        scope.effect(() => {
+          stop = watchField(m.$.b, changes);
+        });
+      }),
+    });
+
+    disposeForm(form);
+    model.b = 2;
+    stop();
+    scope.dispose();
+    expect(changes.mock.calls).toEqual([[2]]);
   });
 });
 

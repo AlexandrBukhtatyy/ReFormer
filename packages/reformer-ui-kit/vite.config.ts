@@ -48,7 +48,6 @@ const EXTERNAL: RegExp[] = [
   /^lucide-react$/,
   // heavy recipe deps (optional peers, только свой subpath)
   /^recharts$/,
-  /^@tanstack\/react-table$/,
   /^embla-carousel-react$/,
   /^react-day-picker$/,
   /^date-fns$/,

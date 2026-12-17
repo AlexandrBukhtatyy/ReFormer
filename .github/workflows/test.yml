@@ -77,6 +77,24 @@ jobs:
         # не замечает; исключение из минимума — только с причиной и задачей beads.
         run: npm run coverage -w @reformer/core
 
+      - name: Run app-demo tests
+        # Общее приложение демо (projects/app-demo) на собранном ядре: вход, права, переводы,
+        # отмена, страница в адресе — в Node. Его же страницу хосты React, Vue и Angular рисуют
+        # по одному DOM-контракту.
+        run: npm run test -w app-demo
+
+      - name: Run mfe-demo tests
+        # Демо микрофронтенда (projects/mfe-demo): уровни ремоутов в приложении хоста, своё
+        # приложение ремоута, список входов рантайма для import map — в Node. Сам хост и ремоуты
+        # на собранных бандлах проверяет e2e в ci.yml.
+        run: npm run test -w mfe-demo
+
+      - name: Run ssr-demo tests
+        # Серверные входы демо SSR (projects/ssr-demo) на собранном ядре: приложение на запрос, 302
+        # защиты маршрута, 404, тема и язык из cookie, снимок и скрипт темы с nonce, снятие после
+        # ответа. Браузерная половина (гидратация, тема без мигания) — e2e проекта.
+        run: npm run test -w ssr-demo
+
       - name: Build @reformer/cdk
         run: npm run build -w @reformer/cdk
 
@@ -332,6 +350,7 @@ jobs:
         # exports не объявлен → при strict exports недоступен, даже лёжа в тарболе.
         # Так после «split date validator into atomic validators» остался мёртвый
         # ./validators/date, а 7 собранных date-валидаторов были недостижимы.
+        # Заодно: входы ядра без React его не тянут, а вход с React начинается с 'use client'.
         # Идёт после всех build-шагов: проверяются dist/ всех packages/*.
         run: npm run check:exports-dist
 
@@ -348,7 +367,9 @@ jobs:
         # он работает: бандлер подставляет значение. Но пакет, загруженный как ГОЛЫЙ ESM
         # (import map, web-component, Module Federation без прогона через define), получает
         # `ReferenceError: process is not defined` — падение не там, где ошибка, и не с тем
-        # сообщением. Проверка узкая: только пакеты, обязанные работать без сборщика.
+        # сообщением. Проверка узкая: только пакеты, обязанные работать без сборщика. Ядро
+        # читает NODE_ENV намеренно, после проверки среды, — его dist импортируется в Node без
+        # `process`, и на нём проходит сценарий модели и формы.
         run: npm run check:no-node-globals
 
       - name: ajv isolation

@@ -89,9 +89,9 @@ export function fieldTestId(explicit: unknown, path: string): string | undefined
  * адаптера либо статика `reformerNeedsControl` компонента.
  */
 export function needsControl(adapter: FieldAdapter | undefined, component: unknown): boolean {
-  if (adapter?.passControl === true) return true;
-  if (component == null || (typeof component !== 'function' && typeof component !== 'object')) {
-    return false;
-  }
-  return (component as { reformerNeedsControl?: unknown }).reformerNeedsControl === true;
+  return (
+    adapter?.passControl === true ||
+    (component as { reformerNeedsControl?: unknown } | null | undefined)?.reformerNeedsControl ===
+      true
+  );
 }

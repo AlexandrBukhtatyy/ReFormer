@@ -9,7 +9,7 @@ import { DestroyRef, inject, type Signal } from '@angular/core';
 import type { FormControl, ValidationIssue } from '@reformer/core';
 import { resolveIssueMessage } from '@reformer/core/i18n';
 import { primaryIssue } from '@reformer/core/render';
-import { fromCoreSignal } from '../bridge/signals';
+import { fromCoreSignal } from '@reformer/core/angular';
 import { ISSUE_MESSAGES, REFORMER_I18N } from '../context';
 
 /** Состояние поля сигналами Angular. Подписка на сигнал ноды заводится при первом чтении. */
