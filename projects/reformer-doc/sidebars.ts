@@ -30,13 +30,27 @@ function apiSections(base: string) {
 }
 
 // Входы ядра, которые typedoc выводит отдельными модулями (см. `entryPoints` в
-// docusaurus.config.ts): корень и `react` слиты в плоский справочник, остальные — здесь.
+// docusaurus.config.ts): корень и мосты `react`, `vue`, `angular` слиты в плоский справочник,
+// остальные — здесь, по слоям: форма, модель и приложение, уровни, инструменты.
 const API_MODULES = [
   ['@reformer/core/validation', 'form/validation'],
   ['@reformer/core/validators', 'form/validators'],
   ['@reformer/core/behaviors', 'form/behaviors'],
-  ['@reformer/core/model', 'model'],
   ['@reformer/core/i18n', 'i18n'],
+  ['@reformer/core/model', 'model'],
+  ['@reformer/core/app', 'app'],
+  ['@reformer/core/app/form', 'app/form'],
+  ['@reformer/core/theme', 'theme'],
+  ['@reformer/core/language', 'language'],
+  ['@reformer/core/table', 'table'],
+  ['@reformer/core/resource', 'resource'],
+  ['@reformer/core/auth', 'auth'],
+  ['@reformer/core/permissions', 'permissions'],
+  ['@reformer/core/notifications', 'notifications'],
+  ['@reformer/core/router', 'router'],
+  ['@reformer/core/persist', 'persist'],
+  ['@reformer/core/undo', 'undo'],
+  ['@reformer/core/devtools', 'devtools'],
 ] as const;
 
 const apiModules = API_MODULES.filter(([, dir]) =>
