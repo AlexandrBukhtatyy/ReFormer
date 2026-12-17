@@ -27,6 +27,7 @@ import {
   type ThemeOptions,
   type ThemePreference,
 } from '../../src/theme/index';
+import { createApp } from '../../src/app/index';
 import { deferred } from '../test-utils/async';
 
 beforeEach(() => {
@@ -415,6 +416,38 @@ describe('themeLevel — inlineScript()', () => {
     vi.stubGlobal('matchMedia', undefined);
     runScript(scriptOf({}));
     expect(document.documentElement.style.colorScheme).toBe('light');
+  });
+
+  it('приложение со storageKey: скрипт читает тот ключ, что пишет уровень, — с префиксом', async () => {
+    const system = fixedSystemTheme('light');
+    const root = document.documentElement;
+    const shop = createApp({
+      env: { storage: webStorage() },
+      storageKey: 'shop',
+      levels: () => ({ theme: themeLevel({ initial: 'light', system }) }),
+    });
+    await shop.ready;
+    shop.theme.set('dark');
+    expect(localStorage.getItem('shop:reformer.theme')).toBe('"dark"');
+    expect(localStorage.getItem('reformer.theme')).toBeNull();
+    const script = shop.theme.inlineScript();
+    expect(script).toContain('"shop:reformer.theme"');
+    runScript(script);
+    expect(root.classList.contains('dark')).toBe(true);
+
+    // Дочернее приложение над хранилищем родителя — префиксы обоих, от исходного хранилища.
+    const billing = createApp({
+      parent: shop,
+      storageKey: 'billing',
+      levels: () => ({ theme: themeLevel({ storageKey: 'ui.theme', system }) }),
+    });
+    expect(billing.theme.inlineScript()).toContain('"shop:billing:ui.theme"');
+    // Cookie читается по тому же полному имени.
+    stubCookie('shop:reformer.theme=light');
+    runScript(shop.theme.inlineScript({ storage: 'cookie' }));
+    expect(root.classList.contains('dark')).toBe(false);
+    billing.dispose();
+    shop.dispose();
   });
 
   it('ключ с </script> не закрывает тег, но читается тем же', () => {

@@ -152,6 +152,35 @@ function defaultStorage(): Storage | null {
   }
 }
 
+// ─── Хранилище приложения со storageKey ─────────────────────────────────────────────────────
+
+/**
+ * Хранилище приложения → исходное хранилище окружения и полный префикс ключей в нём: ключ `k`
+ * хранилища приложения со `storageKey` — это `${storageKey}:k` исходного. Заполняет `createApp`, и
+ * в production тоже: по нему дочернее приложение над хранилищем родителя считает префикс от
+ * исходного хранилища, а скрипт против мигания темы читает тот ключ, что пишет уровень.
+ *
+ * @internal
+ */
+export const storageRoots = new WeakMap<
+  StorageAdapter,
+  { readonly root: StorageAdapter; readonly prefix: string }
+>();
+
+/**
+ * Ключ в исходном хранилище: у хранилища приложения со `storageKey` — с его префиксом, у
+ * остальных — сам ключ.
+ *
+ * @param storage - Хранилище, в которое пишет уровень.
+ * @param key - Ключ в нём.
+ * @returns Ключ, под которым значение лежит в исходном хранилище (`localStorage`, cookie).
+ *
+ * @internal
+ */
+export function rootStorageKey(storage: StorageAdapter, key: string): string {
+  return (storageRoots.get(storage)?.prefix ?? '') + key;
+}
+
 // ─── Учёт ключей (режим разработки) ─────────────────────────────────────────────────────────
 
 /** Физическая область хранения адаптера и префикс его ключей в ней. */

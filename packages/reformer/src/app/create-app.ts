@@ -28,7 +28,7 @@ import { attachDispose, defineLevel, type LevelSpec } from '../levels/define-lev
 import { resolveEnv, type AppEnv } from '../levels/env';
 import { hydrateLevel, levelReady, settleLevel, snapshotLevel } from '../levels/host';
 import { reportListenerError } from '../levels/report-error';
-import { registerStorageView, type StorageAdapter } from '../levels/storage';
+import { registerStorageView, storageRoots, type StorageAdapter } from '../levels/storage';
 import { tokenOf, type DepsMap } from '../levels/token';
 import { commandTracer } from '../levels/trace';
 import { assertOwnRuntime, checkOptionsRuntime, markOwn } from './runtime-check';
@@ -99,18 +99,11 @@ interface Entry {
 }
 
 /**
- * Хранилище приложения → исходное хранилище окружения и полный префикс ключей в нём. По нему
- * дочернее приложение, взявшее хранилище родителя, знает, какие ключи исходного хранилища пишет.
- */
-const storageRoots = new WeakMap<
-  StorageAdapter,
-  { readonly root: StorageAdapter; readonly prefix: string }
->();
-
-/**
  * Хранилище приложения: ключи с префиксом `storageKey` в исходном хранилище окружения. Без
- * `storageKey` — само исходное хранилище. Учёт ключей (два живых сохранения в одном ключе) ведёт
- * общий хаб хранилищ: в режиме разработки обёртка объявляется ему видом исходного хранилища.
+ * `storageKey` — само исходное хранилище. Обёртка записывается в `storageRoots` (общий чанк
+ * хранилищ): по нему дочернее приложение считает префикс от исходного хранилища, а скрипт против
+ * мигания темы — ключ выбора. Учёт ключей (два живых сохранения в одном ключе) ведёт общий хаб
+ * хранилищ: в режиме разработки обёртка объявляется ему видом исходного хранилища.
  */
 function appStorage(
   storage: StorageAdapter | null | undefined,

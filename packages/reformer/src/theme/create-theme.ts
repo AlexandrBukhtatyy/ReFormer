@@ -11,7 +11,7 @@
 import { computed, type ReadonlySignal, type Signal } from '@preact/signals-core';
 import { createLevel, defineLevel } from '../levels/define-level';
 import { persistSignal } from '../levels/persist-signal';
-import type { StorageAdapter } from '../levels/storage';
+import { rootStorageKey, type StorageAdapter } from '../levels/storage';
 import {
   documentTheme,
   isThemePreference,
@@ -83,7 +83,8 @@ export interface Theme {
    * Код скрипта против мигания для `<head>` (без тега `<script>`): до первой отрисовки ставит на
    * `<html>` маркер действующей темы — сохранённый выбор, а без него выбор уровня на момент
    * вызова; «как в системе» — по `prefers-color-scheme`. Ключ хранилища, маркер и `color-scheme` —
-   * из опций уровня. Безопасен для вставки в `<script>`: `</script>` в ключе экранирован.
+   * из опций уровня; в приложении со `storageKey` ключ — с его префиксом (`shop:reformer.theme`),
+   * как его пишет уровень. Безопасен для вставки в `<script>`: `</script>` в ключе экранирован.
    *
    * @param options - Где скрипт читает сохранённый выбор.
    * @returns Код скрипта.
@@ -173,10 +174,12 @@ export const themeLevel = defineLevel({
       }),
       inlineScript(scriptOptions = {}) {
         // По умолчанию скрипт читает хранилище, только если уровень помнит выбор: иначе скрипт
-        // поставил бы сохранённую когда-то тему, а уровень на старте — свою.
+        // поставил бы сохранённую когда-то тему, а уровень на старте — свою. Ключ — в исходном
+        // хранилище страницы: у хранилища приложения со storageKey — с префиксом, как его пишет
+        // уровень (`shop:reformer.theme`).
         const storage = options.storage !== undefined ? options.storage : ctx.env.storage;
         return themeScript({
-          key: storageKey,
+          key: storage ? rootStorageKey(storage, storageKey) : storageKey,
           storage:
             scriptOptions.storage !== undefined ? scriptOptions.storage : storage && 'localStorage',
           fallback: preference.peek(),

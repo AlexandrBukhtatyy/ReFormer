@@ -105,6 +105,8 @@ export function Head({ nonce }: { nonce: string }) {
 
 - Скрипт читает сохранённый выбор там же, где его пишет уровень: по умолчанию `localStorage` (если
   уровень помнит выбор), без хранилища — выбор уровня на момент вызова (`initial` или поле модели).
+  В приложении со `storageKey` ключ — с префиксом приложения (`shop:reformer.theme`), как его
+  пишет уровень.
 - **SSR с хранилищем на cookie** — `theme.inlineScript({ storage: 'cookie' })`: скрипт читает cookie
   с именем `storageKey`, значение в JSON или строкой (`theme=dark`, `theme=%22dark%22`). Cookie
   приходит и серверу с запросом, а `localStorage` ему не виден.
