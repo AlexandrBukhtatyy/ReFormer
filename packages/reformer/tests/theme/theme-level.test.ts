@@ -442,7 +442,13 @@ describe('themeLevel — inlineScript()', () => {
       levels: () => ({ theme: themeLevel({ storageKey: 'ui.theme', system }) }),
     });
     expect(billing.theme.inlineScript()).toContain('"shop:billing:ui.theme"');
-    // Cookie читается по тому же полному имени.
+    // Cookie — по тому же полному имени: закодированному, как пишет хранилище на cookie
+    // (двоеточие в имени cookie недопустимо), или как есть.
+    stubCookie('a=1; shop%3Areformer.theme=%22light%22');
+    runScript(shop.theme.inlineScript({ storage: 'cookie' }));
+    expect(root.classList.contains('dark')).toBe(false);
+    // Выбор уровня — dark: светлая тема видна, только если cookie нашлась.
+    root.classList.add('dark');
     stubCookie('shop:reformer.theme=light');
     runScript(shop.theme.inlineScript({ storage: 'cookie' }));
     expect(root.classList.contains('dark')).toBe(false);

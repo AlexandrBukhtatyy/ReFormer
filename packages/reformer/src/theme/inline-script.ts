@@ -17,8 +17,10 @@ import type { ThemePreference } from './adapters';
  *
  * - `'localStorage'`, `'sessionStorage'` — Web Storage, значение в JSON (как пишет `webStorage`).
  * - `'cookie'` — cookie с именем ключа хранилища: значение в JSON или строкой, закодированное
- *   `encodeURIComponent` или нет (`theme=dark`, `theme=%22dark%22`). Для SSR: сервер и клиент
- *   читают выбор из одного места.
+ *   `encodeURIComponent` или нет (`theme=dark`, `theme=%22dark%22`). Имя — закодированное
+ *   `encodeURIComponent` (у приложения со `storageKey` двоеточие префикса в имени cookie
+ *   недопустимо: `shop%3Areformer.theme`), иначе — как есть. Для SSR: сервер и клиент читают выбор
+ *   из одного места.
  * - `null` — ничего не читать: действует выбор уровня на момент вызова.
  *
  * @group Theme
@@ -73,8 +75,9 @@ export function themeScript(config: ThemeScriptConfig): string {
   const choice = storage
     ? `var k=${literal(config.key)},p;` +
       (storage === 'cookie'
-        ? 'try{var c="; "+document.cookie,i=c.indexOf("; "+k+"=");if(i>=0){' +
-          'p=decodeURIComponent(c.slice(i+k.length+3).split(";")[0]);p=JSON.parse(p)}}catch(e){}'
+        ? 'try{var c="; "+document.cookie,n=encodeURIComponent(k),i=c.indexOf("; "+n+"=");' +
+          'if(i<0)i=c.indexOf("; "+(n=k)+"=");if(i>=0){' +
+          'p=decodeURIComponent(c.slice(i+n.length+3).split(";")[0]);p=JSON.parse(p)}}catch(e){}'
         : `try{p=JSON.parse(${storage}.getItem(k))}catch(e){}`) +
       `if(p!=="light"&&p!=="dark"&&p!=="system")p="${fallback}";`
     : `var p="${fallback}";`;
