@@ -1,7 +1,7 @@
 # ReFormer CORE - LLM Integration Guide
 # AUTO-GENERATED. Edit docs/llms/*.md or JSDoc in src/ and run npm run generate:llms.
 
-> Reactive form state management on signals: a UI-agnostic core with React bindings in @reformer/core/react
+> Application state on signals: a model and levels over it (forms, tables, theme, language, auth, router) assembled by createApp; a UI-agnostic core with React, Vue and Angular bindings
 > Package: @reformer/core  •  Version: 6.0.0
 
 ## Table of Contents

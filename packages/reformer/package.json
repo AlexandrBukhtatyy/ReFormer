@@ -1,7 +1,7 @@
 {
   "name": "@reformer/core",
   "version": "6.0.0",
-  "description": "Reactive form state management on signals: a UI-agnostic core with React bindings in @reformer/core/react",
+  "description": "Application state on signals: a model and levels over it (forms, tables, theme, language, auth, router) assembled by createApp; a UI-agnostic core with React, Vue and Angular bindings",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

@@ -4,13 +4,17 @@
 [![npm downloads](https://img.shields.io/npm/dm/@reformer/core.svg)](https://www.npmjs.com/package/@reformer/core)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-Reactive form state on signals. The root entry is UI-agnostic (works on a server and in tests);
-React bindings live in `@reformer/core/react`.
+Application state on signals. The **model** holds the values; everything else is a **level** over
+it — a proxy with its own state and commands but no copies of the values: a form, a table, the
+theme, the language, sign-in, permissions, notifications, the router or a level of your own.
+`createApp` (`@reformer/core/app`) assembles the model and the levels with dependency injection, a
+shared lifecycle and a snapshot for SSR and devtools. The core is UI-agnostic (works on a server and
+in tests); bindings live in `@reformer/core/react`, `@reformer/core/vue` and `@reformer/core/angular`.
 
-A form is four parts bound to the model's handles (`model.$.<field>`): the **model** (values),
-the **form schema** (a tree of nodes), the **validation** (rules over the model, separate from
-the schema) and the **behavior** (computed values, links between fields). `createForm` assembles
-them in one call.
+A form is the richest of these levels: four parts bound to the model's handles (`model.$.<field>`):
+the **model** (values), the **form schema** (a tree of nodes), the **validation** (rules over the
+model, separate from the schema) and the **behavior** (computed values, links between fields).
+`createForm` assembles them in one call — on its own or over a part of the application model.
 
 [![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz_small.svg)](https://stackblitz.com/~/github.com/AlexandrBukhtatyy/ReFormer/tree/main/projects/react-playground?file=projects/react-playground/src/App.tsx)
 
@@ -122,6 +126,9 @@ Issue texts come from the locale (`I18nProvider`) and a form dictionary
   [validation](https://alexandrbukhtatyy.github.io/ReFormer/docs/validation/overview),
   [behaviors](https://alexandrbukhtatyy.github.io/ReFormer/docs/behaviors/overview),
   [the model as an app store](https://alexandrbukhtatyy.github.io/ReFormer/docs/core-concepts/app-store),
+  [the application: `createApp`](https://alexandrbukhtatyy.github.io/ReFormer/docs/app),
+  [SSR](https://alexandrbukhtatyy.github.io/ReFormer/docs/app/ssr),
+  [microfrontends](https://alexandrbukhtatyy.github.io/ReFormer/docs/app/microfrontends),
   [API reference](https://alexandrbukhtatyy.github.io/ReFormer/docs/api)
 - Recipes for AI assistants: [`docs/llms`](./docs/llms) (start with
   [`39-overview.md`](./docs/llms/39-overview.md)); they ship in the package together with `llms.txt`
