@@ -7,7 +7,7 @@
  *   зовут их из обработчиков и только рисуют.
  * - `exposeApp(app)` — `window.__app` для e2e; `pageBase(pathname)` — база истории страницы хоста.
  */
-export { createDemoApp } from './app';
+export { createDemoApp, demoLocaleLoader } from './app';
 export type { DemoApp, DemoAppOptions } from './app';
 export { DemoAuthError, demoAuthTransport } from './auth-transport';
 export type { DemoAuthOptions, DemoSession } from './auth-transport';

@@ -15,7 +15,7 @@ import {
 } from '@reformer/core/app';
 import { authLevel } from '@reformer/core/auth';
 import { reduxDevtools } from '@reformer/core/devtools';
-import { createLocaleLoader, type LocaleSource } from '@reformer/core/i18n';
+import { createLocaleLoader, type LocaleLoader, type LocaleSource } from '@reformer/core/i18n';
 import { LanguageToken, languageLevel } from '@reformer/core/language';
 import { arrayOf, nullable } from '@reformer/core/model';
 import { notificationsLevel } from '@reformer/core/notifications';
@@ -72,6 +72,13 @@ export interface DemoAppOptions {
   readonly authChannel?: string | null;
   /** Источники словарей ниже словарей демо: подписи кита компонентов хоста. */
   readonly locales?: readonly LocaleSource[];
+  /**
+   * Загрузчик словарей — {@link demoLocaleLoader}; с ним `locales` не читаются: источники хоста —
+   * в самом загрузчике. Нужен клиенту SSR: словарь языка сервера грузится до сборки приложения
+   * (`await load.preload(lang)`), и первый рендер гидратации совпадает с HTML сервера. По умолчанию
+   * — свой загрузчик приложения над `locales`.
+   */
+  readonly load?: LocaleLoader;
   /** Плагин Redux DevTools. Хост включает его в режиме разработки. */
   readonly devtools?: boolean;
   /** Свои плагины приложения. */
@@ -80,6 +87,30 @@ export interface DemoAppOptions {
   readonly storageKey?: string;
   /** Старт: `auto` (по умолчанию) — сразу на клиенте без снимка, `manual` — `app.start()`. */
   readonly start?: 'auto' | 'manual';
+}
+
+/**
+ * Загрузчик словарей демо: словари модуля (`DEMO_MESSAGES`) поверх источников хоста.
+ *
+ * Свой загрузчик нужен, когда словарь должен лежать в кэше до сборки приложения, — на клиенте SSR.
+ * Уровень языка показывает локаль из кэша загрузчика сразу, а без неё первый рендер гидратации
+ * разошёлся бы с HTML сервера: ключи вместо текстов, коллация таблицы другого языка.
+ *
+ * @param locales - Источники ниже словарей демо: подписи кита компонентов хоста.
+ * @returns Загрузчик для опции `load` {@link createDemoApp}.
+ *
+ * @example
+ * ```typescript
+ * import { readSnapshot } from '@reformer/core/app';
+ * import { createDemoApp, demoLocaleLoader } from 'app-demo';
+ *
+ * const load = demoLocaleLoader();
+ * await load.preload(document.documentElement.lang); // язык, с которым страницу отдал сервер
+ * const app = createDemoApp({ initialState: readSnapshot(), load });
+ * ```
+ */
+export function demoLocaleLoader(locales: readonly LocaleSource[] = []): LocaleLoader {
+  return createLocaleLoader([...locales, (code) => DEMO_MESSAGES[code as DemoLanguage] ?? null]);
 }
 
 /** Пустая строка справочника — шаблон `push()`. */
@@ -114,10 +145,7 @@ export function createDemoApp(options: DemoAppOptions = {}) {
   const storageKey = options.storageKey ?? DEFAULT_STORAGE_KEY;
   const storage = options.storage ?? null;
   // Словари демо — поверх источников хоста (подписи кита).
-  const load = createLocaleLoader([
-    ...(options.locales ?? []),
-    (code) => DEMO_MESSAGES[code as DemoLanguage] ?? null,
-  ]);
+  const load = options.load ?? demoLocaleLoader(options.locales);
   const plugins: AppPlugin[] = [...(options.plugins ?? [])];
   if (options.devtools) plugins.unshift(reduxDevtools({ name: storageKey }));
 

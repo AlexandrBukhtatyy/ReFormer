@@ -7,6 +7,7 @@ import { readSnapshot, serializeSnapshot } from '@reformer/core/app';
 import {
   DemoAuthError,
   deleteUser,
+  demoLocaleLoader,
   editUser,
   findUser,
   login,
@@ -387,6 +388,38 @@ describe('сервер и гидратация', () => {
     stop();
     // Без DOM снимок со страницы не читается.
     expect(readSnapshot()).toBeUndefined();
+  });
+
+  it('словарь загружен до сборки клиента — первый рендер на языке и в порядке сервера', async () => {
+    const server = makeApp('/users', {
+      env: { ssr: true },
+      storage: signedIn(),
+      settings: { lang: 'en' },
+    }).app;
+    await server.settled({ timeout: 1000 });
+    const snapshot = server.snapshot({ for: 'ssr' });
+
+    // Без загрузчика словарь клиент грузит только при старте: до него — ключи и чужая коллация.
+    const cold = makeApp('/users', { initialState: snapshot, storage: signedIn() }).app;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(cold.language.t('users.title')).toBe('users.title');
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+
+    const load = demoLocaleLoader();
+    await load.preload(server.language.code.value);
+    const client = makeApp('/users', { initialState: snapshot, storage: signedIn(), load }).app;
+    expect(client.inspect().status).toBe('idle');
+    expect(client.language.t('users.title')).toBe(server.language.t('users.title'));
+    expect(client.language.t('users.title')).toBe('Users');
+    expect(names(client)).toEqual(names(server));
+  });
+
+  it('загрузчик со своими источниками — словари демо поверх них', async () => {
+    const load = demoLocaleLoader([() => ({ 'kit.close': 'Close', 'app.title': 'Host title' })]);
+    const locale = await load.preload('en');
+    expect(locale.messages['kit.close']).toBe('Close');
+    expect(locale.messages['app.title']).toBe('App demo');
   });
 });
 

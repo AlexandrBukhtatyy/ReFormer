@@ -67,6 +67,21 @@ exposeApp(app); // window.__app: e2e ждёт await window.__app.settled()
 том же проекте есть страница со своим приложением, её тип задаётся явно — `useApp<OtherApp>()`,
 `injectApp<OtherApp>()`: без параметра привязка молча вернёт тип демо.
 
+## Клиент SSR
+
+Клиент со снимком сервера стартует только после монтирования, а уровень языка грузит словарь при
+старте. Чтобы первый рендер гидратации совпал с HTML сервера (тексты, порядок строк таблицы),
+словарь грузится до сборки приложения — своим загрузчиком `demoLocaleLoader` в опции `load`:
+
+```typescript
+const load = demoLocaleLoader();
+await load.preload(document.documentElement.lang); // язык, с которым страницу отдал сервер
+const app = createDemoApp({ initialState: readSnapshot(), load, storage, history });
+```
+
+Полный цикл (сервер на запрос, хранилище на cookie, 302 и 404) —
+[ssr-demo](../ssr-demo/README.md).
+
 ## Тесты
 
 ```bash
