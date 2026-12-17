@@ -35,7 +35,9 @@ test('1. вход в хосте виден обоим ремоутам, выхо
   await page.getByTestId('report-link-2').click();
   await expect(page.getByTestId('btn-generate')).toBeVisible();
 
+  // Выход на /reports/2: раздел закрыт маршрутом хоста — его защита уводит на вход с next.
   await page.getByTestId('btn-logout').click();
+  await expect(page).toHaveURL('/login?next=%2Freports%2F2');
   await expect(page.getByTestId('billing-locked')).toBeVisible();
   await expect(page.getByTestId('reports-locked')).toBeVisible();
   await expect(page.getByTestId('billing-list')).toHaveCount(0);
@@ -290,4 +292,20 @@ test('7. в Angular-ремоуте нет zone.js', async ({ page }) => {
   }));
   expect(zone).toEqual({ zone: false, symbols: [], nativePromise: true, nativeTimeout: true });
   expect([...requests.keys()].filter((path) => /zone/i.test(path))).toEqual([]);
+});
+
+test('8. раздел ремоута без входа: хост уводит на вход с next, после входа — обратно', async ({
+  page,
+}) => {
+  // Защита — у маршрутизатора хоста (маршрут /billing/* с meta.auth), а не у ремоута.
+  await openHost(page, '/billing/2');
+  await expect(page).toHaveURL('/login?next=%2Fbilling%2F2');
+  await expect(page.getByTestId('login-form')).toBeVisible();
+  await page.getByTestId('input-login').fill('admin');
+  await page.getByTestId('input-password').fill('admin');
+  await page.getByTestId('btn-login').click();
+  await expect(page).toHaveURL('/billing/2');
+  await expect(page.getByTestId('billing-invoice')).toHaveAttribute('data-id', '2');
+  const route = await page.evaluate(() => (window as MfeWindow).__app!.router.match.value?.name);
+  expect(route).toBe('billing');
 });

@@ -105,8 +105,9 @@ function Header(): ReactNode {
             </button>
           </>
         ) : (
+          // На странице входа ссылка — сам её адрес: защита хоста увела сюда с next, и он остаётся.
           <RouteLink
-            to={match?.name === 'login' ? { name: 'login' } : { name: 'login', query: { next } }}
+            to={match?.name === 'login' ? next : { name: 'login', query: { next } }}
             testId="nav-login"
           >
             {t('nav.login')}

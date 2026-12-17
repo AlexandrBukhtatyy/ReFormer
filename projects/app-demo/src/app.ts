@@ -21,7 +21,7 @@ import { arrayOf, nullable } from '@reformer/core/model';
 import { notificationsLevel } from '@reformer/core/notifications';
 import { permissionsLevel } from '@reformer/core/permissions';
 import { persist } from '@reformer/core/persist';
-import { codecs, routerLevel, type HistoryAdapter } from '@reformer/core/router';
+import { codecs, routerLevel, type HistoryAdapter, type RouteDef } from '@reformer/core/router';
 import { tableLevel, type SortEntry } from '@reformer/core/table';
 import { themeLevel } from '@reformer/core/theme';
 import { demoAuthTransport } from './auth-transport';
@@ -35,7 +35,7 @@ import {
 } from './data';
 import { editsLevel } from './edits-level';
 import { DEMO_LANGUAGES, DEMO_MESSAGES } from './messages';
-import { DEMO_ROUTES, demoRules, pageCodec } from './routes';
+import { DEMO_ROUTES, demoRules, pageCodec, type DemoRouteName } from './routes';
 import { DEFAULT_STORAGE_KEY, SESSION_KEY, SETTINGS_KEY, parseSettings } from './storage';
 
 /** Настройки {@link createDemoApp}. */
@@ -45,6 +45,12 @@ export interface DemoAppOptions {
    * `memoryHistory(url)`. Не задана — история браузера, без `window` — память с адресом `/`.
    */
   readonly history?: HistoryAdapter;
+  /**
+   * Маршруты хоста сверх маршрутов демо: разделы микрофронтендов с остатком пути —
+   * `{ name: 'billing', path: '/billing/*', meta: { auth: true } }`. Защита раздела и ответ
+   * сервера на его адрес — у маршрутизатора хоста; ремоут берёт вид `router.scope('/billing')`.
+   */
+  readonly routes?: readonly RouteDef[];
   /**
    * Хранилище окружения: настройки (`persist`) и «cookie сессии» поддельного сервера входа. На
    * странице — `webStorage()`, на сервере — cookie запроса. По умолчанию `null`: ничего не помнить.
@@ -187,7 +193,12 @@ export function createDemoApp(options: DemoAppOptions = {}) {
         max: 3,
         duration: options.noticeDuration === undefined ? 6000 : options.noticeDuration,
       }),
-      router: routerLevel({ routes: DEMO_ROUTES, history: options.history, forbidden: '/users' }),
+      // Имена маршрутов хоста сверх демо — строки: подсказки имён демо остаются.
+      router: routerLevel<DemoRouteName | (string & {})>({
+        routes: [...DEMO_ROUTES, ...(options.routes ?? [])],
+        history: options.history,
+        forbidden: '/users',
+      }),
       // Коллация сортировки — язык приложения: смена языка пересортирует таблицу.
       users: tableLevel.with({ language: LanguageToken }, ({ language }) => ({
         data: model.$.users,

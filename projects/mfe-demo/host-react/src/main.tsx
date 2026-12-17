@@ -5,6 +5,8 @@
  * Приложение создаёт и снимает хост: `AppProvider` и провайдеры ремоутов получают готовый экземпляр
  * и только запускают его (`start()` со счётчиком), поэтому размонтирование ремоута не останавливает
  * `onStart` уровней хоста. Адреса — история браузера от корня сайта: `/billing/2`, `/reports/3`.
+ * Разделы ремоутов — маршруты хоста с остатком пути и `meta.auth`: адрес раздела без входа
+ * маршрутизатор хоста уводит на вход с `next`, а после входа возвращает обратно.
  *
  * Для e2e: `window.__app` — приложение (`exposeApp`), `window.__mfe.checkRuntime` — копии рантайма
  * ядра на странице (`@reformer/form-registry/guard`).
@@ -16,6 +18,7 @@ import { AppProvider } from '@reformer/core/react';
 import { browserHistory } from '@reformer/core/router';
 import { checkRuntime } from '@reformer/form-registry/guard';
 import { createDemoApp, exposeApp } from 'app-demo';
+import { REMOTES } from '../../contract';
 import { hostMessages } from './messages';
 import { HostShell } from './shell';
 import './styles.css';
@@ -27,8 +30,15 @@ declare global {
   }
 }
 
+/** Разделы ремоутов: защита и ответ на адрес раздела — у хоста, ремоуту — вид `scope(base)`. */
+const REMOTE_ROUTES = [
+  { name: 'billing', path: `${REMOTES.billing.base}/*`, meta: { auth: true } },
+  { name: 'reports', path: `${REMOTES.reports.base}/*`, meta: { auth: true } },
+];
+
 const app = createDemoApp({
   history: browserHistory(),
+  routes: REMOTE_ROUTES,
   storage: webStorage(),
   // Свои ключи хранилища и канал вкладок: на одном origin с демо приложения они не пересекаются.
   storageKey: 'mfe-demo',

@@ -25,7 +25,9 @@
 
 Модель: `settings` (`theme`, `lang`), `filters` (`page`, `q`, `sorting`), `users` (`arrayOf` с ключом
 `id`), `profile` (`nullable`: вошедший). Правила: `persist(model.$.settings)` и `bindQuery` для
-`page` (`?page=2` — вторая страница) и `q`. Плагин Redux DevTools — опцией `devtools`.
+`page` (`?page=2` — вторая страница) и `q`. Плагин Redux DevTools — опцией `devtools`. Маршруты
+хоста сверх маршрутов демо — опцией `routes`: хост микрофронтенда закрывает ими разделы ремоутов
+(`/billing/*` с `meta.auth`).
 
 Поддельный сервер входа помнит сессию ключом хранилища окружения (`app-demo:session`), как
 настоящий — cookie: вход переживает перезагрузку, а сервер (SSR) с хранилищем на cookie запроса

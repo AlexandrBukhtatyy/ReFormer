@@ -49,7 +49,12 @@ export async function openHost(page: Page, path = '/'): Promise<void> {
  * @param login - Учётная запись демо: `admin` или `viewer` (пароль совпадает с логином).
  */
 export async function signIn(page: Page, login: 'admin' | 'viewer' = 'admin'): Promise<void> {
-  const back = new URL(page.url()).pathname;
+  // Со страницы входа (туда уводит защита раздела ремоута) вход возвращает на её next.
+  const current = new URL(page.url());
+  const back =
+    current.pathname === '/login'
+      ? new URL(current.searchParams.get('next') ?? '/users', current).pathname
+      : current.pathname;
   await page.getByTestId('nav-login').click();
   await expect(page.getByTestId('login-form')).toBeVisible();
   await page.getByTestId('input-login').fill(login);
