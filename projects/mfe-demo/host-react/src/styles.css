@@ -1,0 +1,172 @@
+/* Оболочка хоста. Тёмная тема — класс dark на <html>: его ставит уровень темы приложения. */
+:root {
+  --mfe-bg: #ffffff;
+  --mfe-fg: #1b1d21;
+  --mfe-muted: #5d6470;
+  --mfe-line: #dde1e7;
+  --mfe-accent: #1f6feb;
+  --mfe-card: #f6f7f9;
+  color-scheme: light;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+html.dark {
+  --mfe-bg: #111317;
+  --mfe-fg: #e8eaed;
+  --mfe-muted: #9aa1ad;
+  --mfe-line: #2c3038;
+  --mfe-accent: #6ea8ff;
+  --mfe-card: #1a1d23;
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: var(--mfe-bg);
+  color: var(--mfe-fg);
+}
+
+a {
+  color: var(--mfe-accent);
+}
+
+button {
+  font: inherit;
+  border: 1px solid var(--mfe-line);
+  background: var(--mfe-card);
+  color: inherit;
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+button[aria-pressed='true'] {
+  background: var(--mfe-accent);
+  border-color: var(--mfe-accent);
+  color: var(--mfe-bg);
+}
+
+.mfe-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--mfe-line);
+}
+
+.mfe-nav,
+.mfe-controls,
+.mfe-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.mfe-group {
+  gap: 4px;
+}
+
+.mfe-controls {
+  margin-left: auto;
+}
+
+.mfe-nav a[aria-current='page'] {
+  font-weight: 600;
+}
+
+.mfe-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px 24px 96px;
+}
+
+.mfe-page h1 {
+  margin: 0 0 8px;
+  font-size: 1.5rem;
+}
+
+.mfe-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 320px;
+}
+
+.mfe-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mfe-form input {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--mfe-line);
+  border-radius: 6px;
+  background: var(--mfe-bg);
+  color: inherit;
+}
+
+.mfe-muted {
+  color: var(--mfe-muted);
+}
+
+.mfe-remotes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.mfe-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mfe-panel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.mfe-notices {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 320px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mfe-notices li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--mfe-line);
+  border-radius: 8px;
+  background: var(--mfe-card);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+}
+
+.mfe-notices li span {
+  flex: 1;
+}

@@ -67,6 +67,8 @@ export default {
         'kit-fixtures',
         // Демо приложения: одно состояние createApp для хостов на React, Vue и Angular.
         'app-demo',
+        // Демо микрофронтенда: хост на React и ремоуты на Vue и Angular на одном приложении.
+        'mfe-demo',
         'docs',
         'ci',
         'deps',
