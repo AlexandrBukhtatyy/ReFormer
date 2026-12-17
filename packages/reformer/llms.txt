@@ -19263,6 +19263,121 @@ export const FormBundleContext
 
 _Source: src/platforms/react/form-bundle-context.ts_
 
+### formBundleLevel
+
+**Kind:** `const`
+
+Форма как уровень приложения: та же сборка, что у `createForm`, в две фазы — чистый `setup` и
+живая часть в `onStart`.
+
+- `setup` строит модель (или берёт переданную), выполняет `seed`, строит дерево схемы, уровень
+  формы и ноды. На модель он не подписывается и в её узлы не пишет: сборка на сервере и
+  экземпляр, который собрали, но не запустили, подписок не оставляют.
+- `onStart` (только клиент) подключает поведение (его первые записи — до возврата), запускает
+  синхронизацию строк массивов и живую проверку, а на первом старте вызывает `config.setup` —
+  в области уровня. Остановка снимает поведение (с откатом его правок узлов), синхронизацию и
+  живую проверку; следующий старт подключает их заново.
+- Лицо — бандл формы ({@link FormBundle}): `form`, `model`, `render`, `submission`, `flow`,
+  `validate`. `dispose()` снимает форму и уровень; уровень приложения снимается и с
+  приложением.
+
+Пока уровень не запущен, поведения нет: первый кадр (и HTML с сервера) показывает форму без
+его правок — без скрытия узлов, выключения полей и расчётов. Первый кадр, уже согласованный с
+поведением, даёт `createForm`: его поведение подключается при сборке.
+
+**Кто создаёт.** В компоненте — привязка локального уровня: `useAppLevel(formBundleLevel(config),
+{ key })` в React и Vue, `injectAppLevel(…)` в Angular. В рендере она выполняет только первую
+фазу (`app.prepare`) и в приложении уровень не регистрирует; после монтирования подключает его,
+и приложение запускает живую часть (сразу, если оно запущено, иначе при `app.start()`
+провайдера); снимает — с компонентом. Экземпляр, выброшенный двойным рендером `StrictMode`
+разработки, собран одной первой фазой, ничего не держит и уходит сборщику мусора. Вне рендера —
+обработчик маршрута, тест, сервер — `app.create(formBundleLevel(config))`: уровень сразу
+подключён к приложению.
+
+Хук формы (`useFormBundle`, хуки рендереров Vue и Angular) с формой-уровнем запускает его живую
+часть, а не армирует живую проверку сам: запуск из одного места. Запуски считаются — живая
+часть работает, пока её держит хоть один. Но `app.create` в фабрике `useFormBundle` под
+`StrictMode` регистрирует в приложении оба экземпляра двойного вызова, и приложение запускает
+выброшенный: его поведение пишет в модель, ноды занимают узлы модели, а снимает его только
+`app.dispose()`. Форме-уровню в компоненте React нужен `useAppLevel`, а не `useFormBundle`.
+
+**Signature:**
+```typescript
+export const formBundleLevel
+```
+
+**Parameters:**
+- `config` — - Конфиг `createForm`: `initial` или `model`, `schema`, `registry`, `behavior`,
+`validation`, `flow`, `seed`, `setup`.
+
+**Returns:** Спецификация уровня; её лицо — {@link FormBundle}.
+
+**Examples:**
+
+Форма над поддеревом модели приложения в компоненте React
+```tsx
+import { createApp } from '@reformer/core/app';
+import { formBundleLevel } from '@reformer/core/app/form';
+import { AppProvider, useApp, useAppLevel } from '@reformer/core/react';
+import { FormRenderer } from '@reformer/renderer-react';
+
+const app = createApp({ model: { profile: { name: '', email: '' } } });
+
+function ProfilePage() {
+const { model } = useApp<typeof app>();
+// В рендере — первая фаза; подключение и живая часть — после монтирования.
+const profile = useAppLevel(
+formBundleLevel({ model: model.profile, schema: profileSchema, behavior: profileBehavior }),
+{ key: 'profile' }
+);
+return <FormRenderer form={profile} />;
+}
+// <AppProvider app={app}><ProfilePage /></AppProvider>
+```
+
+Вне рендера: обработчик маршрута, тест
+```typescript
+const profile = app.create(
+formBundleLevel({ model: app.model.profile, schema: profileSchema }),
+{ key: 'profile' }
+);
+await profile.submission.submit(saveProfile);
+profile.dispose();
+```
+
+_Source: src/form/app/form-bundle-level.ts_
+
+### FormBundleLevel
+
+**Kind:** `interface`
+
+Определение формы-уровня: вызов с конфигом `createForm` даёт спецификацию для
+`app.create(spec, { key })`, привязок фреймворков или `createLevel`.
+
+**Signature:**
+```typescript
+export interface FormBundleLevel extends Omit<
+  LevelDef<FormBundle<object>, CreateFormConfig<object>>,
+  'with'
+> {
+  /** Спецификация с конфигом — тем же, что у `createForm`. */
+  <T extends object>(config: CreateFormConfig<T>): LevelSpec<FormBundle<T>>;
+  /**
+   * Спецификация, конфиг которой зависит от других уровней: например, модель формы — поддерево
+   * модели приложения, а правила — от уровня прав.
+   *
+   * @param deps - Зависимости конфига: имя → токен.
+   * @param config - Конфиг по лицам зависимостей.
+   */
+  with<E extends DepsMap, T extends object>(
+    deps: E,
+    config: (deps: ResolvedDeps<E>) => CreateFormConfig<T>
+  ): LevelSpec<FormBundle<T>>;
+}
+```
+
+_Source: src/form/app/form-bundle-level.ts_
+
 ### FormBundleLike
 
 **Kind:** `interface`
