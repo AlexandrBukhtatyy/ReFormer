@@ -211,9 +211,8 @@ export function claimStorageKey(storage: StorageAdapter, key: string): () => voi
   const count = taken.get(full) ?? 0;
   if (count > 0) {
     console.warn(
-      `[@reformer/core] ключ хранилища «${full}» уже занят: два живых сохранения (persist, ` +
-        'хранилище уровня) пишут разное в один ключ и перезаписывают друг друга. Дайте им разные ' +
-        'ключи, а приложениям на одной странице — разные storageKey (ключи станут storageKey:ключ).'
+      `[@reformer/core] ключ хранилища «${full}» уже занят: два сохранения перезаписывают друг ` +
+        'друга. Дайте им разные ключи, а приложениям на странице — разные storageKey.'
     );
   }
   taken.set(full, count + 1);

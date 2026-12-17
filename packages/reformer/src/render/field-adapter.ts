@@ -110,10 +110,11 @@ const INLINE_LABEL_PROPS: ReadonlySet<string> = new Set(['label', 'required']);
  * ```
  */
 export function hasInlineLabel(component: unknown): boolean {
-  if (component == null || (typeof component !== 'function' && typeof component !== 'object')) {
-    return false;
-  }
-  return (component as { reformerLayout?: unknown }).reformerLayout === 'inline-label';
+  // У строки тега и других примитивов статик нет — чтение даёт undefined; null отсекает `?.`.
+  return (
+    (component as { reformerLayout?: unknown } | null | undefined)?.reformerLayout ===
+    'inline-label'
+  );
 }
 
 /**
@@ -126,10 +127,7 @@ export function hasInlineLabel(component: unknown): boolean {
  * ```
  */
 export function getFieldAdapter(component: unknown): FieldAdapter | undefined {
-  if (component == null || (typeof component !== 'function' && typeof component !== 'object')) {
-    return undefined;
-  }
-  return (component as FieldAdapterCarrier).reformerAdapter;
+  return (component as FieldAdapterCarrier | null | undefined)?.reformerAdapter;
 }
 
 /** Seam поля: текущее значение и value-based колбэки. */

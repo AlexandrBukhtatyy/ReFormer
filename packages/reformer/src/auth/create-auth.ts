@@ -389,13 +389,13 @@ function setupAuth(ctx: LevelContext<unknown>, options: AuthOptions): AuthState 
       signOut();
       broadcast?.('logout');
       if (!signedIn || !transport.logout) return Promise.resolve();
-      // Выход на сервере не отменяется и снятием уровня: cookie сессии должна быть отозвана.
+      // Выход на сервере не отменяется и снятием уровня: cookie сессии должна быть отозвана. Его
+      // отказ не мешает выйти в приложении: logout не отклоняется.
       return track(
         Promise.resolve()
           .then(() => transport.logout!(last, call(new AbortController().signal)))
           .then(
             () => {},
-            // Отказ выхода на сервере не мешает выйти в приложении: logout не отклоняется.
             () => {}
           )
       );
