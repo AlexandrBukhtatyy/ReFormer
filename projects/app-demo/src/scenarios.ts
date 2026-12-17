@@ -81,12 +81,13 @@ export function deleteUser(app: DemoApp, id: number | string): boolean {
 }
 
 /**
- * Сохранить правку пользователя — если права позволяют. Все поля — один шаг отмены.
+ * Сохранить правку пользователя — если права позволяют. Все поля — один шаг отмены. Правка без
+ * новых значений ничего не пишет: ни шага отмены, ни уведомления.
  *
  * @param app - Приложение демо.
  * @param id - Номер пользователя.
  * @param patch - Новые значения полей.
- * @returns `true` — сохранено; `false` — нет такого или нет права.
+ * @returns `true` — сохранено или менять нечего; `false` — нет такого или нет права.
  */
 export function editUser(app: DemoApp, id: number | string, patch: DemoUserPatch): boolean {
   const key = idOf(id);
@@ -95,9 +96,15 @@ export function editUser(app: DemoApp, id: number | string, patch: DemoUserPatch
   if (index < 0) return false;
   const user = users.peek()[index]!;
   if (!app.permissions.can('update', { type: USER_SUBJECT, value: user })) return false;
+  const changes: DemoUserPatch = Object.fromEntries(
+    Object.entries(patch).filter(
+      ([field, value]) => value !== undefined && value !== user[field as keyof DemoUserPatch]
+    )
+  );
+  if (Object.keys(changes).length === 0) return true;
   // patch группы строки — одна запись: шаг отмены один, строка — тот же узел.
-  modelOf(users[index]!).patch(patch);
-  app.notifications.success({ key: 'notice.saved', values: { name: patch.name ?? user.name } });
+  modelOf(users[index]!).patch(changes);
+  app.notifications.success({ key: 'notice.saved', values: { name: changes.name ?? user.name } });
   return true;
 }
 

@@ -227,6 +227,22 @@ describe('отмена правок', () => {
     expect(app.edits.undo()).toBe(false);
   });
 
+  it('правка без новых значений — без шага отмены и без уведомления', async () => {
+    const { app } = makeApp('/users', { storage: signedIn() });
+    await app.settled();
+    const before = notices(app).length;
+    expect(editUser(app, 1, {})).toBe(true);
+    expect(editUser(app, 1, { name: 'Иван Петров', city: 'Москва', email: undefined })).toBe(true);
+    expect(app.edits.depth.value).toBe(0);
+    expect(notices(app)).toHaveLength(before);
+
+    expect(editUser(app, 1, { name: 'Иван Петров', city: 'Тула' })).toBe(true);
+    expect(app.edits.depth.value).toBe(1);
+    expect(notices(app)).toContain('Изменения сохранены: Иван Петров');
+    app.edits.undo();
+    expect(findUser(app, 1)).toMatchObject({ name: 'Иван Петров', city: 'Москва' });
+  });
+
   it('выход в другой вкладке, затем вход наблюдателем: шагов администратора нет', async () => {
     const channel = `app-demo.test.${Math.random()}`;
     const one = makeApp('/users', { storage: signedIn(), authChannel: channel }).app;
