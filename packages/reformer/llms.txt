@@ -20486,7 +20486,7 @@ const language = createLanguage({ load: loadLocale, supported: ['ru', 'en'] });
 language.set('en'); // компоненты переключатся, когда словарь загрузится
 ```
 
-Язык приложения `createApp`
+Язык приложения createApp
 ```tsx
 const app = createApp({ levels: () => ({ language: languageLevel({ load: loadLocale }) }) });
 

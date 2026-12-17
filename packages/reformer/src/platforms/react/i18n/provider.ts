@@ -228,7 +228,7 @@ function LanguageProvider({
  * language.set('en'); // компоненты переключатся, когда словарь загрузится
  * ```
  *
- * @example Язык приложения `createApp`
+ * @example Язык приложения createApp
  * ```tsx
  * const app = createApp({ levels: () => ({ language: languageLevel({ load: loadLocale }) }) });
  *
