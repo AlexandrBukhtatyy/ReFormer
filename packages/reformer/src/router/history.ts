@@ -5,9 +5,15 @@
  * `listen` (маршрутизатор подписывается при старте). Поэтому адаптер браузера можно создать при
  * сборке приложения, а на сервере и в тестах история живёт в памяти — `memoryHistory(url)`.
  *
+ * Голых глобалов `history`, `location` и `addEventListener` адаптер браузера не читает: окно он
+ * берёт из опции `window` (маршрутизатор без своей истории передаёт окно документа окружения),
+ * иначе — `globalThis.window` на момент вызова. Без окна вызов — ошибка с кодом `NO_WINDOW`, а не
+ * `ReferenceError` посреди навигации.
+ *
  * @module router/history
  */
 
+import { canReadNodeEnvironment } from '../runtime-environment';
 import { parsePath } from './routes';
 import type { HistoryAdapter, RouterLocation } from './token';
 
@@ -17,39 +23,64 @@ interface Entry {
   readonly s?: unknown;
 }
 
-/** Отметка адаптера в записи истории браузера; запись без отметки — `undefined`. */
-const stamp = (): Entry | undefined => {
-  const state = history.state as Partial<Entry> | null;
-  return typeof state?.i === 'number' ? (state as Entry) : undefined;
-};
+/**
+ * Окно страницы, если оно есть. Через `globalThis`: в воркере и на сервере окна нет, и чтение
+ * голого `window` бросило бы `ReferenceError`.
+ *
+ * @internal
+ */
+export const pageWindow = (): Window | undefined => (globalThis as { window?: Window }).window;
+
+/** Окна нет: в production — код, в разработке — подсказка. */
+function noWindow(): never {
+  let message = 'NO_WINDOW';
+  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+    message += ': нет окна (сервер, воркер, тест без DOM) — нужна memoryHistory(url)';
+  }
+  throw new Error(`[@reformer/core/router] ${message}`);
+}
 
 /**
- * История браузера: адрес страницы — строка `read()`, адрес записи — `href(path)`.
+ * История браузера: адрес страницы — строка `read(location)`, адрес записи — `href(path)`.
  *
  * Номер записи лежит в её состоянии: «назад» и «вперёд» знают сдвиг, и блокировка навигации может
  * вернуть запись. Своё состояние навигации (`navigate(to, { state })`) лежит рядом.
  */
-function domHistory(read: () => string, href: (path: string) => string): HistoryAdapter {
+function domHistory(
+  view: Window | undefined,
+  read: (location: Location) => string,
+  href: (path: string) => string
+): HistoryAdapter {
+  // Окно — из опции, иначе окно страницы на момент вызова.
+  const page = (): Window => view ?? pageWindow() ?? noWindow();
+  /** Отметка адаптера в текущей записи; запись без отметки — `undefined`. */
+  const stamp = (): Entry | undefined => {
+    const state = page().history.state as Partial<Entry> | null;
+    return typeof state?.i === 'number' ? (state as Entry) : undefined;
+  };
   let index: number | undefined;
   const current = (): number => (index ??= stamp()?.i ?? 0);
   const write = (method: 'pushState' | 'replaceState', path: string, state: unknown, at: number) =>
-    history[method]({ i: at, s: state } satisfies Entry, '', href(path));
+    page().history[method]({ i: at, s: state } satisfies Entry, '', href(path));
   const adapter: HistoryAdapter = {
-    location: () => ({ ...parsePath(read()), state: stamp()?.s }),
+    location: () => ({ ...parsePath(read(page().location)), state: stamp()?.s }),
     push: (path, state) => write('pushState', path, state, (index = current() + 1)),
     replace: (path, state) => write('replaceState', path, state, current()),
-    go: (delta) => history.go(delta),
+    go: (delta) => page().history.go(delta),
     listen(listener) {
+      const target = page();
       // Запись, с которой начато приложение, без отметки: «назад» на неё не узнал бы сдвиг.
-      if (!stamp()) history.replaceState({ i: current(), s: history.state } satisfies Entry, '');
+      if (!stamp()) {
+        target.history.replaceState({ i: current(), s: target.history.state } satisfies Entry, '');
+      }
       const onPop = (): void => {
         const at = stamp()?.i;
         const delta = at === undefined ? 0 : at - current();
         if (at !== undefined) index = at;
         listener(adapter.location(), delta);
       };
-      addEventListener('popstate', onPop);
-      return () => removeEventListener('popstate', onPop);
+      target.addEventListener('popstate', onPop);
+      return () => target.removeEventListener('popstate', onPop);
     },
     createHref: href,
   };
@@ -60,8 +91,9 @@ function domHistory(read: () => string, href: (path: string) => string): History
  * История браузера (`history.pushState`): адрес приложения — путь страницы.
  *
  * @param options - `base` — путь, под которым приложение лежит на сайте (`/app`): адреса
- *   приложения — без него, ссылки (`href`) и записи истории — с ним.
- * @returns Адаптер истории.
+ *   приложения — без него, ссылки (`href`) и записи истории — с ним. `window` — окно с историей
+ *   (окно `iframe`, окно тестовой среды); по умолчанию — `globalThis.window` на момент вызова.
+ * @returns Адаптер истории: при создании окна не трогает, вызов без окна — ошибка `NO_WINDOW`.
  *
  * @example
  * ```typescript
@@ -70,11 +102,13 @@ function domHistory(read: () => string, href: (path: string) => string): History
  *
  * @group Router
  */
-export function browserHistory(options: { readonly base?: string } = {}): HistoryAdapter {
+export function browserHistory(
+  options: { readonly base?: string; readonly window?: Window } = {}
+): HistoryAdapter {
   const base = (options.base ?? '').replace(/\/+$/, '');
   return domHistory(
-    () => {
-      const { pathname, search, hash } = location;
+    options.window,
+    ({ pathname, search, hash }) => {
       const inside = pathname === base || pathname.startsWith(`${base}/`);
       return (inside ? pathname.slice(base.length) || '/' : pathname) + search + hash;
     },
@@ -86,7 +120,9 @@ export function browserHistory(options: { readonly base?: string } = {}): Histor
  * История в якоре адреса (`/#/users?page=2`): для хостинга без настройки сервера под адреса
  * приложения. Ссылки — `#/путь`.
  *
- * @returns Адаптер истории.
+ * @param options - `window` — окно с историей; по умолчанию — `globalThis.window` на момент
+ *   вызова.
+ * @returns Адаптер истории: при создании окна не трогает, вызов без окна — ошибка `NO_WINDOW`.
  *
  * @example
  * ```typescript
@@ -95,9 +131,10 @@ export function browserHistory(options: { readonly base?: string } = {}): Histor
  *
  * @group Router
  */
-export function hashHistory(): HistoryAdapter {
+export function hashHistory(options: { readonly window?: Window } = {}): HistoryAdapter {
   return domHistory(
-    () => location.hash.slice(1) || '/',
+    options.window,
+    (location) => location.hash.slice(1) || '/',
     (path) => `#${path}`
   );
 }

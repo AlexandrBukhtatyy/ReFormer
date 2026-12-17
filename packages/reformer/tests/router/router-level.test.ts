@@ -855,16 +855,51 @@ describe('старт и история', () => {
     router.dispose();
   });
 
-  it('с window — история браузера', () => {
+  it('с окном страницы (globalThis.window) — история браузера в нём, голые глобалы не нужны', () => {
     const replaceState = vi.fn();
-    vi.stubGlobal('location', { pathname: '/admin', search: '', hash: '' });
-    vi.stubGlobal('history', { state: null, replaceState });
-    vi.stubGlobal('addEventListener', vi.fn());
-    vi.stubGlobal('removeEventListener', vi.fn());
+    vi.stubGlobal('window', {
+      location: { pathname: '/admin', search: '', hash: '' },
+      history: { state: null, replaceState },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
     const router = createRouter({ routes: ROUTES });
     expect(router.match.value?.name).toBe('admin');
     expect(replaceState).toHaveBeenCalledTimes(1);
     router.dispose();
+    vi.unstubAllGlobals();
+  });
+
+  it('окно документа окружения уровня главнее окна страницы; на сервере — память', async () => {
+    /** Окно с адресом `path`: записи истории — в `pushState`. */
+    const windowAt = (path: string) => ({
+      location: { pathname: path, search: '', hash: '' },
+      history: { state: null, replaceState: vi.fn(), pushState: vi.fn() },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    const page = windowAt('/users');
+    const frame = windowAt('/users/7');
+    vi.stubGlobal('window', page);
+    const document = { defaultView: frame } as unknown as Document;
+    const router = createLevel(routerLevel({ routes: ROUTES }), { env: { document } });
+    expect(router.match.value).toMatchObject({ name: 'user', params: { id: '7' } });
+    expect(frame.addEventListener).toHaveBeenCalledWith('popstate', expect.any(Function));
+    expect(await router.navigate('/login')).toBe('ok');
+    expect(frame.history.pushState).toHaveBeenCalledWith(expect.anything(), '', '/login');
+    expect(page.history.pushState).not.toHaveBeenCalled();
+    expect(page.addEventListener).not.toHaveBeenCalled();
+    router.dispose();
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const server = createLevel(routerLevel({ routes: ROUTES }), {
+      env: { ssr: true, document },
+    });
+    expect(server.pathname.value).toBe('/');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('memoryHistory(request.url)'));
+    warn.mockRestore();
+    expect(frame.history.replaceState).toHaveBeenCalledTimes(1);
+    server.dispose();
     vi.unstubAllGlobals();
   });
 });

@@ -3,6 +3,9 @@
  *
  * Подделка окна держит записи истории со состоянием, как браузер: `pushState` и `replaceState`
  * меняют адрес без события, `go` двигает текущую запись и сообщает `popstate` на микротаске.
+ * Среда теста — node без DOM: голых глобалов `history`, `location` и `addEventListener` здесь
+ * нет, и адаптер браузера находит подделку только как `window` — глобальный или из опции. Те же
+ * адаптеры в окне happy-dom без подделок — history.dom.test.ts.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -14,8 +17,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Окно браузера: записи истории, адрес и `popstate`. */
-function fakeWindow(start: string) {
+/**
+ * Окно браузера: записи истории, адрес и `popstate`. `global` — сделать его окном страницы
+ * (`globalThis.window`); иначе его передают адаптеру опцией `window`.
+ */
+function fakeWindow(start: string, global = true) {
   const entries: { url: URL; state: unknown }[] = [
     { url: new URL(start, 'https://site.test'), state: null },
   ];
@@ -51,15 +57,20 @@ function fakeWindow(start: string) {
       });
     },
   };
-  vi.stubGlobal('location', location);
-  vi.stubGlobal('history', history);
-  vi.stubGlobal('addEventListener', (type: string, listener: () => void) => {
-    if (type === 'popstate') listeners.add(listener);
-  });
-  vi.stubGlobal('removeEventListener', (type: string, listener: () => void) => {
-    if (type === 'popstate') listeners.delete(listener);
-  });
+  const view = {
+    location,
+    history,
+    addEventListener(type: string, listener: () => void) {
+      if (type === 'popstate') listeners.add(listener);
+    },
+    removeEventListener(type: string, listener: () => void) {
+      if (type === 'popstate') listeners.delete(listener);
+    },
+  } as unknown as Window;
+  if (global) vi.stubGlobal('window', view);
   return {
+    view,
+    history,
     get href() {
       const { url } = at();
       return url.pathname + url.search + url.hash;
@@ -153,7 +164,7 @@ describe('browserHistory', () => {
     const first = browserHistory();
     first.push('/b', { tab: 2 });
     const second = browserHistory();
-    const replaceState = vi.spyOn(history, 'replaceState');
+    const replaceState = vi.spyOn(window.history, 'replaceState');
     second.listen(() => {});
     expect(replaceState).not.toHaveBeenCalled();
     expect(second.location().state).toEqual({ tab: 2 });
@@ -198,11 +209,51 @@ describe('browserHistory', () => {
 
   it('отметка первой записи сохраняет её прежнее состояние', () => {
     const window = fakeWindow('/a');
-    history.replaceState({ foreign: true }, '');
+    window.history.replaceState({ foreign: true }, '');
     const adapter = browserHistory();
     adapter.listen(() => {});
     expect(adapter.location().state).toEqual({ foreign: true });
     expect(window.href).toBe('/a');
+  });
+});
+
+describe('окно истории', () => {
+  it('адаптер при создании окна не трогает; вызов без окна — ошибка NO_WINDOW, а не ReferenceError', () => {
+    const browser = browserHistory();
+    const hash = hashHistory();
+    expect(() => browser.location()).toThrow(
+      /\[@reformer\/core\/router\] NO_WINDOW: .*memoryHistory/
+    );
+    expect(() => hash.push('/users')).toThrow(/NO_WINDOW/);
+    expect(() => browser.listen(() => {})).toThrow(/NO_WINDOW/);
+  });
+
+  it('в production — только код', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(() => browserHistory().go(-1)).toThrow(/^\[@reformer\/core\/router\] NO_WINDOW$/);
+  });
+
+  it('окно из опции — без окна страницы; окно страницы берётся на момент вызова', async () => {
+    const own = fakeWindow('/own/users', false);
+    const browser = browserHistory({ base: '/own', window: own.view });
+    const events: number[] = [];
+    browser.listen((_location, delta) => events.push(delta));
+    expect(own.listeners).toBe(1);
+    expect(browser.location().pathname).toBe('/users');
+    browser.push('/users/7');
+    expect(own.href).toBe('/own/users/7');
+    own.history.go(-1);
+    await flushMicrotasks();
+    expect(events).toEqual([-1]);
+    const hash = hashHistory({ window: own.view });
+    hash.replace('/tab');
+    expect(own.href).toBe('/own/users#/tab');
+
+    // Адаптер без опции, созданный до окна страницы, находит его при вызове.
+    const late = browserHistory();
+    const page = fakeWindow('/page');
+    expect(late.location().pathname).toBe('/page');
+    expect(page.length).toBe(1);
   });
 });
 

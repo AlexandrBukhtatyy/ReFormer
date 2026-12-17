@@ -36,7 +36,7 @@ import {
 } from '../levels/token';
 import { AuthToken, type AuthState } from '../auth/token';
 import { PermissionsToken, type PermissionSet } from '../permissions/token';
-import { browserHistory, memoryHistory } from './history';
+import { browserHistory, memoryHistory, pageWindow } from './history';
 import {
   compileRoutes,
   findRoute,
@@ -72,8 +72,9 @@ export interface RouterOptions<Name extends string = string> {
   /** Маршруты: плоский список, ранг — по сегментам (см. `RouteDef`). */
   routes: readonly RouteDef<Name>[];
   /**
-   * Где живёт адрес. По умолчанию — история браузера, а на сервере и без `window` — память с
-   * адресом `/`: серверу передайте `memoryHistory(request.url)`.
+   * Где живёт адрес. По умолчанию — история браузера в окне документа окружения (`env.document`),
+   * без него — в окне страницы (`globalThis.window`); на сервере и без окна — память с адресом `/`:
+   * серверу передайте `memoryHistory(request.url)`.
    */
   history?: HistoryAdapter;
   /**
@@ -142,9 +143,9 @@ function setupRouter(
         'любой запрос. Передайте history: memoryHistory(request.url).'
     );
   }
-  const adapter =
-    options.history ??
-    (env.ssr || typeof location === 'undefined' ? memoryHistory() : browserHistory());
+  // Окно — документа окружения (Shadow DOM, iframe, тестовая среда), иначе окно страницы.
+  const page = env.ssr ? undefined : (env.document?.defaultView ?? pageWindow());
+  const adapter = options.history ?? (page ? browserHistory({ window: page }) : memoryHistory());
   const login = options.login ?? '/login';
   const forbidden = options.forbidden ?? '/';
   const table = compileRoutes(options.routes, '');

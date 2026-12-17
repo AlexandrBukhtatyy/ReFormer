@@ -11578,7 +11578,8 @@ auth.dispose();
   `reformer/router@1`. Одиночка страницы: у истории браузера один владелец. Другие уровни и
   микрофронтенды берут маршрутизатор зависимостью `RouterToken`, не вшивая код уровня.
   `createRouter(options)` — то же вне приложения: `createLevel(routerLevel(options))`.
-- Адаптеры истории: `browserHistory()`, `hashHistory()`, `memoryHistory(url)` — сервер и тесты.
+- Адаптеры истории: `browserHistory()`, `hashHistory()` (окно — опцией `window` или окно страницы),
+  `memoryHistory(url)` — сервер и тесты.
 - `codecs` — кодеки параметров адреса для `bindQuery`: `int`, `string`, `bool`, `list`, `json`.
 
 ## 194. Key Concepts
@@ -11682,11 +11683,16 @@ auth.dispose();
   ждёт готовности приложения: после неё защита решает о праве (`meta.can`). На сервере
   (`env.ssr`) `redirect` выводится из адреса, когда известен вход. В снимок SSR маршрутизатор
   ничего не пишет: адрес есть у обоих.
-- **История.** `browserHistory({ base? })` — `history.pushState`, номер записи — в её состоянии
-  (для «назад» с блокировкой); `base` — путь приложения на сайте (`/app`). `hashHistory()` —
-  адрес в якоре (`/#/users`). `memoryHistory(url)` — записи в памяти; `url` — путь или полный
-  адрес запроса. Создание адаптера платформу не трогает. Без опции `history` — история браузера, а
-  на сервере и без `window` — память с адресом `/` (на сервере — предупреждение в разработке).
+- **История.** `browserHistory({ base?, window? })` — `history.pushState`, номер записи — в её
+  состоянии (для «назад» с блокировкой); `base` — путь приложения на сайте (`/app`).
+  `hashHistory({ window? })` — адрес в якоре (`/#/users`). `memoryHistory(url)` — записи в
+  памяти; `url` — путь или полный адрес запроса. Создание адаптера платформу не трогает.
+- **Окно истории браузера.** Голых глобалов `history`, `location` и `addEventListener` адаптеры
+  не читают: окно — из опции `window` (окно `iframe`, тестовой среды), иначе
+  `globalThis.window` на момент вызова. Без окна вызов адаптера — ошибка с кодом `NO_WINDOW`.
+  Без опции `history` маршрутизатор берёт историю браузера в окне документа окружения уровня
+  (`env.document`), без него — в окне страницы; на сервере и без окна — память с адресом `/` (на
+  сервере — предупреждение в разработке).
 
 ## 195. API
 
@@ -15154,14 +15160,17 @@ _Source: src/router/token.ts_
 
 **Signature:**
 ```typescript
-export function browserHistory(options: { readonly base?: string } = {}): HistoryAdapter
+export function browserHistory(
+  options: { readonly base?: string; readonly window?: Window } = {}
+): HistoryAdapter
 ```
 
 **Parameters:**
 - `options` — - `base` — путь, под которым приложение лежит на сайте (`/app`): адреса
-приложения — без него, ссылки (`href`) и записи истории — с ним.
+приложения — без него, ссылки (`href`) и записи истории — с ним. `window` — окно с историей
+(окно `iframe`, окно тестовой среды); по умолчанию — `globalThis.window` на момент вызова.
 
-**Returns:** Адаптер истории.
+**Returns:** Адаптер истории: при создании окна не трогает, вызов без окна — ошибка `NO_WINDOW`.
 
 **Examples:**
 
@@ -19546,10 +19555,14 @@ _Source: src/form/behaviors/context.ts_
 
 **Signature:**
 ```typescript
-export function hashHistory(): HistoryAdapter
+export function hashHistory(options: { readonly window?: Window } = {}): HistoryAdapter
 ```
 
-**Returns:** Адаптер истории.
+**Parameters:**
+- `options` — - `window` — окно с историей; по умолчанию — `globalThis.window` на момент
+вызова.
+
+**Returns:** Адаптер истории: при создании окна не трогает, вызов без окна — ошибка `NO_WINDOW`.
 
 **Examples:**
 
@@ -25561,8 +25574,9 @@ export interface RouterOptions<Name extends string = string> {
   /** Маршруты: плоский список, ранг — по сегментам (см. `RouteDef`). */
   routes: readonly RouteDef<Name>[];
   /**
-   * Где живёт адрес. По умолчанию — история браузера, а на сервере и без `window` — память с
-   * адресом `/`: серверу передайте `memoryHistory(request.url)`.
+   * Где живёт адрес. По умолчанию — история браузера в окне документа окружения (`env.document`),
+   * без него — в окне страницы (`globalThis.window`); на сервере и без окна — память с адресом `/`:
+   * серверу передайте `memoryHistory(request.url)`.
    */
   history?: HistoryAdapter;
   /**
