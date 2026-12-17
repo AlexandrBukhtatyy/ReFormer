@@ -1,5 +1,8 @@
 /**
- * Демо «Уровни UI над одной моделью» — тема, язык и таблицы ReFormer.
+ * Демо «Уровни UI над одной моделью» — тема, язык и таблицы ReFormer в приложении `createApp`.
+ *
+ * Приложение даёт `AppProvider`, компоненты берут его `useApp` и читают лица уровней `useLevel`:
+ * перерисовка — только при смене прочитанного сигнала.
  *
  * - Форма настроек — обычная форма над `app.model.settings`: выбор темы и языка пишет поля модели,
  *   а уровни темы и языка читают те же сигналы (класс `dark` и `lang` на `<html>`, словари кита).
@@ -12,7 +15,15 @@
 import { useState, type ReactNode } from 'react';
 import { createForm, type FormModel } from '@reformer/core';
 import { modelOf } from '@reformer/core/model';
-import { I18nProvider, useFormBundle, useI18n, useSignalSnapshot } from '@reformer/core/react';
+import {
+  AppProvider,
+  I18nProvider,
+  useApp,
+  useFormBundle,
+  useI18n,
+  useLevel,
+  useSignalSnapshot,
+} from '@reformer/core/react';
 import {
   Button,
   Card,
@@ -24,19 +35,30 @@ import {
   RadioGroupOptions,
 } from '@reformer/ui-kit';
 import { DataGrid, type TableColumn } from '@reformer/ui-kit/table';
-import { getDemoApp, type DemoApp, type Order, type Settings, type User } from './ui-levels-store';
+import {
+  getDemoApp,
+  type Order,
+  type Settings,
+  type UiLevelsApp,
+  type User,
+} from './ui-levels-store';
+
+/** Приложение демо из провайдера страницы. */
+const useDemoApp = (): UiLevelsApp => useApp<UiLevelsApp>();
 
 export default function UiLevelsDemo() {
   const [app] = useState(getDemoApp);
   return (
-    // Вложенный провайдер над уровнем языка: язык меняют полем модели, а не пропом.
-    <I18nProvider language={app.language}>
-      <Content app={app} />
-    </I18nProvider>
+    <AppProvider app={app}>
+      {/* Провайдер перевода над уровнем языка: язык меняют полем модели, а не пропом. */}
+      <I18nProvider language={app.language}>
+        <Content />
+      </I18nProvider>
+    </AppProvider>
   );
 }
 
-function Content({ app }: { app: DemoApp }) {
+function Content() {
   const { t } = useI18n();
   return (
     <div className="space-y-6 p-4" data-testid="ui-levels-demo">
@@ -47,19 +69,19 @@ function Content({ app }: { app: DemoApp }) {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title={t('demo.settings', undefined, 'Settings')}>
-          <SettingsForm app={app} />
+          <SettingsForm />
         </Section>
         <Section title={t('demo.state', undefined, 'State')}>
-          <LevelState app={app} />
+          <LevelState />
         </Section>
       </div>
 
       <Section title={t('demo.client', undefined, 'Client table')}>
-        <ClientTable app={app} />
+        <ClientTable />
       </Section>
 
       <Section title={t('demo.server', undefined, 'Server table')}>
-        <ServerTable app={app} />
+        <ServerTable />
       </Section>
     </div>
   );
@@ -110,7 +132,8 @@ function settingsSchema(model: FormModel<Settings>) {
   };
 }
 
-function SettingsForm({ app }: { app: DemoApp }) {
+function SettingsForm() {
+  const app = useDemoApp();
   const { form } = useFormBundle(() =>
     createForm<Settings>({ model: app.model.settings, schema: settingsSchema })
   );
@@ -124,24 +147,22 @@ function SettingsForm({ app }: { app: DemoApp }) {
 
 // ── Состояние уровней: сигналы только для чтения и команды ─────────────────────────────────
 
-function LevelState({ app }: { app: DemoApp }) {
+function LevelState() {
+  const app = useDemoApp();
   const settings = useSignalSnapshot(app.model.$.settings);
-  const preference = useSignalSnapshot(app.theme.preference);
-  const system = useSignalSnapshot(app.theme.system);
-  const resolved = useSignalSnapshot(app.theme.resolved);
-  const lang = useSignalSnapshot(app.language.lang);
-  const code = useSignalSnapshot(app.language.code);
-  const pending = useSignalSnapshot(app.language.pending);
-  const dir = useSignalSnapshot(app.language.dir);
+  // Вид лица: сигнал — значением, команда — как есть.
+  const theme = useLevel(app.theme);
+  const language = useLevel(app.language);
+  const code = language.code;
   const rows: [string, string][] = [
     ['app.model.settings', JSON.stringify(settings)],
-    ['theme.preference', preference],
-    ['theme.system', system],
-    ['theme.resolved', resolved],
-    ['language.lang', lang],
+    ['theme.preference', theme.preference],
+    ['theme.system', theme.system],
+    ['theme.resolved', theme.resolved],
+    ['language.lang', language.lang],
     ['language.code', code],
-    ['language.pending', String(pending)],
-    ['language.dir', dir],
+    ['language.pending', String(language.pending)],
+    ['language.dir', language.dir],
   ];
   return (
     <div className="space-y-3">
@@ -156,13 +177,10 @@ function LevelState({ app }: { app: DemoApp }) {
         </tbody>
       </table>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => app.theme.toggle()}>
+        <Button variant="outline" onClick={() => theme.toggle()}>
           theme.toggle()
         </Button>
-        <Button
-          variant="outline"
-          onClick={() => void app.language.set(code === 'ru' ? 'en' : 'ru')}
-        >
+        <Button variant="outline" onClick={() => void language.set(code === 'ru' ? 'en' : 'ru')}>
           language.set('{code === 'ru' ? 'en' : 'ru'}')
         </Button>
       </div>
@@ -172,9 +190,10 @@ function LevelState({ app }: { app: DemoApp }) {
 
 // ── Клиентская таблица над массивом модели и форма выбранной строки ────────────────────────
 
-function ClientTable({ app }: { app: DemoApp }) {
+function ClientTable() {
+  const app = useDemoApp();
   const { t } = useI18n();
-  const selected = useSignalSnapshot(app.users.selection.keys);
+  const { keys: selected } = useLevel(app.users.selection);
   const columns: TableColumn<User>[] = [
     { id: 'name', header: t('demo.col.name', undefined, 'Name'), accessor: (u) => u.name },
     { id: 'city', header: t('demo.col.city', undefined, 'City'), accessor: (u) => u.city },
@@ -190,7 +209,7 @@ function ClientTable({ app }: { app: DemoApp }) {
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{t('demo.client.hint', undefined, '')}</p>
       <DataGrid table={app.users} columns={columns} />
-      <Button variant="outline" onClick={() => app.addUser()}>
+      <Button variant="outline" onClick={() => app.demo.addUser()}>
         {t('demo.add', undefined, 'Add user')}
       </Button>
       <div className="rounded-md border p-4">
@@ -200,7 +219,7 @@ function ClientTable({ app }: { app: DemoApp }) {
             {t('demo.editor.empty', undefined, 'Select a row')}
           </p>
         ) : (
-          <RowEditor key={key} app={app} id={Number(key)} />
+          <RowEditor key={key} id={Number(key)} />
         )}
       </div>
     </div>
@@ -224,7 +243,8 @@ function rowSchema(model: FormModel<User>) {
   };
 }
 
-function RowEditor({ app, id }: { app: DemoApp; id: number }) {
+function RowEditor({ id }: { id: number }) {
+  const app = useDemoApp();
   // Под-модель строки — тот же узел, который читает таблица: правка формы сразу пересортирует её.
   const users = modelOf(app.model.$.users);
   const index = users.toArray().findIndex((u) => u.id === id);
@@ -240,10 +260,11 @@ function RowEditor({ app, id }: { app: DemoApp; id: number }) {
 
 // ── Серверная таблица: отмена устаревших запросов и правило между уровнями ─────────────────
 
-function ServerTable({ app }: { app: DemoApp }) {
+function ServerTable() {
+  const app = useDemoApp();
   const { t, number } = useI18n();
-  const log = useSignalSnapshot(app.log);
-  const selected = useSignalSnapshot(app.orders.selection.keys);
+  const { log } = useLevel(app.demo);
+  const { keys: selected } = useLevel(app.orders.selection);
   const columns: TableColumn<Order>[] = [
     { id: 'id', header: t('demo.col.id', undefined, 'Number'), accessor: (o) => o.id },
     {
