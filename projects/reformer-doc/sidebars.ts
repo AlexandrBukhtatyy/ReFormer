@@ -109,6 +109,32 @@ const sidebars: SidebarsConfig = {
       ],
     },
     {
+      // Состояние приложения: createApp, SSR, микрофронтенды и готовые уровни. Тема, язык, таблица
+      // и загрузка описаны в «Основных концепциях» и разделах кита — здесь страницы уровней,
+      // у которых своего раздела нет.
+      type: 'category',
+      label: 'Приложение',
+      collapsed: true,
+      link: { type: 'doc', id: 'app' },
+      items: [
+        'app/ssr',
+        'app/microfrontends',
+        {
+          type: 'category',
+          label: 'Уровни приложения',
+          collapsed: true,
+          items: ['app/auth', 'app/permissions', 'app/notifications', 'app/router'],
+        },
+        {
+          type: 'category',
+          label: 'Сохранение, отмена, отладка',
+          collapsed: true,
+          items: ['app/persist', 'app/undo', 'app/devtools'],
+        },
+        'app/pitfalls',
+      ],
+    },
+    {
       type: 'category',
       label: 'Валидация',
       collapsed: true,

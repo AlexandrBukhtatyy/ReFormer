@@ -1,0 +1,366 @@
+---
+title: SSR
+description: Приложение createApp на сервере и в браузере — приложение на запрос, первые загрузки, снимок в HTML, гидратация без расхождений, 302 и 404, потоковый рендер, Next.js App Router, Vue и Angular, тема без мигания.
+---
+
+# SSR и гидратация
+
+Приложение [`createApp`](../app.mdx) рисуется на сервере тем же модулем, что и в браузере. Цикл
+одинаков для React, Vue и Angular: на каждый запрос — новое приложение, первые загрузки уровней,
+рендер, снимок в HTML ответа, снятие. Клиент собирает приложение по снимку, гидратирует разметку и
+только после монтирования стартует: хранилище, DOM, подписки на систему и таймеры.
+
+## Когда нужно
+
+- Первый кадр — с сервера: данные приходят в HTML, клиент их не запрашивает заново.
+- Защищённая страница отвечает редиректом, неизвестная — 404 уже на сервере.
+- Тема и язык не мигают при загрузке, гидратация не расходится с разметкой сервера.
+
+## Полный цикл
+
+```tsx
+// server.tsx — на каждый запрос новое приложение
+import { renderToString } from 'react-dom/server';
+import { serializeSnapshot } from '@reformer/core/app';
+import { AppProvider } from '@reformer/core/react';
+import { memoryHistory } from '@reformer/core/router';
+
+export async function render(request: Request, nonce: string): Promise<Response> {
+  const app = createShopApp(
+    // cookieStorage и requestFetch — функции приложения: хранилище на cookie запроса и fetch,
+    // который несёт cookie пользователя на API.
+    {
+      ssr: true,
+      storage: cookieStorage(request.headers.get('cookie')),
+      fetch: requestFetch(request),
+    },
+    undefined,
+    memoryHistory(request.url)
+  );
+  await app.settled({ timeout: 2000 }); // первые загрузки; висящая не вешает ответ
+
+  const redirectTo = app.router.redirect.value; // защита маршрута на сервере
+  if (redirectTo) {
+    app.dispose();
+    return Response.redirect(new URL(redirectTo, request.url), 302);
+  }
+  const status = app.router.notFound.value ? 404 : 200;
+
+  const html = renderToString(
+    <AppProvider app={app}>
+      <Root />
+    </AppProvider>
+  );
+  const state = serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce });
+  app.dispose(); // отменяет идущие загрузки, снимает уровни
+
+  return new Response(
+    `<!doctype html><html><body><div id="root">${html}</div>${state}` +
+      `<script type="module" src="/client.js" nonce="${nonce}"></script></body></html>`,
+    { status, headers: { 'content-type': 'text/html; charset=utf-8' } }
+  );
+}
+```
+
+```tsx
+// client.tsx — снимок читается при загрузке модуля, старт — в провайдере после монтирования
+import { hydrateRoot } from 'react-dom/client';
+import { readSnapshot } from '@reformer/core/app';
+import { AppProvider } from '@reformer/core/react';
+
+const app = createShopApp(undefined, readSnapshot());
+hydrateRoot(
+  document.getElementById('root')!,
+  <AppProvider app={app}>
+    <Root />
+  </AppProvider>
+);
+```
+
+1. **Сервер собирает приложение** с `env: { ssr: true }` и окружением запроса. Первые загрузки
+   уровней (`ctx.onLoad`) начинаются сразу после сборки, `onStart` не вызывается никогда.
+2. **Ожидание** — `app.settled({ timeout })`: загрузки, отложенные записи правил модели и идущая
+   работа уровней. Отдельный `await app.ready` не нужен: `settled` ждёт и его.
+3. **Ответ сервера.** Защита маршрута на сервере не переходит, а выставляет `router.redirect` —
+   ответ 302. Адрес без совпавшего маршрута — `router.notFound`, ответ 404.
+4. **Снимок** — `serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce })`: элемент
+   `<script type="application/json">` после разметки приложения, с CSP-`nonce`.
+5. **Снятие** — `app.dispose()`: отменяет идущие загрузки (сигнал отмены `onLoad`, запросы
+   `resourceLevel`) и снимает уровни.
+6. **Клиент** читает снимок один раз, при загрузке модуля: `readSnapshot()` удаляет элемент, без
+   SSR возвращает `undefined`. Приложение со снимком само не стартует: до `app.start()` провайдера
+   значения равны серверным, и первый рендер гидратации совпадает с HTML.
+7. **После старта** уровни видят `hydrated: true`: данные, ответ на которые уже в снимке, не
+   запрашиваются снова. Загрузку, которую сервер не дождался, снимок несёт как идущую
+   (`status: 'loading'`), и клиент догружает её при старте.
+
+## Изоляция запросов
+
+- **Приложение — на запрос.** Синглтон модуля на сервере — ошибка: пользователь одного запроса
+  виден другому. Модуль экспортирует фабрику, провайдеры принимают экземпляр, а Angular — ещё и
+  фабрику на запрос.
+- **Модели запросов не делят значений:** снимок и начальные значения копируются при гидратации.
+- **Загрузки не мешают друг другу:** висящий запрос одного приложения не держит `settled()`
+  другого.
+- **Сеть и хранилище — из окружения.** Уровни берут `fetch`, хранилище, часы и документ из `env`, а
+  не из глобальной области: на сервере у каждого запроса своя сеть с его cookie.
+
+## Что переносит снимок
+
+Кодек снимка сохраняет типы: `Date`, `Map`, `Set`, `BigInt`, `undefined`, `NaN` и `±Infinity`
+доезжают своими типами, `Error` — именем и сообщением, без стека. Символы `<`, U+2028 и U+2029
+экранируются, поэтому строка `</script>` в данных HTML не ломает.
+
+- **Секреты — вне снимка.** `ctx.state(name, signal, { ssr: false })`: уровень входа так прячет
+  сессию, в снимок идут только пользователь и признак входа.
+- **Не данные — ошибка.** Функция, символ, экземпляр класса или цикл в снимке — `TypeError` с кодом
+  `SNAPSHOT_UNSERIALIZABLE` и путём значения (`levels.billing.total`). Приведите значение к данным:
+  `ctx.state('total', total, { serialize: (money) => money.amount, parse: toMoney })`.
+- **Свой транспорт** — ответ API, проп серверного компонента: `encodeSnapshot(snapshot)` даёт
+  значение для `JSON.stringify`, `decodeSnapshot(value)` — снимок или `undefined`, если версия
+  формата другая.
+
+## Потоковый рендер
+
+У снимка одна точка во времени, поэтому при `renderToPipeableStream` он пишется в конце потока,
+когда разрешились все границы `Suspense`: HTML идёт потоком, гидратация — по полному снимку. Скрипт
+клиента подключается модулем: модуль исполняется после разбора документа и находит снимок.
+
+```tsx
+import { PassThrough } from 'node:stream';
+import { renderToPipeableStream } from 'react-dom/server';
+
+const { pipe } = renderToPipeableStream(
+  <AppProvider app={app}>
+    <Root />
+  </AppProvider>,
+  {
+    nonce,
+    bootstrapModules: ['/client.js'],
+    onShellReady() {
+      response.statusCode = status;
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      const body = new PassThrough();
+      body.on('data', (chunk) => response.write(chunk));
+      // Поток кончился — все границы Suspense разрешены: снимок последним.
+      body.on('end', () => {
+        response.end(serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce }));
+        app.dispose();
+      });
+      pipe(body);
+    },
+  }
+);
+```
+
+- **Локальный уровень внутри `Suspense` — с `key`.** Потоковый рендер повторяет приостановленный
+  компонент с нуля. `useAppLevel(spec, { key })` при повторе отдаёт уже подключённый уровень, а без
+  `key` уровень собирается и загружается ещё раз.
+- **Границы, которые гидратируются после старта,** рисуют первый кадр по значениям, которые
+  провайдер запомнил до старта, — разметка сервера не выбрасывается.
+
+## Next.js App Router и RSC
+
+Вход `@reformer/core/react` начинается с `'use client'`. Приложение живёт в клиентском компоненте, а
+серверный компонент собирает своё приложение запроса и передаёт снимок пропом. Модуль приложения
+React не импортирует, поэтому серверный компонент вызывает его напрямую.
+
+```tsx
+// app/layout.tsx — серверный компонент
+import { headers } from 'next/headers';
+import { encodeSnapshot } from '@reformer/core/app';
+import { AppRoot } from './app-root';
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // createAppState — createApp без routerLevel: адресом владеет маршрутизатор Next.js.
+  const app = createAppState({
+    ssr: true,
+    storage: cookieStorage((await headers()).get('cookie')),
+  });
+  await app.settled({ timeout: 2000 });
+  // Проп серверного компонента — данные: снимок кодируется так же, как для <script>.
+  const state = encodeSnapshot(app.snapshot({ for: 'ssr' }));
+  const lang = app.language.code.value;
+  app.dispose();
+  return (
+    <html lang={lang}>
+      <body>
+        <AppRoot state={state}>{children}</AppRoot>
+      </body>
+    </html>
+  );
+}
+```
+
+```tsx
+// app/app-root.tsx — клиентский компонент
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import { decodeSnapshot } from '@reformer/core/app';
+import { AppProvider } from '@reformer/core/react';
+
+export function AppRoot({ state, children }: { state: unknown; children: ReactNode }) {
+  // Одно приложение на дерево: при рендере на сервере — своё на запрос, в браузере — на страницу.
+  const [app] = useState(() => createAppState(undefined, decodeSnapshot(state)));
+  return <AppProvider app={app}>{children}</AppProvider>;
+}
+```
+
+- Приложение со снимком не стартует до монтирования, поэтому рендер клиентского компонента на
+  сервере ничего не загружает и не трогает хранилище: `onStart` и первая загрузка идут только в
+  браузере, после `app.start()` провайдера.
+- Двойной вызов фабрики в `StrictMode` безопасен: `setup` чистый, а неиспользованный экземпляр без
+  старта уходит сборщику мусора.
+
+## Vue
+
+Серверный рендерер Vue не останавливает области компонентов, поэтому мост привязки на сервере
+читает значения один раз и подписок не заводит, а приложение снимает обработчик запроса — после
+`renderToString`.
+
+```ts
+// server.ts
+import { createSSRApp } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { serializeSnapshot } from '@reformer/core/app';
+import { reformerPlugin } from '@reformer/core/vue';
+
+const app = createShopApp({ ssr: true, storage: cookieStorage(cookie) }, undefined, history);
+await app.settled({ timeout: 2000 });
+// Серверный рендер приложение Vue не монтирует: плагин даёт контекст, старта нет.
+const html = await renderToString(createSSRApp(Root).use(reformerPlugin(app)));
+const state = serializeSnapshot(app.snapshot({ for: 'ssr' }), { nonce });
+app.dispose();
+
+// client.ts — старт после mount(), когда дерево гидратировано
+const app = createShopApp(undefined, readSnapshot());
+createSSRApp(Root).use(reformerPlugin(app)).mount('#root');
+```
+
+Компоненты, которые Vue гидратирует позже корня (асинхронный `setup` в `Suspense`, ленивая
+гидратация), видят уже клиентские значения: приложение стартовало в `onMounted` корня. Значения,
+которые меняет `onStart` (восстановление из хранилища), в таких границах не читайте.
+
+## Angular
+
+`provideReformerApp` с фабрикой делает весь цикл сам. На сервере фабрика вызывается на каждый
+запрос (у запроса свой инжектор), стабильность Angular ждёт `app.settled({ timeout })`, снимок едет
+через `TransferState` (ключ `'reformer-app'`), а клиент получает его в `initialState` фабрики.
+
+```typescript
+import { provideZonelessChangeDetection } from '@angular/core';
+import { provideClientHydration } from '@angular/platform-browser';
+import { provideReformerApp } from '@reformer/core/angular';
+
+export const appConfig = {
+  providers: [
+    provideZonelessChangeDetection(),
+    provideClientHydration(),
+    provideReformerApp(
+      ({ ssr, request, initialState }) =>
+        createShopApp(
+          { ssr, storage: cookieStorage(request?.headers.get('cookie') ?? null) },
+          initialState,
+          request ? memoryHistory(request.url) : browserHistory()
+        ),
+      { timeout: 2000 } // предел ожидания загрузок на сервере, мс
+    ),
+  ],
+};
+```
+
+Готовый экземпляр вместо фабрики на сервере делит состояние между запросами — на сервере только
+фабрика. Редирект и статус ответа берут из `app.router.redirect` и `notFound` в обработчике
+серверного движка.
+
+## Тема без мигания
+
+Уровень темы применяет тему на старте — после гидратации. Чтобы страница не показалась светлой и не
+перекрасилась, в `<head>` ставится скрипт `theme.inlineScript()`: до первой отрисовки он ставит на
+`<html>` маркер темы — сохранённый выбор, а «как в системе» — по `prefers-color-scheme`.
+
+```tsx
+<head>
+  <script
+    nonce={nonce}
+    dangerouslySetInnerHTML={{ __html: app.theme.inlineScript({ storage: 'cookie' }) }}
+  />
+</head>
+```
+
+- **Хранилище — на cookie.** Cookie видят и сервер с запросом, и скрипт, а `localStorage` сервер не
+  видит. Скрипт с `{ storage: 'cookie' }` читает cookie с именем ключа темы (по умолчанию
+  `reformer.theme`), значение — JSON или строка.
+- **Хранилище темы — явно, если у приложения есть `storageKey`.** Через окружение приложения ключ
+  темы получает префикс (`shop:reformer.theme`), а скрипт читает ключ без него. Передайте хранилище
+  уровню: `themeLevel({ preference, storage: cookieStorage(cookie) })` — тогда уровень и скрипт
+  читают один ключ.
+- **Маркер и `color-scheme`** скрипт берёт из опций уровня (`attribute: 'class' | 'data-theme'`),
+  поэтому скрипт и уровень не расходятся.
+
+Хранилище на cookie — функция приложения, например такая:
+
+```typescript
+import type { StorageAdapter } from '@reformer/core/app';
+
+/** Cookie запроса на сервере, document.cookie в браузере. Пишет только браузер. */
+export function cookieStorage(header: string | null = null): StorageAdapter {
+  const source = () => header ?? (typeof document === 'undefined' ? '' : document.cookie);
+  return {
+    get(key) {
+      const prefix = `${encodeURIComponent(key)}=`;
+      const pair = source()
+        .split('; ')
+        .find((item) => item.startsWith(prefix));
+      if (!pair) return undefined;
+      try {
+        return JSON.parse(decodeURIComponent(pair.slice(prefix.length)));
+      } catch {
+        return undefined;
+      }
+    },
+    set(key, value) {
+      if (typeof document === 'undefined') return;
+      document.cookie =
+        `${encodeURIComponent(key)}=${encodeURIComponent(JSON.stringify(value))}` +
+        '; path=/; max-age=31536000; samesite=lax';
+    },
+  };
+}
+```
+
+**Язык.** Атрибуты `<html lang dir>` сервер ставит сам по `app.language.code` и
+`app.language.dir`: уровень языка не трогает их до старта и загрузки словаря, поэтому раскладка
+справа налево не переворачивается при загрузке.
+
+## Расхождения гидратации, которые остаются
+
+- **Таблица без `locale`.** Сортировка коллацией рантайма на сервере и в браузере даёт разный
+  порядок строк — в режиме разработки предупреждение. Задайте `locale` уровня таблицы.
+- **Счётчики ключей строк не годятся для DOM-`id`.** Ключи строк, которые выдаёт ядро, — номера
+  глобальных счётчиков: на сервере и в браузере они разные. Для `id` элементов — `useId` фреймворка
+  или ключ строки из данных (`arrayOf(blank, items, { key: 'id' })`).
+- **Значения, которые меняет `onStart`,** приходят после гидратации, следующим рендером. Читать их
+  в первом кадре нельзя — это и есть расхождение, от которого защищает старт после монтирования.
+
+Другие ограничения — на странице [Подводные камни](./pitfalls.md).
+
+## Подводные камни
+
+- **`await app.ready` на сервере без предела.** Висящая загрузка держит ответ навсегда. Пишите
+  `await app.settled({ timeout })`: недогруженное уйдёт в снимок как идущее.
+- **`navigate` на сервере.** Защита маршрута на сервере выставляет `redirect`, а не переходит; ответ
+  302 — забота обработчика запроса.
+- **`app.start()` до гидратации.** Восстановление из хранилища поменяет значения до первого рендера,
+  и гидратация разойдётся с HTML. Старт — только провайдером после монтирования.
+- **Снимок до конца потока.** При потоковом рендере снимок, записанный в начале, не знает данных
+  границ `Suspense`, которые разрешились позже.
+
+## См. также
+
+- [Приложение](../app.mdx) — жизненный цикл, снимок и гидратация.
+- [Маршрутизатор](./router.md) — `redirect`, `notFound` и `memoryHistory` на сервере.
+- [Вход](./auth.md) — восстановление сессии на сервере, что попадает в снимок.
+- Рецепт [48-app](https://github.com/AlexandrBukhtatyy/ReFormer/blob/main/packages/reformer/docs/llms/48-app.md),
+  раздел «SSR»; рецепт [58-ssr](https://github.com/AlexandrBukhtatyy/ReFormer/blob/main/packages/reformer/docs/llms/58-ssr.md).
