@@ -12712,9 +12712,19 @@ billing.invoices.reload(); // в журнале хоста: #1/invoices/reload, 
 сервере и экземпляр, который собрали, но не зарегистрировали и не запустили, поэтому ничего не
 держат.
 
-Две фазы снимают утечку `StrictMode` только у хозяина, который собирает уровень в рендере без
-регистрации в приложении и запускает его после монтирования. `app.create` в фабрике хука так не
-делает: он регистрирует в приложении оба экземпляра, и приложение запускает оба — см.
+Кто создаёт форму-уровень:
+
+- **В компоненте** — привязка локального уровня: `useAppLevel` в React (`@reformer/core/react`) и
+  Vue (`@reformer/core/vue`), `injectAppLevel` в Angular (`@reformer/core/angular`). В рендере она
+  выполняет только первую фазу (`app.prepare`) и в приложении уровень не регистрирует; после
+  монтирования подключает его, и приложение запускает живую часть; снимает с компонентом.
+  Экземпляр, выброшенный двойным рендером `StrictMode`, собран одной первой фазой и ничего не
+  держит.
+- **Вне рендера** — обработчик маршрута, тест, сервер: `app.create(formBundleLevel(config))`.
+  Уровень сразу подключён к приложению и стартует вместе с ним.
+
+`app.create` в фабрике хука React (`useFormBundle(() => app.create(…))`) так не делает: под
+`StrictMode` он регистрирует в приложении оба экземпляра, и приложение запускает оба — см.
 «Ограничение StrictMode» ниже.
 
 Вход отдельный: корень пакета и `/app` от него не растут.
@@ -12736,36 +12746,39 @@ billing.invoices.reload(); // в журнале хоста: #1/invoices/reload, 
 - **Остановка** снимает живую часть в обратном порядке: живую проверку, поведение (с откатом его
   правок узлов — `setHidden`, `patchProps`, условия `hideWhen`), синхронизацию строк. Строки и
   значения остаются. Следующий старт подключает всё заново — без повторного `config.setup`.
-- **Кто запускает.** Хозяин уровня (`app.create` в запущенном приложении — сразу, иначе
-  `app.start()`; `createLevel` — сразу) и хук формы привязки — `useFormBundle` в React, хуки
-  рендереров Vue (`useFormBundle`, на `onMounted`) и Angular (`ownFormBundle`, после первой
-  отрисовки). Хук с формой-уровнем запускает её живую часть, а не армирует живую проверку сам:
-  запуск из одного места. Запуски считаются — живая часть работает, пока её держит хоть один.
+- **Кто запускает.** Приложение — у подключённого уровня: `useAppLevel` и `injectAppLevel`
+  подключают его после монтирования (запущенное приложение стартует его сразу, иначе — при
+  `app.start()` провайдера), `app.create` — сразу. `createLevel` стартует уровень сразу. Хук формы
+  привязки — `useFormBundle` в React, хуки рендереров Vue (`useFormBundle`, на `onMounted`) и
+  Angular (`ownFormBundle`, после первой отрисовки) — с формой-уровнем из своей фабрики запускает
+  её живую часть, а не армирует живую проверку сам: запуск из одного места. Запуски считаются —
+  живая часть работает, пока её держит хоть один.
 - **До старта поведения нет.** Первый кадр и HTML с сервера показывают форму без его правок: без
   скрытия узлов (`hideWhen`), выключения полей (`enableWhen`), расчётов (`compute`). Сервер и
   первый рендер клиента совпадают, гидратация не расходится; правки появляются после старта.
 - **Снятие.** `dispose()` лица снимает живую часть, форму и уровень формы (идущие проверки
-  получают `cancelled`); значения модели остаются. Локальный уровень снимается и вместе с
-  приложением. Повторный `dispose()` ничего не делает.
+  получают `cancelled`); значения модели остаются. Привязка локального уровня зовёт его со снятием
+  компонента; локальный уровень снимается и вместе с приложением. Повторный `dispose()` ничего не
+  делает.
 - **`createForm` не меняется.** Одна фаза: поведение подключается при сборке, живую проверку
   армирует хук. Ограничение `StrictMode` у `useFormBundle(() => createForm(…))` остаётся: второй
-  вызов фабрики в разработке собирает форму с живым поведением, которую никто не снимает.
-  Форма-уровень через `app.create` в той же фабрике его не снимает (см. ниже).
-- **Ограничение StrictMode: `app.create` в рендере.** `StrictMode` разработки вызывает фабрику
-  `useFormBundle` дважды и один экземпляр выбрасывает, а `app.create` регистрирует в приложении
-  оба. Приложение запускает выброшенный сразу, если оно запущено, иначе — при следующем
-  `app.start()` (провайдер приложения вызывает его после монтирования страницы). У выброшенного
-  экземпляра:
+  вызов фабрики в разработке собирает форму с живым поведением, которую никто не снимает. Над своей
+  моделью (`initial`) её уносит сборщик мусора; форму над моделью приложения в компоненте держит
+  `useAppLevel(formBundleLevel(…))`.
+- **Ограничение StrictMode: `app.create` в фабрике `useFormBundle`.** `StrictMode` разработки
+  вызывает фабрику хука дважды и один экземпляр выбрасывает, а `app.create` регистрирует в
+  приложении оба. Приложение запускает выброшенный сразу, если оно запущено, иначе — при
+  следующем `app.start()` (провайдер приложения вызывает его после монтирования страницы). У
+  выброшенного экземпляра:
   - поведение подключено второй раз и пишет в модель приложения, поле остаётся «производным»;
   - узлы модели заняты его нодами: `getNodeForSignal` отдаёт их, а не ноды формы на экране;
   - он следит за строками массивов и после ухода со страницы;
   - снимает его только `app.dispose()`.
 
-  В production фабрика вызывается один раз, и ограничения нет. Снимает его хук привязки, который
-  собирает локальный уровень в рендере без регистрации в приложении, а регистрирует и запускает
-  после монтирования: выброшенный им экземпляр собран одной первой фазой и уходит сборщику
-  мусора. Без такого хука форму над моделью приложения в `StrictMode` создают вне рендера —
-  например, в обработчике маршрута — и снимают при уходе со страницы.
+  В production фабрика вызывается один раз, и ограничения нет. В компоненте его снимает
+  `useAppLevel`: он собирает уровень в рендере без регистрации в приложении, а регистрирует и
+  запускает после монтирования. Vue и Angular фабрику дважды не вызывают, но и там форма-уровень
+  компонента — `useAppLevel` и `injectAppLevel`: подключение, запуск и снятие — у привязки уровня.
 
 ## 219. API Reference
 
@@ -12777,54 +12790,105 @@ formBundleLevel.with<E, T>(deps: E, config: (faces) => CreateFormConfig<T>): Lev
 formBundleLevel.id; // 'reformer/form@1'
 
 // Хозяева
-app.create(formBundleLevel(config), { key? }): FormBundle<T>; // локальный уровень приложения
+useAppLevel(formBundleLevel(config), { key? }): FormBundle<T>; // React и Vue: компонент
+injectAppLevel(formBundleLevel(config), { key?, injector? }): FormBundle<T>; // Angular: компонент
+app.create(formBundleLevel(config), { key? }): FormBundle<T>; // вне рендера: маршрут, тест, сервер
 createLevel(formBundleLevel(config), { env? }): FormBundle<T>; // вне приложения: стартует сразу
-useFormBundle(factory); // React: форму-уровень из фабрики запускает в эффекте (StrictMode — см. ограничение)
 ```
 
 Форма-уровень своего состояния в снимок приложения (`ctx.state`) не объявляет: значения формы —
 в модели. Над моделью приложения они попадают в снимок вместе с ней (`model`); своя модель из
-`initial` в снимок не попадает.
+`initial` в снимок не попадает. `key` у формы-уровня — имя уровня в обзоре приложения
+(`app.inspect()`, devtools) и защита от повторной сборки при потоковом рендере на сервере.
 
 ## 220. Examples
 
-### Форма над поддеревом модели приложения
+### React: форма над поддеревом модели приложения
 
-```typescript
+```tsx
 import { createApp } from '@reformer/core/app';
 import { formBundleLevel } from '@reformer/core/app/form';
+import { AppProvider, useApp, useAppLevel } from '@reformer/core/react';
+import { FormRenderer } from '@reformer/renderer-react';
 
 const app = createApp({ model: { profile: { name: '', email: '' } } });
 
-// Обработчик маршрута страницы профиля — вне рендера: форма над app.model.profile создаётся до
-// рендера страницы и снимается при уходе с неё. Страница рендерит готовую форму.
+function ProfilePage() {
+  const { model } = useApp<typeof app>();
+  // В рендере — первая фаза; подключение и живая часть — после монтирования, снятие — с
+  // компонентом. Второй экземпляр StrictMode ничего не держит.
+  const profile = useAppLevel(
+    formBundleLevel({ model: model.profile, schema: profileSchema, behavior: profileBehavior }),
+    { key: 'profile' }
+  );
+  const save = () => profile.submission.submit(saveProfile);
+  return (
+    <>
+      <FormRenderer form={profile} />
+      <button onClick={save}>Сохранить</button>
+    </>
+  );
+}
+
+// <AppProvider app={app}><ProfilePage /></AppProvider>
+```
+
+### Vue
+
+```ts
+import { defineComponent, h } from 'vue';
+import { formBundleLevel } from '@reformer/core/app/form';
+import { useApp, useAppLevel } from '@reformer/core/vue';
+import { FormRenderer } from '@reformer/renderer-vue';
+
+export const ProfilePage = defineComponent({
+  setup() {
+    const { model } = useApp<DemoApp>();
+    // В setup — первая фаза; подключение в onMounted, снятие в onUnmounted.
+    const profile = useAppLevel(formBundleLevel({ model: model.profile, schema: profileSchema }), {
+      key: 'profile',
+    });
+    // Лицо — сама сборка: рендереру как есть, без ref() и reactive().
+    return () => h(FormRenderer, { form: profile });
+  },
+});
+```
+
+### Angular
+
+```ts
+import { Component } from '@angular/core';
+import { formBundleLevel } from '@reformer/core/app/form';
+import { injectApp, injectAppLevel } from '@reformer/core/angular';
+import { FormRenderer } from '@reformer/renderer-angular';
+
+@Component({
+  selector: 'app-profile-page',
+  imports: [FormRenderer],
+  template: `<reformer-form [form]="profile" />`,
+})
+export class ProfilePage {
+  // При создании компонента — первая фаза; подключение — после первой отрисовки, снятие — с ним.
+  protected readonly profile = injectAppLevel(
+    formBundleLevel({ model: injectApp<DemoApp>().model.profile, schema: profileSchema }),
+    { key: 'profile' }
+  );
+}
+```
+
+### Вне рендера: обработчик маршрута, тест
+
+```typescript
+const app = createApp({ model: { profile: { name: '', email: '' } } });
+
+// Обработчик маршрута: форма подключена к приложению сразу и стартует вместе с ним.
 const profile = app.create(
   formBundleLevel({ model: app.model.profile, schema: profileSchema, behavior: profileBehavior }),
   { key: 'profile' }
 );
 const result = await profile.submission.submit(saveProfile);
-profile.dispose();
+profile.dispose(); // уход со страницы
 ```
-
-### React: страница над формой, созданной вне рендера
-
-```tsx
-import type { FormBundle } from '@reformer/core';
-import { FormRenderer } from '@reformer/renderer-react';
-
-// Форму создал обработчик маршрута (пример выше): приложение уже запустило её живую часть,
-// обработчик снимет её при уходе со страницы. Страница только рендерит её.
-function ProfilePage({ profile }: { profile: FormBundle<Profile> }) {
-  return <FormRenderer form={profile} />;
-}
-```
-
-Если форму-уровень вернула фабрика `useFormBundle`, хук запускает её живую часть в эффекте (уже
-запущенную приложением — вторым запуском, не подключая заново) и снимает форму после
-размонтирования. В production так можно; в `StrictMode` разработки `app.create` в фабрике
-оставляет второй экземпляр живым — ограничение выше. Vue (`useFormBundle` рендерера,
-`onMounted`) и Angular (`ownFormBundle`, после первой отрисовки) фабрику дважды не вызывают:
-там этого ограничения нет.
 
 ### Конфиг по зависимостям
 
@@ -12852,7 +12916,7 @@ app.dispose();
 
 ## 221. Anti-patterns
 
-### Форма над общей моделью в фабрике хука под StrictMode
+### Форма над общей моделью в фабрике useFormBundle под StrictMode
 
 ```typescript
 // ❌ useFormBundle(() => createForm({ model: app.model.profile, behavior })) — второй вызов
@@ -12860,11 +12924,18 @@ app.dispose();
 // ❌ useFormBundle(() => app.create(formBundleLevel({ model: app.model.profile, behavior }))) —
 //    то же: app.create регистрирует оба экземпляра, приложение запускает и выброшенный (сразу
 //    или при app.start() провайдера), снимает его только app.dispose()
-// ✅ форма над моделью приложения создаётся вне рендера (обработчик маршрута) и снимается при
-//    уходе со страницы; либо хук привязки, который собирает локальный уровень без регистрации
-//    в приложении и запускает его после монтирования
+// ✅ useAppLevel(formBundleLevel({ model: app.model.profile, behavior }), { key: 'profile' }) —
+//    в рендере только первая фаза, подключение и запуск после монтирования, снятие с компонентом
 // ✅ своя модель (initial): useFormBundle(() => createForm({ initial, behavior })) — выброшенную
 //    сборку над своей моделью уносит сборщик мусора
+```
+
+### app.create в рендере компонента
+
+```typescript
+// ❌ function Page() { const form = app.create(formBundleLevel(config)); … } — новый уровень на
+//    каждый рендер, каждый подключён к приложению и снимается только с ним
+// ✅ в компоненте — useAppLevel / injectAppLevel; app.create — вне рендера (маршрут, тест, сервер)
 ```
 
 ### Ожидание правок поведения до старта
@@ -12872,8 +12943,9 @@ app.dispose();
 ```typescript
 // ❌ const form = app.create(formBundleLevel({ ... })); form.render.node('company').isHidden()
 //    в неначатом приложении — поведение ещё не подключено, условие hideWhen не записано
-// ✅ правки поведения видны после старта уровня (app.start(), эффект хука); первый кадр без
-//    них — сознательная цена чистой первой фазы. Нужен первый кадр с поведением — createForm
+// ✅ правки поведения видны после старта уровня (app.start(), подключение useAppLevel в
+//    запущенном приложении); первый кадр без них — сознательная цена чистой первой фазы. Нужен
+//    первый кадр с поведением — createForm
 ```
 
 ### Побочные эффекты в seed над общей моделью
@@ -12887,7 +12959,9 @@ app.dispose();
 
 ## 222. See also
 
-- `48-app.md` — приложение: `createApp`, локальные уровни `app.create`, старт и снимок.
+- `48-app.md` — приложение: `createApp`, локальные уровни `app.create`, `useAppLevel`, старт и
+  снимок.
+- `57-vue-angular-bindings.md` — `useAppLevel` во Vue и `injectAppLevel` в Angular.
 - `47-custom-level.md` — свой уровень: две фазы `setup` и `onStart`.
 - `35-unified-contract.md` — `createForm` и бандл формы; `33-validation-strategy.md` — живая
   проверка; `40-app-state-store.md` — модель приложения.

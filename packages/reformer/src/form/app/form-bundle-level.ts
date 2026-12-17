@@ -9,12 +9,14 @@
  *   составом строк, подключается поведение, армируется живая проверка; на первом старте — ещё и
  *   `config.setup`. Остановка снимает это в обратном порядке, следующий старт подключает заново.
  *
+ * В компоненте форму-уровень держит привязка локального уровня (`useAppLevel` в React и Vue,
+ * `injectAppLevel` в Angular): в рендере — первая фаза без регистрации в приложении, подключение и
+ * запуск — после монтирования. Экземпляр, выброшенный двойным рендером `StrictMode`, собран одной
+ * первой фазой и ничего не держит.
+ *
  * Живую часть запускает и хук формы привязки (`useFormBundle` в React, хуки рендереров Vue и
  * Angular), если получил форму-уровень: он берёт её с лица по ключу `Symbol.for`, а не армирует
  * живую проверку сам. Запуски считаются: живая часть работает, пока её держит хоть один.
- *
- * Две фазы не спасают от второго вызова фабрики в `StrictMode`, если уровень создаёт `app.create`
- * в рендере: приложение регистрирует и запускает оба экземпляра (см. JSDoc `formBundleLevel`).
  *
  * @module form/app/form-bundle-level
  */
@@ -74,38 +76,55 @@ export interface FormBundleLevel extends Omit<
  * его правок — без скрытия узлов, выключения полей и расчётов. Первый кадр, уже согласованный с
  * поведением, даёт `createForm`: его поведение подключается при сборке.
  *
+ * **Кто создаёт.** В компоненте — привязка локального уровня: `useAppLevel(formBundleLevel(config),
+ * { key })` в React и Vue, `injectAppLevel(…)` в Angular. В рендере она выполняет только первую
+ * фазу (`app.prepare`) и в приложении уровень не регистрирует; после монтирования подключает его,
+ * и приложение запускает живую часть (сразу, если оно запущено, иначе при `app.start()`
+ * провайдера); снимает — с компонентом. Экземпляр, выброшенный двойным рендером `StrictMode`
+ * разработки, собран одной первой фазой, ничего не держит и уходит сборщику мусора. Вне рендера —
+ * обработчик маршрута, тест, сервер — `app.create(formBundleLevel(config))`: уровень сразу
+ * подключён к приложению.
+ *
  * Хук формы (`useFormBundle`, хуки рендереров Vue и Angular) с формой-уровнем запускает его живую
  * часть, а не армирует живую проверку сам: запуск из одного места. Запуски считаются — живая
- * часть работает, пока её держит хоть один.
- *
- * **`StrictMode` и `app.create` в рендере.** `StrictMode` разработки вызывает фабрику хука React
- * дважды и один экземпляр выбрасывает. `app.create` регистрирует в приложении оба, и приложение
- * запускает выброшенный — сразу, если оно запущено, или при следующем `app.start()`: его
- * поведение пишет в модель, ноды занимают узлы модели, а снимает его только `app.dispose()`. Две
- * фазы это снимают только у хозяина, который собирает уровень в рендере без регистрации в
- * приложении и запускает его после монтирования: выброшенный им экземпляр собран одной первой
- * фазой и ничего не держит. Без такого хозяина форму над моделью приложения в `StrictMode`
- * создают вне рендера — например, в обработчике маршрута — и снимают при уходе со страницы. В
- * production фабрика вызывается один раз, и ограничения нет.
+ * часть работает, пока её держит хоть один. Но `app.create` в фабрике `useFormBundle` под
+ * `StrictMode` регистрирует в приложении оба экземпляра двойного вызова, и приложение запускает
+ * выброшенный: его поведение пишет в модель, ноды занимают узлы модели, а снимает его только
+ * `app.dispose()`. Форме-уровню в компоненте React нужен `useAppLevel`, а не `useFormBundle`.
  *
  * @param config - Конфиг `createForm`: `initial` или `model`, `schema`, `registry`, `behavior`,
  *   `validation`, `flow`, `seed`, `setup`.
  * @returns Спецификация уровня; её лицо — {@link FormBundle}.
  *
- * @example Форма над поддеревом модели приложения — создаётся вне рендера, снимается при уходе
- * ```typescript
+ * @example Форма над поддеревом модели приложения в компоненте React
+ * ```tsx
  * import { createApp } from '@reformer/core/app';
  * import { formBundleLevel } from '@reformer/core/app/form';
+ * import { AppProvider, useApp, useAppLevel } from '@reformer/core/react';
+ * import { FormRenderer } from '@reformer/renderer-react';
  *
  * const app = createApp({ model: { profile: { name: '', email: '' } } });
- * // Обработчик маршрута страницы профиля: форма — до рендера страницы.
+ *
+ * function ProfilePage() {
+ *   const { model } = useApp<typeof app>();
+ *   // В рендере — первая фаза; подключение и живая часть — после монтирования.
+ *   const profile = useAppLevel(
+ *     formBundleLevel({ model: model.profile, schema: profileSchema, behavior: profileBehavior }),
+ *     { key: 'profile' }
+ *   );
+ *   return <FormRenderer form={profile} />;
+ * }
+ * // <AppProvider app={app}><ProfilePage /></AppProvider>
+ * ```
+ *
+ * @example Вне рендера: обработчик маршрута, тест
+ * ```typescript
  * const profile = app.create(
- *   formBundleLevel({ model: app.model.profile, schema: profileSchema, behavior: profileBehavior }),
+ *   formBundleLevel({ model: app.model.profile, schema: profileSchema }),
  *   { key: 'profile' }
  * );
- * // Страница рендерит готовую форму: <FormRenderer form={profile} />
  * await profile.submission.submit(saveProfile);
- * profile.dispose(); // уход со страницы
+ * profile.dispose();
  * ```
  *
  * @group Levels

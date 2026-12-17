@@ -5,12 +5,11 @@
  *
  * - `useFormBundle` с формой-уровнем запускает её живую часть — поведение, синхронизацию строк,
  *   живую проверку — в эффекте, а не армирует проверку сам.
- * - Первая фаза формы-уровня чистая: экземпляр, который собрали, но не зарегистрировали и не
- *   запускали, подписок не оставляет. Так её соберёт хук привязки, который строит локальный
- *   уровень в рендере, а запускает после монтирования (здесь он собран на внутреннем строителе
- *   уровня) — второй вызов фабрики в `StrictMode` ничего не держит.
- * - Ограничение: `app.create` в фабрике хука регистрирует в приложении оба экземпляра, а
- *   приложение запускает и выброшенный — сразу, если оно запущено, или при следующем
+ * - `useAppLevel` собирает форму-уровень в рендере одной первой фазой, без регистрации в
+ *   приложении, а подключает и запускает после монтирования: экземпляр, выброшенный двойным
+ *   рендером `StrictMode`, подписок на модель приложения не оставляет.
+ * - Ограничение: `app.create` в фабрике `useFormBundle` регистрирует в приложении оба экземпляра,
+ *   а приложение запускает и выброшенный — сразу, если оно запущено, или при следующем
  *   `app.start()`. Тест фиксирует это поведение, чтобы снятие ограничения не прошло незаметно.
  *
  * Без формы-уровня хук ведёт себя по-прежнему (его файл тестов — use-form-bundle.test.tsx).
@@ -22,9 +21,7 @@ import { arrayOf } from '../../src/model';
 import type { FormModel } from '../../src/model/types';
 import { createApp } from '../../src/app/create-app';
 import type { AppApi } from '../../src/app/types';
-import { buildLevel } from '../../src/levels/context';
 import type { LevelSpec } from '../../src/levels/define-level';
-import { resolveEnv } from '../../src/levels/env';
 import { formBundleLevel } from '../../src/form/app';
 import type { CreateFormConfig, FormBundle } from '../../src/form/form-bundle';
 import { computeFrom, defineFormBehavior } from '../../src/form/behaviors';
@@ -33,7 +30,8 @@ import type { ValidationIssue } from '../../src/form/types/index';
 import { getNodeForSignal } from '../../src/form/signal-node-registry';
 import { isDerived } from '../../src/model/derived-registry';
 import { useFormBundle } from '../../src/platforms/react/hooks/use-form-bundle';
-import { useOwned } from '../../src/platforms/react/hooks/use-owned';
+import { AppProvider } from '../../src/platforms/react/app/app-provider';
+import { useAppLevel } from '../../src/platforms/react/app/use-app-level';
 import { act, cleanup, render, renderHookCounting } from '../test-utils/react';
 import { liveEffects } from '../test-utils/effect-tracker';
 import { settle } from '../test-utils/async';
@@ -100,19 +98,16 @@ const renderForm = (factory: () => FormBundle<Order>, strict: boolean) =>
   renderHookCounting(() => useFormBundle(factory), { strict });
 
 /**
- * Хук привязки в две фазы: в рендере — только сборка уровня, без регистрации и запуска; после
- * монтирования — старт (`onStart`), при размонтировании — остановка и снятие. Собран на
- * внутреннем строителе уровня; `built` получает лицо каждой сборки.
+ * Спецификация, которая запоминает лицо каждой сборки: так тест видит и экземпляр, который
+ * `StrictMode` выбросил.
  */
-function useStagedLevel<F extends object>(spec: () => LevelSpec<F>, built: F[]): F {
-  return useOwned(
-    () => {
-      const level = buildLevel(spec(), { env: resolveEnv() });
-      built.push(level.face);
-      return { face: level.face, level, dispose: level.dispose };
-    },
-    ({ level }) => level.start()
-  ).face;
+function recorded<F extends object>(spec: LevelSpec<F>, built: F[]): LevelSpec<F> {
+  const setup = (context: never, options: never): F => {
+    const face = spec.def.setup(context, options) as F;
+    built.push(face);
+    return face;
+  };
+  return { ...spec, def: Object.create(spec.def, { setup: { value: setup } }) as typeof spec.def };
 }
 
 /**
@@ -131,6 +126,15 @@ function HookPage(props: {
   onForm: (form: FormBundle<Order>) => void;
 }): ReactNode {
   props.onForm(useFormBundle(props.factory));
+  return null;
+}
+
+/** Страница, которая владеет формой-уровнем через `useAppLevel`. */
+function LevelPage(props: {
+  spec: LevelSpec<FormBundle<Order>>;
+  onForm: (form: FormBundle<Order>) => void;
+}): ReactNode {
+  props.onForm(useAppLevel(props.spec, { key: 'order' }));
   return null;
 }
 
@@ -187,43 +191,71 @@ describe('useFormBundle — форма-уровень', () => {
 });
 
 describe('форма-уровень в StrictMode', () => {
-  it('вторая фабрика не оставляет подписок: уровень собран без регистрации, запущен в эффекте', async () => {
-    const { app, order, runs, config } = setup('auto');
-    const built: FormBundle<Order>[] = [];
-    const base = liveEffects();
-    const hook = renderHookCounting(
-      () => useStagedLevel(() => formBundleLevel<Order>(config), built),
-      { strict: true }
-    );
-    expect(built).toHaveLength(2);
-    const kept = hook.result.current;
-    const discarded = built.find((face) => face !== kept)!;
+  for (const [name, start] of Object.entries(STARTS)) {
+    it(`useAppLevel: выброшенный экземпляр не оставляет подписок (${name})`, async () => {
+      /** Страница под провайдером приложения; `strict` — двойной рендер и эффекты разработки. */
+      const mount = (strict: boolean) => {
+        const context = setup(start);
+        const built: FormBundle<Order>[] = [];
+        const spec = recorded(formBundleLevel<Order>(context.config), built);
+        const shown: FormBundle<Order>[] = [];
+        const page = (visible: boolean) => {
+          const tree = (
+            <AppProvider app={context.app as AppApi}>
+              {visible ? <LevelPage spec={spec} onForm={(form) => shown.push(form)} /> : null}
+            </AppProvider>
+          );
+          return strict ? <StrictMode>{tree}</StrictMode> : tree;
+        };
+        const base = liveEffects();
+        const view = render(page(true));
+        return { ...context, built, kept: shown.at(-1)!, base, view, page };
+      };
 
-    // Поведение подключено один раз — у оставленного экземпляра.
-    expect(runs.behavior).toBe(1);
-    expect(order.total).toBe(2);
-    // Узлы общей модели знают ноды оставленного экземпляра, а не выброшенного.
-    expect(getNodeForSignal(order.$.email)).toBe(kept.form.email);
-    act(() => {
-      order.items.push({ name: 'вторая' });
-    });
-    expect(kept.form.items.length).toBe(2);
-    expect(discarded.form.items.length).toBe(1);
-    // Приложение о локальных уровнях не знает: их собрал и снимет хук.
-    expect(app.inspect().levels).toEqual([]);
+      // Образец: одна сборка без StrictMode — столько эффектов держит живая форма.
+      const single = mount(false);
+      expect(single.built).toHaveLength(1);
+      const live = liveEffects() - single.base;
+      expect(live).toBeGreaterThan(0);
+      single.view.unmount();
+      await settle();
+      single.app.dispose();
 
-    hook.unmount();
-    await settle();
-    expect(liveEffects()).toBe(base);
-    expect(isDerived(order.$.total)).toBe(false);
-    expect(getNodeForSignal(order.$.email)).toBeUndefined();
-    act(() => {
-      order.items.push({ name: 'после' });
+      const { app, order, built, kept, base, view, page } = mount(true);
+      // Уровень собран дважды — только первой фазой; подключён и запущен один экземпляр.
+      expect(built).toHaveLength(2);
+      const discarded = built.find((face) => face !== kept)!;
+      expect(discarded).toBeDefined();
+      expect(app.inspect().levels.filter((level) => level.local)).toHaveLength(1);
+      // Подписок столько же, сколько у одной живой формы: выброшенный не держит ни одной.
+      expect(liveEffects() - base).toBe(live);
+      expect(order.total).toBe(2);
+      // Узлы общей модели знают ноды оставленного экземпляра, а не выброшенного.
+      expect(getNodeForSignal(order.$.email)).toBe(kept.form.email);
+      act(() => {
+        order.items.push({ name: 'вторая' });
+      });
+      expect(kept.form.items.length).toBe(2);
+      expect(discarded.form.items.length).toBe(1);
+
+      // Страницу сняли, приложение работает дальше: форма снята вместе со страницей.
+      view.rerender(page(false));
+      await settle();
+      expect(liveEffects()).toBe(base);
+      expect(app.inspect().levels).toEqual([]);
+      expect(isDerived(order.$.total)).toBe(false);
+      expect(getNodeForSignal(order.$.email)).toBeUndefined();
+      order.price = 5;
+      expect(order.total).toBe(2);
+      act(() => {
+        order.items.push({ name: 'после' });
+      });
+      expect(kept.form.items.length).toBe(2);
+      expect(discarded.form.items.length).toBe(1);
+      view.unmount();
+      app.dispose();
     });
-    expect(discarded.form.items.length).toBe(1);
-    expect(runs.behavior).toBe(1);
-    app.dispose();
-  });
+  }
 
   for (const [name, start] of Object.entries(STARTS)) {
     // Ограничение: app.create регистрирует в приложении оба экземпляра двойного вызова фабрики, и
