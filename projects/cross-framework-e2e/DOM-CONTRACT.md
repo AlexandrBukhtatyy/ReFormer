@@ -130,8 +130,9 @@ CROSS_PORT=4291 npx playwright test              # серверы хостов �
 
 - **Адреса** — история браузера под базой страницы: `/cross/app/`, `/cross/app/users?page=2`,
   `/cross/app/users/7`. Сервер хоста на любой путь под базой без расширения отдаёт HTML страницы
-  (у React — плагин `crossAppFallback` в `vite.config.ts`). Базу хост не зашивает, а берёт из
-  адреса страницы (`pageBase`): у prod-сборки стека страница лежит под `/<стек>/app/`.
+  (у React и Vue — плагин `crossAppFallback` в `vite.config.ts`, у Angular — сам dev-сервер
+  Angular CLI). Базу хост не зашивает, а берёт из адреса страницы (`pageBase`): у prod-сборки
+  стека страница лежит под `/<стек>/app/`.
 - **Приложение** — хост собирает его так и публикует в `window.__app`:
 
   ```typescript
