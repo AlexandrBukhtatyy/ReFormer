@@ -13,6 +13,7 @@
 - Показанный язык попадает на `<html lang dir>` и в хранилище; язык, загрузка которого упала,
   не сохраняется.
 - В React — `<I18nProvider language={language}>`: компоненты cdk и ui-kit говорят этим языком.
+  В приложении `createApp` — лицо уровня: `<I18nProvider language={app.language}>`.
 - `languageLevel(options)` — тот же уровень определением (`@reformer/core/app`, рецепт
   `47-custom-level.md`): для приложения и зависимостей других уровней. `createLanguage(options)` —
   это `createLevel(languageLevel(options))`: уровень вне приложения, собран и сразу запущен.
