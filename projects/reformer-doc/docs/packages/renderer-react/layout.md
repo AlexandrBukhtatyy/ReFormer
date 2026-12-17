@@ -117,6 +117,6 @@ const installmentSchema = (model: FormModel<Installment>): RenderNode<Installmen
 
 ## См. также
 
-- [Схема формы](/docs/core-concepts/schemas/form-schema) — виды узлов и `selector`.
-- [Вычисляемые поля](/docs/behaviors/computed) — когда значение должно жить в модели, а не только в тексте.
+- [Схема формы](/docs/forms/schemas/form-schema) — виды узлов и `selector`.
+- [Вычисляемые поля](/docs/forms/behaviors/computed) — когда значение должно жить в модели, а не только в тексте.
 - [HTML-узлы в JSON](../renderer-json/document-format.md#html-узлы-и-текст) — то же в JSON-документе.

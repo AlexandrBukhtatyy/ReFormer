@@ -167,7 +167,7 @@ const loanRules = defineValidation<Loan>(({ model, cross }) => {
 ```
 
 Текст замечания по коду `initialPayment.tooHigh` задаёт словарь формы — см.
-[Локализацию](/docs/guides/localization).
+[Локализацию](/docs/forms/localization).
 
 ## Поведение читает модель напрямую
 
@@ -246,6 +246,6 @@ async function goNext(bundle: FormBundle<ApplicationForm>) {
 ## См. также
 
 - [Модель данных](/docs/core-concepts/model)
-- [Ноды формы](/docs/core-concepts/nodes)
-- [Свои валидаторы](/docs/validation/custom)
+- [Ноды формы](/docs/forms/nodes)
+- [Свои валидаторы](/docs/forms/validation/custom)
 - [Частые проблемы](./faq.md)

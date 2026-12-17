@@ -173,5 +173,5 @@ export function App({ user }: { user: User }) {
 
 - [@reformer/renderer-json](./renderer-json.mdx) — формат документа и реестр компонентов.
 - [Реестр компонентов](./renderer-json/registry.md) — базовый реестр хозяина и реестр записи.
-- [Обзор валидации](/docs/validation/overview) — правила формы, которые едут кодом.
-- [Обзор поведения](/docs/behaviors/overview) — поведение формы в записи.
+- [Обзор валидации](/docs/forms/validation/overview) — правила формы, которые едут кодом.
+- [Обзор поведения](/docs/forms/behaviors/overview) — поведение формы в записи.

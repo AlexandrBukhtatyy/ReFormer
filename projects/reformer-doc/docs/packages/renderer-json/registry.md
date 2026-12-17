@@ -204,7 +204,7 @@ import { I18n, LocaleProvider } from '@reformer/renderer-json';
 `values`. Без `LocaleProvider` он покажет сам ключ.
 
 Подписи кнопок и тексты замечаний библиотеки (`FieldArray`, правила проверки) переводятся не этим
-сервисом, а словарями ядра и кита — см. [Обзор валидации](/docs/validation/overview).
+сервисом, а словарями ядра и кита — см. [Обзор валидации](/docs/forms/validation/overview).
 
 ## Несколько реестров
 

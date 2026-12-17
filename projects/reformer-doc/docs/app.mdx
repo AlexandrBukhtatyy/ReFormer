@@ -26,7 +26,7 @@ description: createApp — модель и уровни над ней в одн�
 - Одно состояние делят микрофронтенды, в том числе на разных фреймворках.
 
 **Когда не нужно.** Одна форма на странице или стор без сервера и без связей между уровнями —
-хватает [модели как стора](./core-concepts/app-store.md) и фабрик `createTheme`, `createLanguage`,
+хватает [модели как стора](./app/store.md) и фабрик `createTheme`, `createLanguage`,
 `createTable`. Это те же уровни: перейти на `createApp` можно позже, без переписывания.
 
 ## Модуль приложения
@@ -499,17 +499,17 @@ export const createDensity = (options = {}) => createLevel(densityLevel(options)
 
 ## Готовые уровни
 
-| Уровень       | Вход                           | Определение          | Подробно                                                                                                              |
-| ------------- | ------------------------------ | -------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| тема          | `@reformer/core/theme`         | `themeLevel`         | [Уровни UI](./core-concepts/levels.mdx#ui-levels)                                                                     |
-| язык          | `@reformer/core/language`      | `languageLevel`      | [Локализация](./guides/localization.mdx)                                                                              |
-| таблица       | `@reformer/core/table`         | `tableLevel`         | [Table](./ui-kit/table.mdx)                                                                                           |
-| загрузка      | `@reformer/core/resource`      | `resourceLevel`      | [Загрузка данных](./core-concepts/app-store.md#resource)                                                              |
-| форма         | `@reformer/core/app/form`      | `formBundleLevel`    | [56-form-level](https://github.com/AlexandrBukhtatyy/ReFormer/blob/main/packages/reformer/docs/llms/56-form-level.md) |
-| вход          | `@reformer/core/auth`          | `authLevel`          | [Вход](./app/auth.md)                                                                                                 |
-| права         | `@reformer/core/permissions`   | `permissionsLevel`   | [Права](./app/permissions.md)                                                                                         |
-| уведомления   | `@reformer/core/notifications` | `notificationsLevel` | [Уведомления](./app/notifications.md)                                                                                 |
-| маршрутизатор | `@reformer/core/router`        | `routerLevel`        | [Маршрутизатор](./app/router.md)                                                                                      |
+| Уровень       | Вход                           | Определение          | Подробно                                 |
+| ------------- | ------------------------------ | -------------------- | ---------------------------------------- |
+| тема          | `@reformer/core/theme`         | `themeLevel`         | [Тема](./app/theme.md)                   |
+| язык          | `@reformer/core/language`      | `languageLevel`      | [Язык](./app/language.md)                |
+| таблица       | `@reformer/core/table`         | `tableLevel`         | [Таблица](./app/table.md)                |
+| загрузка      | `@reformer/core/resource`      | `resourceLevel`      | [Загрузка данных](./app/resource.md)     |
+| форма         | `@reformer/core/app/form`      | `formBundleLevel`    | [Форма как уровень](./app/form-level.md) |
+| вход          | `@reformer/core/auth`          | `authLevel`          | [Вход](./app/auth.md)                    |
+| права         | `@reformer/core/permissions`   | `permissionsLevel`   | [Права](./app/permissions.md)            |
+| уведомления   | `@reformer/core/notifications` | `notificationsLevel` | [Уведомления](./app/notifications.md)    |
+| маршрутизатор | `@reformer/core/router`        | `routerLevel`        | [Маршрутизатор](./app/router.md)         |
 
 Рядом с уровнями — инструменты над моделью и приложением:
 [сохранение в хранилище](./app/persist.md), [отмена правок](./app/undo.md) и

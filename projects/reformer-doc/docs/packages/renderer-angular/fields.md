@@ -341,4 +341,4 @@ React: `disabled: true` в узле поля, `form.<поле>.disable()` / `ena
 - [Поля и обёртки в React](../renderer-react/fields.md) — тот же контракт поля в React.
 - [Реестр renderer-json](../renderer-json/registry.md) — компоненты и `FIELD_WRAPPER` в форме из
   JSON.
-- [Обзор валидации](/docs/validation/overview) — откуда берутся замечания поля.
+- [Обзор валидации](/docs/forms/validation/overview) — откуда берутся замечания поля.

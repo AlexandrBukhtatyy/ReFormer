@@ -21,7 +21,7 @@ problems grouped by role — find yours.
 ## One standard, many consequences {#one-standard}
 
 Every ReFormer form is described the same way: a [model](/docs/core-concepts/model) with the
-values, a [schema](/docs/core-concepts/schemas/overview) with the fields, rules and behavior —
+values, a [schema](/docs/forms/schemas/overview) with the fields, rules and behavior —
 each on its own — and a single `createForm` call puts it together. A person, the
 [MCP server](/docs/mcp/overview) for AI assistants and the [visual builder](/docs/builder/overview)
 all write to this same standard.
@@ -132,7 +132,7 @@ no need to catch them with tests and in review:
 
 Markup, rules, behavior and steps live in different files: `form.schema.ts`,
 `form.validation.ts`, `form.behavior.ts`, `form.flow.ts` — see
-[Project structure](/docs/patterns/project-structure). One person changes the look, another the
+[Project structure](/docs/forms/organization/project-structure). One person changes the look, another the
 rules, a third assembles fields in the builder, and their edits rarely meet in the same file. The
 builder does not reprint a rules file edited by hand, and it notices outside edits (IDE, `git`)
 and offers to merge them.
@@ -169,19 +169,19 @@ and back. The form and the app share one reactive runtime and one mental model �
 
 ## For the form developer {#developer}
 
-| Problem                                                                  | How ReFormer takes it away                                                                                                                                                              | Read more                                           |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| Typing in one field re-renders the whole form                            | Values live in signals, and a component subscribes to its own field only. In the benchmark, typing in an array row costs 0 re-renders per key, as with React Hook Form; Formik does 455 | [Reactivity](/docs/core-concepts/reactive-state)    |
-| Copies of values in `useState`, the form and a store drift apart         | Values belong to the model. Nodes, rules, behavior and hooks read the same signals and keep no copies                                                                                   | [Signals and levels](/docs/core-concepts/levels)    |
-| Calculations and field availability are `useEffect` chains that loop     | Behavior is described with operators: `compute`, `enableWhen`, `resetWhen`, `copyFrom`, `onChange`. Subscriptions are released on their own                                             | [Behavior](/docs/behaviors/overview)                |
-| Rules are scattered across JSX and mixed with markup                     | Rules are a separate `defineValidation` schema, and a rule over several fields (`cross`) lives there too. One `strategy` option decides when errors show                                | [Validation](/docs/validation/overview)             |
-| Server checks race each other, and a server failure looks like bad input | `validateAsync` receives an `AbortSignal`: a stale check is cancelled. A failed rule gets the `error` status, not "invalid value"                                                       | [Async validation](/docs/validation/async)          |
-| In an array an error moves to another row after a removal                | The `arrayOf` row template, the stable `keyAt` key, and `applyEach` rules that also cover rows added later                                                                              | [Arrays](/docs/patterns/arrays)                     |
-| The step wizard is written by hand                                       | `createForm({ flow })`: "Next" checks only the current step, jumping ahead is closed, and on submit the form can open the first step with an error                                      | [Multi-step forms](/docs/guides/multi-step-forms)   |
-| Submission bypasses validation, the outcome is caught with `try/catch`   | `submission.submit` validates and sends in one call. The outcome is a `SubmitResult` value, not an exception. A server error is shown at its field                                      | [Submit and reset](/docs/patterns/submit-and-reset) |
-| String paths like `'address.city'` break on rename                       | Fields are addressed with types: `form.address.city`, `model.$.email`. All types are inferred from one form data type                                                                   | [TypeScript](/docs/reference/typescript)            |
-| Testing a rule needs a rendered component                                | The core works without React: the model, rules, behavior and steps are checked with a plain unit test                                                                                   | [Testing](/docs/guides/testing)                     |
-| Error texts are hard-coded into rules and components                     | A rule returns a code, and the text comes from a dictionary when shown. Switching the language translates errors already on screen without re-validation                                | [Localization](/docs/guides/localization)           |
+| Problem                                                                  | How ReFormer takes it away                                                                                                                                                              | Read more                                        |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Typing in one field re-renders the whole form                            | Values live in signals, and a component subscribes to its own field only. In the benchmark, typing in an array row costs 0 re-renders per key, as with React Hook Form; Formik does 455 | [Reactivity](/docs/core-concepts/reactive-state) |
+| Copies of values in `useState`, the form and a store drift apart         | Values belong to the model. Nodes, rules, behavior and hooks read the same signals and keep no copies                                                                                   | [Signals and levels](/docs/core-concepts/levels) |
+| Calculations and field availability are `useEffect` chains that loop     | Behavior is described with operators: `compute`, `enableWhen`, `resetWhen`, `copyFrom`, `onChange`. Subscriptions are released on their own                                             | [Behavior](/docs/forms/behaviors/overview)       |
+| Rules are scattered across JSX and mixed with markup                     | Rules are a separate `defineValidation` schema, and a rule over several fields (`cross`) lives there too. One `strategy` option decides when errors show                                | [Validation](/docs/forms/validation/overview)    |
+| Server checks race each other, and a server failure looks like bad input | `validateAsync` receives an `AbortSignal`: a stale check is cancelled. A failed rule gets the `error` status, not "invalid value"                                                       | [Async validation](/docs/forms/validation/async) |
+| In an array an error moves to another row after a removal                | The `arrayOf` row template, the stable `keyAt` key, and `applyEach` rules that also cover rows added later                                                                              | [Arrays](/docs/forms/arrays)                     |
+| The step wizard is written by hand                                       | `createForm({ flow })`: "Next" checks only the current step, jumping ahead is closed, and on submit the form can open the first step with an error                                      | [Multi-step forms](/docs/forms/multi-step-forms) |
+| Submission bypasses validation, the outcome is caught with `try/catch`   | `submission.submit` validates and sends in one call. The outcome is a `SubmitResult` value, not an exception. A server error is shown at its field                                      | [Submit and reset](/docs/forms/submit-and-reset) |
+| String paths like `'address.city'` break on rename                       | Fields are addressed with types: `form.address.city`, `model.$.email`. All types are inferred from one form data type                                                                   | [TypeScript](/docs/reference/typescript)         |
+| Testing a rule needs a rendered component                                | The core works without React: the model, rules, behavior and steps are checked with a plain unit test                                                                                   | [Testing](/docs/forms/organization/testing)      |
+| Error texts are hard-coded into rules and components                     | A rule returns a code, and the text comes from a dictionary when shown. Switching the language translates errors already on screen without re-validation                                | [Localization](/docs/forms/localization)         |
 
 ## For the team lead and reviewer {#team}
 
@@ -189,12 +189,12 @@ This is where the standard pays off most. Forms in a project stop being "each on
 
 | Problem                                                         | How ReFormer takes it away                                                                                                                                                        | Read more                                                        |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Every form is laid out differently, and you search for things   | One form is one folder with a file per part: `form.schema.ts`, `form.validation.ts`, `form.behavior.ts`. A file is found by its name                                              | [Project structure](/docs/patterns/project-structure)            |
-| Reviewing a form means reading logic spread across JSX          | The model, schema, rules and behavior are separate. A rule change is a diff in the rules file; the reviewer does not need to read the markup                                      | [Schemas](/docs/core-concepts/schemas/overview)                  |
+| Every form is laid out differently, and you search for things   | One form is one folder with a file per part: `form.schema.ts`, `form.validation.ts`, `form.behavior.ts`. A file is found by its name                                              | [Project structure](/docs/forms/organization/project-structure)  |
+| Reviewing a form means reading logic spread across JSX          | The model, schema, rules and behavior are separate. A rule change is a diff in the rules file; the reviewer does not need to read the markup                                      | [Schemas](/docs/forms/schemas/overview)                          |
 | High cognitive load: everything is tied to everything           | Each file answers one question: "which fields", "is the data valid", "how fields react"                                                                                           | [Introduction](/docs/)                                           |
-| Everyone assembles a form the way they are used to              | There is one way — `createForm`. A form in JSX, by schema and from JSON is assembled the same way                                                                                 | [Large forms](/docs/patterns/project-structure-large)            |
-| Everyone describes operation outcomes differently               | Shared contracts: the `SubmitResult` submit outcome, the `{ code, params, severity }` issue, step transitions with a status and a reason                                          | [Submit and reset](/docs/patterns/submit-and-reset)              |
-| Repeated field groups are copied, and their rules get forgotten | A group module keeps the schema, rules and behavior together. The group type checks that the module is attached to matching fields                                                | [Group module](/docs/core-concepts/schemas/modules)              |
+| Everyone assembles a form the way they are used to              | There is one way — `createForm`. A form in JSX, by schema and from JSON is assembled the same way                                                                                 | [Large forms](/docs/forms/organization/project-structure-large)  |
+| Everyone describes operation outcomes differently               | Shared contracts: the `SubmitResult` submit outcome, the `{ code, params, severity }` issue, step transitions with a status and a reason                                          | [Submit and reset](/docs/forms/submit-and-reset)                 |
+| Repeated field groups are copied, and their rules get forgotten | A group module keeps the schema, rules and behavior together. The group type checks that the module is attached to matching fields                                                | [Group module](/docs/forms/schemas/modules)                      |
 | Form code is bloated                                            | In the benchmark credit application the form itself is 399 lines against 890–992 for Formik, React Hook Form and RJSF. With the reusable glue code — 1007 lines against 1085–1456 | [Benchmark](/benchmark/forms)                                    |
 | A newcomer takes long to get into the project                   | One layout, one glossary, common mistakes collected in one place                                                                                                                  | [Glossary](/docs/reference/glossary), [FAQ](/docs/reference/faq) |
 | Generated code cannot be reviewed                               | MCP and the builder write plain ReFormer code by the same rules. It is reviewed and edited by hand like hand-written code                                                         | [For teams with AI](#ai)                                         |
@@ -237,7 +237,7 @@ there with the mouse or by asking the AI assistant in plain words.
 | Schema-driven rendering pulls heavy dependencies  | In the benchmark the JSON form adds 36.7 KB gzip to the page, RJSF adds 129.5 KB                                                                                       | [Benchmark](/benchmark/forms)                                                          |
 | The company has its own design system             | `@reformer/cdk` is logic and accessibility without styles. Your own control plugs in through an adapter, and the same JSON document renders with another component set | [CDK](/docs/cdk/overview), [Component registry](/docs/packages/renderer-json/registry) |
 | A library ties you to a React version             | The core does not depend on React and works without a UI. The React binding covers 16.8 to 19                                                                          | [Installation](/docs/getting-started/installation)                                     |
-| The form drifts from the API contract             | A type from an OpenAPI generator goes into `createForm<T>`, and the compiler catches the mismatch                                                                      | [OpenAPI generation](/docs/patterns/openapi-generation)                                |
+| The form drifts from the API contract             | A type from an OpenAPI generator goes into `createForm<T>`, and the compiler catches the mismatch                                                                      | [OpenAPI generation](/docs/forms/organization/openapi-generation)                      |
 
 ## Where ReFormer falls behind {#limits}
 
@@ -249,7 +249,7 @@ ReFormer does not solve everything and is not faster everywhere. Full numbers ar
 - **The bundle is larger than Formik's.** On top of an empty page: 28.9 KB gzip against 24.5. On
   a small form there is a little more code than with React Hook Form.
 - **Zero re-renders per key is not a given.** You get it with an
-  [uncontrolled field adapter](/docs/react/custom-fields#uncontrolled). Controlled controls — a combobox, Radix components — re-render their own field.
+  [uncontrolled field adapter](/docs/forms/react/custom-fields#uncontrolled). Controlled controls — a combobox, Radix components — re-render their own field.
 - **There is a learning curve.** One value has three access points: `model.email`, `model.$.email`
   and `form.email`. Their roles take some understanding — see
   [Signals, proxies and levels](/docs/core-concepts/levels).

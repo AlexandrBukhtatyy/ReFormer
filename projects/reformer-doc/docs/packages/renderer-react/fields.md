@@ -129,7 +129,7 @@ const adapters = new Map<unknown, FieldAdapter>([
 Свой компонент можно подготовить один раз, без настроек рендерера: статикой через
 `defineFieldControl(Control, { adapter })` из `@reformer/ui-kit/fields`. Готовые пресеты
 (`checkedAdapter`, `nativeInputAdapter` и другие) лежат там же. Подробно — на странице
-[Свои компоненты полей](/docs/react/custom-fields).
+[Свои компоненты полей](/docs/forms/react/custom-fields).
 
 ### Контролу нужна сама нода
 
@@ -172,6 +172,6 @@ const order = useFormBundle(() =>
 ## См. также
 
 - [@reformer/renderer-react](../renderer-react.md) — обзор пакета.
-- [Свои компоненты полей](/docs/react/custom-fields) — `defineFieldControl` и пресеты адаптеров.
+- [Свои компоненты полей](/docs/forms/react/custom-fields) — `defineFieldControl` и пресеты адаптеров.
 - [FormField (UI Kit)](/docs/ui-kit/form-field) — готовая обёртка поля.
 - [Реестр renderer-json](../renderer-json/registry.md) — те же адаптеры в форме из JSON.

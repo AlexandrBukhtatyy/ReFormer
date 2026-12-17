@@ -60,5 +60,5 @@ import { signal, computed, effect } from '@reformer/core/signals';
 
 ## Дальше
 
-- [Быстрый старт](./quick-start) — собрать первую форму.
-- [Организация проекта](../patterns/project-structure) — рекомендованная структура форм.
+- [Быстрый старт](./quick-start.mdx) — собрать первую форму.
+- [Организация проекта](../forms/organization/project-structure.md) — рекомендованная структура форм.

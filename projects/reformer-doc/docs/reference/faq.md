@@ -25,7 +25,7 @@ sidebar_position: 3
 - Свой прогон `runValidation` замечания не разносит. Разнесите и пометьте поля:
   `applyValidationResult(result, { touch: true })`.
 
-См. [Стратегии валидации](/docs/validation/validation-strategies).
+См. [Стратегии валидации](/docs/forms/validation/validation-strategies).
 
 ### После отправки ошибок нет, а данные ушли на сервер
 
@@ -72,7 +72,7 @@ const loanMessages = defineIssueMessages({ 'loanAmount.required': 'Укажит�
 </ValidationMessagesProvider>;
 ```
 
-См. [Локализацию](/docs/guides/localization).
+См. [Локализацию](/docs/forms/localization).
 
 ### Тексты замечаний на английском
 
@@ -129,7 +129,7 @@ transformValue(model.$.code, (value) => (value?.startsWith('RU-') ? value : `RU-
 resetWhen(model.$.cardNumber, () => model.paymentType !== 'card', { resetValue: '' });
 ```
 
-См. [Вычисляемые поля](/docs/behaviors/computed).
+См. [Вычисляемые поля](/docs/forms/behaviors/computed).
 
 ### После `model.reset()` под полями «Обязательное поле»
 
@@ -145,7 +145,7 @@ const outcome = await bundle.submission.submit(api.send);
 if (outcome.status === 'submitted') bundle.form.reset();
 ```
 
-См. [Отправку и сброс](/docs/patterns/submit-and-reset).
+См. [Отправку и сброс](/docs/forms/submit-and-reset).
 
 ### Значение поля не меняется
 
@@ -236,7 +236,7 @@ if (outcome.status === 'submitted') bundle.form.reset();
 **Решение.** Вперёд — `await flow.next()`: он проверит шаг и отметит его пройденным. `goTo` — для
 возврата назад и на уже открытые шаги.
 
-См. [Многошаговые формы](/docs/guides/multi-step-forms).
+См. [Многошаговые формы](/docs/forms/multi-step-forms).
 
 ## Разработка в репозитории ReFormer
 
@@ -262,4 +262,4 @@ npm run build -w @reformer/renderer-json
 - [Глоссарий](./glossary.md)
 - [TypeScript-рецепты](./typescript.md)
 - [Переход с прежних API](./migration.md)
-- [Тестирование форм](/docs/guides/testing)
+- [Тестирование форм](/docs/forms/organization/testing)

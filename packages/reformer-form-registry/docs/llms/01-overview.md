@@ -56,7 +56,7 @@ npm install @reformer/form-registry @reformer/core @reformer/renderer-json @refo
 > этапе компиляции), а `.json` — допустимый вариант «схема как данные» ровно для этого случая —
 > когда схема едет по сети и компилятора на другом конце нет. Имя файла (стем `form.schema`)
 > одинаковое в обоих вариантах. Полный набор имён (form directory layout) — страница
-> [«Структура проекта» — form directory layout](https://alexandrbukhtatyy.github.io/ReFormer/docs/patterns/project-structure) сайта документации.
+> [«Структура проекта» — form directory layout](https://alexandrbukhtatyy.github.io/ReFormer/docs/forms/organization/project-structure) сайта документации.
 
 
 Отсюда следует то, что закреплено в типах: `DataSource` умеет `kind: 'http'`, а `CodeSource` — нет.

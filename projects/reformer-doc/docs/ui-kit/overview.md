@@ -140,7 +140,7 @@ export const MyCheckbox = defineFieldControl(ThirdPartyCheckbox, { adapter: chec
 // узел схемы: { model: model.$.agree, component: MyCheckbox }
 ```
 
-Подробнее — в разделе [Свои компоненты полей](../react/custom-fields.md).
+Подробнее — в разделе [Свои компоненты полей](../forms/react/custom-fields.md).
 
 ## Локализация
 
@@ -190,7 +190,7 @@ export function App() {
 Ключи словаря кита — `kit.<компонент>.<имя>`. Какие строки рисует конкретный компонент и какими
 пропсами их заменить, сказано в разделе «Локализация» на его странице. Общая картина — словари
 ядра, cdk и приложения, тексты замечаний, переключение языка — в руководстве
-[Локализация](../guides/localization.mdx).
+[Локализация](../forms/localization.mdx).
 
 ## Импорты
 
@@ -213,5 +213,5 @@ import { defaultPropSchemas } from '@reformer/ui-kit/meta';
 
 - [FormField](./form-field.mdx) — как поле выводится на экран и какие общие пропсы понимает.
 - [@reformer/cdk](../cdk/overview.md) — те же поле, массив и мастер без оформления.
-- [Свои компоненты полей](../react/custom-fields.md) — подключение стороннего контрола.
-- [Локализация](../guides/localization.mdx) — язык формы и словари.
+- [Свои компоненты полей](../forms/react/custom-fields.md) — подключение стороннего контрола.
+- [Локализация](../forms/localization.mdx) — язык формы и словари.

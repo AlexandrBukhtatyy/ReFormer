@@ -118,5 +118,5 @@ const changed = computed(() => !deepEqual(model.$.settings.value, saved.value));
 ## См. также
 
 - [Приложение](../app.mdx), [SSR](./ssr.mdx), [Микрофронтенды](./microfrontends.mdx).
-- [Модель данных](../core-concepts/model.mdx) и [Модель как стор](../core-concepts/app-store.md) —
+- [Модель данных](../core-concepts/model.mdx) и [Модель как стор](./store.md) —
   их подводные камни: Map и Set меняют заменой, экземпляры классов, массивы без ключа.

@@ -77,12 +77,12 @@ export function SignInPage() {
    подписи и текста замечания.
 
 Правила проверки в узлы не пишутся: у узла нет поля `validators`. Правила — отдельная схема над
-моделью, она уходит в сборку полем `validation`. См. [Обзор валидации](/docs/validation/overview).
+моделью, она уходит в сборку полем `validation`. См. [Обзор валидации](/docs/forms/validation/overview).
 
 ## Что делает рендерер
 
 - Рисует узел по его виду: поле, массив под-форм, подформа, контейнер, текст. Виды узлов описаны
-  на странице [Схема формы](/docs/core-concepts/schemas/form-schema).
+  на странице [Схема формы](/docs/forms/schemas/form-schema).
 - Связывает поле с нодой. Компонент получает `value`, `onChange(value)`, `onBlur` и `disabled`;
   обёртка поля получает саму ноду (`control`).
 - Исполняет правила узлов из поведения формы: `hideWhen`, `onComponentEvent`, `renderEffect`,
@@ -128,9 +128,9 @@ export function SignInPage() {
 
 ## См. также
 
-- [Схема формы](/docs/core-concepts/schemas/form-schema) — виды узлов и `selector`.
+- [Схема формы](/docs/forms/schemas/form-schema) — виды узлов и `selector`.
 - [@reformer/renderer-json](./renderer-json.mdx) — та же форма из JSON-документа.
 - [Рендереры: обзор](./renderers.mdx) — та же форма во Vue и Angular:
   [@reformer/renderer-vue](./renderer-vue.md), [@reformer/renderer-angular](./renderer-angular.md).
-- [Поведение формы](/docs/behaviors/overview) — где пишутся правила узлов.
-- [Свои компоненты полей](/docs/react/custom-fields) — как подключить свой контрол.
+- [Поведение формы](/docs/forms/behaviors/overview) — где пишутся правила узлов.
+- [Свои компоненты полей](/docs/forms/react/custom-fields) — как подключить свой контрол.

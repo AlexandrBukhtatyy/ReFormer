@@ -213,7 +213,7 @@ export class Tabs {
 - «Отправить» на последнем шаге проверяет форму через `bundle.submission` и зовёт `onSubmit` — его
   ставит поведение: `onComponentEvent(schema.node('wizard'), 'onSubmit', …)`.
 
-Порядок и правила шагов — в [Многошаговых формах](/docs/guides/multi-step-forms).
+Порядок и правила шагов — в [Многошаговых формах](/docs/forms/multi-step-forms).
 
 ## Подводные камни
 
@@ -240,7 +240,7 @@ export class Tabs {
 
 ## См. также
 
-- [Обзор поведения](/docs/behaviors/overview) — `defineFormBehavior` и операторы.
+- [Обзор поведения](/docs/forms/behaviors/overview) — `defineFormBehavior` и операторы.
 - [Массивы и подформы](./arrays-and-parts.md) — области строк и подформ.
 - [Управление узлами в React](../renderer-react/node-control.md) — те же правила в рендерере на
   React.

@@ -2,6 +2,7 @@ import { themes as prismThemes } from 'prism-react-renderer';
 import type { Config, Plugin } from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import path from 'path';
+import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { createRequire } from 'module';
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
@@ -33,6 +34,43 @@ const require = createRequire(import.meta.url);
  *    `@reformer/ui-kit` достаётся `src/components/mcp-benchmark/embedded-ui-kit.tsx` — тот же кит,
  *    но `FormWizard` с `scrollToTop={false}`. Иначе «Далее» уводил к началу отчёта.
  */
+/**
+ * Старые адреса переехавших страниц ведут на новые. Карта — `doc-moves.json` (старый id
+ * документа → новый): страницы ядра разложены по слоям «Основы», «Формы» и «Приложение», а на
+ * прежние адреса ссылаются README пакетов, рецепты и внешние сайты.
+ *
+ * После сборки каждой локали плагин пишет по старому адресу страницу-переадресацию (`meta refresh`
+ * и `location.replace` с якорем). Сборка падает, если новой страницы нет или старый адрес занят
+ * настоящей страницей. В `docusaurus start` переадресаций нет: внутри сайта ссылки уже новые.
+ */
+function docRedirectsPlugin(): Plugin<void> {
+  const moves = require('./doc-moves.json') as Record<string, string>;
+  const page = (target: string): string =>
+    '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Страница переехала</title>' +
+    `<link rel="canonical" href="${target}"><meta name="robots" content="noindex">` +
+    `<meta http-equiv="refresh" content="0; url=${target}">` +
+    `<script>location.replace(${JSON.stringify(target)} + location.search + location.hash)</script>` +
+    `</head><body><a href="${target}">${target}</a></body></html>`;
+  return {
+    name: 'reformer-doc-redirects',
+    async postBuild({ outDir, baseUrl }) {
+      for (const [from, to] of Object.entries(moves)) {
+        if (!existsSync(path.join(outDir, 'docs', `${to}.html`))) {
+          throw new Error(`doc-moves.json: ${from} → ${to}, страницы ${to} в сборке нет`);
+        }
+        const file = path.join(outDir, 'docs', `${from}.html`);
+        if (existsSync(file)) {
+          throw new Error(
+            `doc-moves.json: по адресу ${from} снова лежит страница — уберите переезд`
+          );
+        }
+        mkdirSync(path.dirname(file), { recursive: true });
+        writeFileSync(file, page(`${baseUrl}docs/${to}`));
+      }
+    },
+  };
+}
+
 function reformerLiveDemoPlugin(): Plugin<void> {
   // Кит для живых форм замера MCP: визард без прокрутки окна (пункт 6).
   const embeddedUiKit = require.resolve('./src/components/mcp-benchmark/embedded-ui-kit.tsx');
@@ -168,6 +206,7 @@ const config: Config = {
   },
   plugins: [
     reformerLiveDemoPlugin,
+    docRedirectsPlugin,
     [
       'docusaurus-plugin-typedoc',
       {

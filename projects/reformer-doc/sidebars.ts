@@ -67,8 +67,11 @@ const apiModules = API_MODULES.filter(([, dir]) =>
 }));
 
 const sidebars: SidebarsConfig = {
-  // ── Core: базовый пакет + вся сквозная база (гайд, концепции, валидация,
-  // поведение, React, паттерны) + Core API Reference (typedoc). ──────────────
+  // ── Core: пакет @reformer/core. Три слоя, каждый — свой каталог и свой раздел меню:
+  // «Основы» (core-concepts/) — сигналы, модель и уровни, общие для формы и приложения;
+  // «Формы» (forms/) — всё, что строит и проверяет форму; «Приложение» (app/) — createApp, уровни
+  // интерфейса и приложения, SSR, микрофронтенды. Старые адреса переехавших страниц ведут на новые
+  // (doc-moves.json, плагин docRedirectsPlugin в docusaurus.config.ts). ──────────────────────
   coreSidebar: [
     'intro',
     'why-reformer',
@@ -80,51 +83,111 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: 'Основные концепции',
+      label: 'Основы',
+      collapsed: true,
+      items: ['core-concepts/reactive-state', 'core-concepts/model', 'core-concepts/levels'],
+    },
+    {
+      type: 'category',
+      label: 'Формы',
       collapsed: true,
       items: [
-        'core-concepts/levels',
-        'core-concepts/reactive-state',
-        'core-concepts/model',
-        'core-concepts/app-store',
-        'core-concepts/nodes',
+        'forms/nodes',
         {
           type: 'category',
           label: 'Схемы',
           collapsed: true,
           items: [
-            'core-concepts/schemas/overview',
-            'core-concepts/schemas/form-schema',
-            'core-concepts/schemas/validation-schema',
-            'core-concepts/schemas/behavior-schema',
+            'forms/schemas/overview',
+            'forms/schemas/form-schema',
+            'forms/schemas/validation-schema',
+            'forms/schemas/behavior-schema',
             {
               type: 'doc',
-              id: 'core-concepts/schemas/composition',
+              id: 'forms/schemas/composition',
               label: 'Повторяющиеся группы',
             },
-            'core-concepts/schemas/shared-parts',
-            'core-concepts/schemas/modules',
+            'forms/schemas/shared-parts',
+            'forms/schemas/modules',
+          ],
+        },
+        {
+          type: 'category',
+          label: 'Валидация',
+          collapsed: true,
+          items: [
+            'forms/validation/overview',
+            'forms/validation/built-in',
+            'forms/validation/custom',
+            'forms/validation/async',
+            'forms/validation/validation-strategies',
+            'forms/validation/error-handling',
+          ],
+        },
+        {
+          type: 'category',
+          label: 'Поведение',
+          collapsed: true,
+          items: [
+            'forms/behaviors/overview',
+            'forms/behaviors/computed',
+            'forms/behaviors/conditional',
+            'forms/behaviors/sync',
+            'forms/behaviors/watch',
+            'forms/behaviors/custom',
+          ],
+        },
+        'forms/multi-step-forms',
+        'forms/arrays',
+        'forms/submit-and-reset',
+        'forms/async-preload',
+        'forms/localization',
+        {
+          type: 'category',
+          label: 'React',
+          collapsed: true,
+          items: ['forms/react/hooks', 'forms/react/custom-fields'],
+        },
+        {
+          type: 'category',
+          label: 'Организация кода',
+          collapsed: true,
+          items: [
+            'forms/organization/project-structure',
+            'forms/organization/project-structure-large',
+            'forms/organization/openapi-generation',
+            'forms/organization/testing',
           ],
         },
       ],
     },
     {
-      // Состояние приложения: createApp, SSR, микрофронтенды и готовые уровни. Тема, язык, таблица
-      // и загрузка описаны в «Основных концепциях» и разделах кита — здесь страницы уровней,
-      // у которых своего раздела нет.
       type: 'category',
       label: 'Приложение',
       collapsed: true,
       link: { type: 'doc', id: 'app' },
       items: [
-        'app/ssr',
-        'app/microfrontends',
+        'app/store',
+        {
+          type: 'category',
+          label: 'Уровни интерфейса',
+          collapsed: true,
+          items: ['app/theme', 'app/language', 'app/table', 'app/resource'],
+        },
         {
           type: 'category',
           label: 'Уровни приложения',
           collapsed: true,
-          items: ['app/auth', 'app/permissions', 'app/notifications', 'app/router'],
+          items: [
+            'app/auth',
+            'app/permissions',
+            'app/notifications',
+            'app/router',
+            'app/form-level',
+          ],
         },
+        'app/ssr',
+        'app/microfrontends',
         {
           type: 'category',
           label: 'Сохранение, отмена, отладка',
@@ -132,54 +195,6 @@ const sidebars: SidebarsConfig = {
           items: ['app/persist', 'app/undo', 'app/devtools'],
         },
         'app/pitfalls',
-      ],
-    },
-    {
-      type: 'category',
-      label: 'Валидация',
-      collapsed: true,
-      items: [
-        'validation/overview',
-        'validation/built-in',
-        'validation/custom',
-        'validation/async',
-        'validation/validation-strategies',
-        'validation/error-handling',
-      ],
-    },
-    {
-      type: 'category',
-      label: 'Поведение',
-      collapsed: true,
-      items: [
-        'behaviors/overview',
-        'behaviors/computed',
-        'behaviors/conditional',
-        'behaviors/sync',
-        'behaviors/watch',
-        'behaviors/custom',
-      ],
-    },
-    {
-      type: 'category',
-      label: 'React',
-      collapsed: true,
-      items: ['react/hooks', 'react/custom-fields'],
-    },
-    'guides/multi-step-forms',
-    'guides/localization',
-    {
-      type: 'category',
-      label: 'Паттерны',
-      collapsed: true,
-      items: [
-        'patterns/project-structure',
-        'patterns/project-structure-large',
-        'patterns/arrays',
-        'patterns/submit-and-reset',
-        'patterns/async-preload',
-        'patterns/openapi-generation',
-        'guides/testing',
       ],
     },
     { type: 'doc', id: 'examples/index', label: 'Примеры' },

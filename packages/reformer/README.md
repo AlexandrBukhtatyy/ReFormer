@@ -123,9 +123,9 @@ Issue texts come from the locale (`I18nProvider`) and a form dictionary
 ## Links
 
 - Documentation: [quick start](https://alexandrbukhtatyy.github.io/ReFormer/docs/getting-started/quick-start),
-  [validation](https://alexandrbukhtatyy.github.io/ReFormer/docs/validation/overview),
-  [behaviors](https://alexandrbukhtatyy.github.io/ReFormer/docs/behaviors/overview),
-  [the model as an app store](https://alexandrbukhtatyy.github.io/ReFormer/docs/core-concepts/app-store),
+  [validation](https://alexandrbukhtatyy.github.io/ReFormer/docs/forms/validation/overview),
+  [behaviors](https://alexandrbukhtatyy.github.io/ReFormer/docs/forms/behaviors/overview),
+  [the model as an app store](https://alexandrbukhtatyy.github.io/ReFormer/docs/app/store),
   [the application: `createApp`](https://alexandrbukhtatyy.github.io/ReFormer/docs/app),
   [SSR](https://alexandrbukhtatyy.github.io/ReFormer/docs/app/ssr),
   [microfrontends](https://alexandrbukhtatyy.github.io/ReFormer/docs/app/microfrontends),

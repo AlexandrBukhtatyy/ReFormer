@@ -119,7 +119,7 @@ export class SignUpForm {
 Подписи и текста замечания здесь нет: их рисует обёртка поля или сам контрол — см.
 [Поля: обёртка и адаптеры](./renderer-angular/fields.md). Правила проверки в узлы не пишутся:
 это отдельная схема над моделью, она уходит в сборку полем `validation`. См.
-[Обзор валидации](/docs/validation/overview).
+[Обзор валидации](/docs/forms/validation/overview).
 
 ### Входы `<reformer-form>`
 
@@ -325,12 +325,12 @@ export class WizardNext {
 `@reformer/core/locale/ru`); без провайдера тексты замечаний — встроенные английские. Словарь
 формы — вход `messages` у `<reformer-form>` или `provideIssueMessages(messages)`: записи
 накладываются поверх словаря предка. Подробно о словарях — в
-[Локализации](/docs/guides/localization).
+[Локализации](/docs/forms/localization).
 
 ## Что делает рендерер
 
 - Рисует узел по его виду: поле, массив под-форм, подформа, контейнер, HTML-тег, текст. Виды узлов
-  описаны на странице [Схема формы](/docs/core-concepts/schemas/form-schema).
+  описаны на странице [Схема формы](/docs/forms/schemas/form-schema).
 - Связывает поле с нодой. Контрол получает значение входом `value`, сообщает об изменении выходом
   `valueChange`; уход фокуса помечает поле тронутым; `disabled` и `data-testid` рендерер ставит сам.
 - Раскладывает плоские пропсы узла по каналам компонента: объявленные входы, выходы, остальное — на
@@ -408,5 +408,5 @@ export class WizardNext {
 - [@reformer/renderer-react](./renderer-react.md) — рендерер на React.
 - [@reformer/renderer-vue](./renderer-vue.md) — рендерер на Vue.
 - [@reformer/renderer-json](./renderer-json.mdx) — та же форма из JSON-документа.
-- [Схема формы](/docs/core-concepts/schemas/form-schema) — виды узлов и `selector`.
-- [Обзор поведения](/docs/behaviors/overview) — где пишутся правила узлов.
+- [Схема формы](/docs/forms/schemas/form-schema) — виды узлов и `selector`.
+- [Обзор поведения](/docs/forms/behaviors/overview) — где пишутся правила узлов.

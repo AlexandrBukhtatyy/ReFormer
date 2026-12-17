@@ -21,7 +21,6 @@ export function ArchitectureM1() {
   const model = { y: 108, height: 140 };
   const levels = { y: 300, height: 176 };
   const membersLabel = translate({ id: 'diagram.m1.interface', message: 'интерфейс' });
-  const uiLevels = '/docs/core-concepts/levels#ui-levels';
 
   const proxies = [
     {
@@ -29,28 +28,28 @@ export function ArchitectureM1() {
       factory: 'createForm',
       slot: 'model',
       members: ['.email', '.valid', '.touched'],
-      to: '/docs/core-concepts/nodes',
+      to: '/docs/forms/nodes',
     },
     {
       title: translate({ id: 'diagram.m1.tableProxy', message: 'Прокси таблицы' }),
       factory: 'createTable',
       slot: 'model.$.users',
       members: ['.rows', '.columns', '.setPage()'],
-      to: uiLevels,
+      to: '/docs/app/table',
     },
     {
       title: translate({ id: 'diagram.m1.languageProxy', message: 'Прокси языка' }),
       factory: 'createLanguage',
       slot: 'model.$.lang',
       members: ['.t(…)', '.code', '.set()'],
-      to: uiLevels,
+      to: '/docs/app/language',
     },
     {
       title: translate({ id: 'diagram.m1.themeProxy', message: 'Прокси темы' }),
       factory: 'createTheme',
       slot: 'model.$.theme',
       members: ['.resolved', '.toggle()', '.set()'],
-      to: uiLevels,
+      to: '/docs/app/theme',
     },
   ];
 

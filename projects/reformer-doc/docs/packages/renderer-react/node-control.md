@@ -42,7 +42,7 @@ export const creditBehavior = defineFormBehavior<CreditForm>(({ model, schema })
 | `onMount(node, fn)` / `onUnmount(node, fn)` | монтирование и размонтирование узла; `onMount` может вернуть очистку                        |
 
 Поведение подключается к сборке полем `behavior`: `createForm({ schema, behavior })`. Как устроено
-поведение целиком — в [Обзоре поведения](/docs/behaviors/overview).
+поведение целиком — в [Обзоре поведения](/docs/forms/behaviors/overview).
 
 Особенности `onComponentEvent`:
 
@@ -177,7 +177,7 @@ Tabs.__selfManagedChildren = true;
 
 ## См. также
 
-- [Обзор поведения](/docs/behaviors/overview) — `defineFormBehavior` и операторы.
+- [Обзор поведения](/docs/forms/behaviors/overview) — `defineFormBehavior` и операторы.
 - [Массивы и подформы](./arrays-and-parts.md) — области строк и подформ.
 - [FormWizard (CDK)](/docs/cdk/form-wizard) — мастер на узлах схемы.
 - [@reformer/renderer-react](../renderer-react.md) — обзор пакета.

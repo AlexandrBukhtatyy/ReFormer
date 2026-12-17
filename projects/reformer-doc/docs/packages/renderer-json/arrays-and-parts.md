@@ -330,6 +330,6 @@ resolved`.
 ## См. также
 
 - [Массивы и подформы](../renderer-react/arrays-and-parts.md) — то же в схеме на TypeScript, свой компонент списка.
-- [Массивы](/docs/patterns/arrays) — модель массива и операции над ним.
+- [Массивы](/docs/forms/arrays) — модель массива и операции над ним.
 - [FormWizard (CDK)](/docs/cdk/form-wizard) — поток шагов и отправка мастера.
 - [Формат документа](./document-format.md) — узлы и операторы.

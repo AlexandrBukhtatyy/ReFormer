@@ -25,7 +25,7 @@ import { uiKitFormWizardDocConfig } from '@site/src/components/demo/examples/for
 - группы полей на одной странице без шагов — [Section](./section.mdx),
   [Accordion](./accordion.mdx) или [Tabs](./tabs.mdx);
 - как устроены шаги, переходы и отправка — руководство
-  [Многошаговые формы](../guides/multi-step-forms.mdx).
+  [Многошаговые формы](../forms/multi-step-forms.mdx).
 
 ## Анатомия
 
@@ -53,7 +53,7 @@ createForm<CreditForm>({
 - **Индикатор** ведёт на первый шаг всегда, на остальные — после того как пройдены предыдущие.
 - **«Отправить»** на последнем шаге проверяет форму целиком. Если ошибка на раннем шаге, мастер
   переходит к нему, когда у потока задано `onInvalidSubmit: 'firstInvalidStep'` — см.
-  [Многошаговые формы](../guides/multi-step-forms.mdx#ошибка-на-раннем-шаге).
+  [Многошаговые формы](../forms/multi-step-forms.mdx#ошибка-на-раннем-шаге).
 
 Подключить мастер можно двумя способами.
 
@@ -138,7 +138,7 @@ onComponentEvent(schema.node('wizard'), 'onSubmit', (values) => api.send(values)
 
 ## См. также
 
-- [Многошаговые формы](../guides/multi-step-forms.mdx) — поток шагов, переходы, отправка.
+- [Многошаговые формы](../forms/multi-step-forms.mdx) — поток шагов, переходы, отправка.
 - [FormWizard из cdk](/docs/cdk/form-wizard) — части мастера без оформления.
 - [FieldArraySection](./field-array.mdx) — массив под-форм внутри шага.
 

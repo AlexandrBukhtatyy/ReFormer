@@ -70,12 +70,12 @@ npm install @reformer/renderer-json @reformer/renderer-react @reformer/core
 
 ## Что в документ не входит
 
-| Что                            | Где живёт                                                                                           |
-| ------------------------------ | --------------------------------------------------------------------------------------------------- |
-| правила проверки               | `defineValidation` → `createForm({ validation })`, см. [Обзор валидации](/docs/validation/overview) |
-| поведение и правила узлов      | `defineFormBehavior` → `createForm({ behavior })`, см. [Обзор поведения](/docs/behaviors/overview)  |
-| шаги мастера: порядок, правила | поток `createForm({ flow })`; в документе — только узлы шагов                                       |
-| тексты замечаний               | словарь `defineIssueMessages` и `ValidationMessagesProvider`                                        |
+| Что                            | Где живёт                                                                                                 |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| правила проверки               | `defineValidation` → `createForm({ validation })`, см. [Обзор валидации](/docs/forms/validation/overview) |
+| поведение и правила узлов      | `defineFormBehavior` → `createForm({ behavior })`, см. [Обзор поведения](/docs/forms/behaviors/overview)  |
+| шаги мастера: порядок, правила | поток `createForm({ flow })`; в документе — только узлы шагов                                             |
+| тексты замечаний               | словарь `defineIssueMessages` и `ValidationMessagesProvider`                                              |
 
 Поэтому документ можно поменять, не трогая правила, и наоборот. Связывает их `selector` узла: по
 нему поведение адресует узел, а поток шагов — узел шага.
@@ -117,6 +117,6 @@ npm install @reformer/renderer-json @reformer/renderer-react @reformer/core
 - [@reformer/renderer-vue](./renderer-vue.md) и [@reformer/renderer-angular](./renderer-angular.md) —
   тот же документ во Vue и Angular через вход `/neutral`.
 - [@reformer/form-registry](./form-registry.md) — формы из JSON между микрофронтендами.
-- [Обзор валидации](/docs/validation/overview) — правила формы.
-- [Обзор поведения](/docs/behaviors/overview) — правила узлов и связи полей.
-- [Локализация](/docs/guides/localization) — языки формы и словари.
+- [Обзор валидации](/docs/forms/validation/overview) — правила формы.
+- [Обзор поведения](/docs/forms/behaviors/overview) — правила узлов и связи полей.
+- [Локализация](/docs/forms/localization) — языки формы и словари.

@@ -23,7 +23,7 @@ type ContactForm = {
 
 :::tip `type` или `interface` — без разницы
 Сборке подходит любой объектный тип. Как развести тип ввода и тип вычисляемых полей — в
-[Структуре проекта](../patterns/project-structure#тип-формы-ввод-и-расчёт).
+[Структуре проекта](../forms/organization/project-structure.md#тип-формы-ввод-и-расчёт).
 :::
 
 ## Шаг 2. Модель — источник истины
@@ -98,7 +98,7 @@ const contactValidation = defineValidation<ContactForm>(({ model }) => {
 Правило возвращает только код замечания (`required`, `minLength`) и параметры. Текст для
 пользователя даёт словарь активной локали, а свой текст поля задаётся кодом правила
 (`required({ code: 'name.required' })`) и словарём `defineIssueMessages` — см.
-[Обзор валидации](../validation/overview#тексты-замечаний).
+[Обзор валидации](../forms/validation/overview.mdx#тексты-замечаний).
 :::
 
 ## Шаг 5. Сборка формы
@@ -152,7 +152,7 @@ await contact.submission.submit((values) => api.sendContact(values)); // про�
 | `failed`                          | обработчик бросил исключение — оно в `error`                             |
 
 После успешной отправки форму очищает `form.reset()`: значения возвращаются к исходным, а касания и
-замечания полей снимаются. Подробнее о сбросе — в [Отправке и сбросе](../patterns/submit-and-reset).
+замечания полей снимаются. Подробнее о сбросе — в [Отправке и сбросе](../forms/submit-and-reset.mdx).
 
 :::tip Рендер по дереву схемы
 Ту же сборку умеет нарисовать целиком `FormRenderer` из
@@ -171,9 +171,9 @@ await contact.submission.submit((values) => api.sendContact(values)); // про�
 
 ## Дальше
 
-- [Основные концепции](../core-concepts/reactive-state) — реактивность, модель, ноды, схемы.
-- [Валидация](../validation/overview) — все встроенные валидаторы, тексты замечаний и кастомные правила.
-- [Поведение](../behaviors/overview) — вычисляемые поля и условная логика.
-- [Свои компоненты полей](../react/custom-fields) — если нужен не `@reformer/ui-kit`.
-- [Тестирование форм](/docs/guides/testing) — тест этой же формы.
+- [Основные концепции](../core-concepts/reactive-state.md) — реактивность, модель, ноды, схемы.
+- [Валидация](../forms/validation/overview.mdx) — все встроенные валидаторы, тексты замечаний и кастомные правила.
+- [Поведение](../forms/behaviors/overview.md) — вычисляемые поля и условная логика.
+- [Свои компоненты полей](../forms/react/custom-fields.md) — если нужен не `@reformer/ui-kit`.
+- [Тестирование форм](/docs/forms/organization/testing) — тест этой же формы.
 - [Примеры](/docs/examples) — готовые формы и демо-стенд.

@@ -33,7 +33,7 @@ import CreditApplicationForm from './pages/demo/credit-application';
 
 ## Файлы
 
-Раскладка — папки по ролям, как на странице [«Структура большой формы»](https://alexandrbukhtatyy.github.io/ReFormer/docs/patterns/project-structure-large):
+Раскладка — папки по ролям, как на странице [«Структура большой формы»](https://alexandrbukhtatyy.github.io/ReFormer/docs/forms/organization/project-structure-large):
 сборка формы одна (`application/create.ts`), ею пользуются и страница, и запись реестра форм.
 
 ```

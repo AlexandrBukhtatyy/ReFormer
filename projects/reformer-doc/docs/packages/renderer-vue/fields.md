@@ -248,4 +248,4 @@ h(FormRenderer, {
 - [Поля в React](../renderer-react/fields.md) — то же для `@reformer/renderer-react`.
 - [Реестр renderer-json](../renderer-json/registry.md) — компоненты и `FIELD_WRAPPER` формы из
   JSON.
-- [Обзор валидации](/docs/validation/overview) — правила и замечания поля.
+- [Обзор валидации](/docs/forms/validation/overview) — правила и замечания поля.

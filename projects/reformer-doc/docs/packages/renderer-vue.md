@@ -109,7 +109,7 @@ export const TextInput = defineComponent({
    Подпись и замечания рисует обёртка поля или сам контрол — см. [Поля](./renderer-vue/fields.md).
 
 Правила проверки в узлы не пишутся: они уходят в сборку полем `validation`. См.
-[Обзор валидации](/docs/validation/overview).
+[Обзор валидации](/docs/forms/validation/overview).
 
 ## Форма из JSON-документа
 
@@ -248,7 +248,7 @@ export const NextStep = defineComponent({
 ## Что делает рендерер
 
 - Рисует узел по его виду: поле, массив под-форм, подформа, контейнер, текст. Виды узлов описаны
-  на странице [Схема формы](/docs/core-concepts/schemas/form-schema).
+  на странице [Схема формы](/docs/forms/schemas/form-schema).
 - Связывает поле с нодой: контрол получает `modelValue`, `disabled` и `data-testid`, а рендерер
   слушает его события `update:modelValue` и `blur`. Обёртка поля получает саму ноду (`control`).
 - Исполняет правила узлов из поведения формы — `hideWhen`, `onComponentEvent`, `renderEffect`,
@@ -315,5 +315,5 @@ export const NextStep = defineComponent({
 - [@reformer/renderer-react](./renderer-react.md) — рендерер для React.
 - [@reformer/renderer-angular](./renderer-angular.md) — рендерер для Angular.
 - [@reformer/renderer-json](./renderer-json.mdx) — та же форма из JSON-документа.
-- [Схема формы](/docs/core-concepts/schemas/form-schema) — виды узлов и `selector`.
-- [Обзор поведения](/docs/behaviors/overview) — где пишутся правила узлов.
+- [Схема формы](/docs/forms/schemas/form-schema) — виды узлов и `selector`.
+- [Обзор поведения](/docs/forms/behaviors/overview) — где пишутся правила узлов.

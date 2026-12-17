@@ -77,7 +77,7 @@ export function BundleAnatomy() {
           id: 'diagram.bundle.submission',
           message: 'submit(handler), submitting',
         })}
-        to="/docs/patterns/submit-and-reset"
+        to="/docs/forms/submit-and-reset"
       />
 
       <Box
@@ -89,7 +89,7 @@ export function BundleAnatomy() {
           id: 'diagram.bundle.form',
           message: 'ноды: касание, замечания, доступность',
         })}
-        to="/docs/core-concepts/nodes"
+        to="/docs/forms/nodes"
       />
       <Box
         {...check}
@@ -100,7 +100,7 @@ export function BundleAnatomy() {
           id: 'diagram.bundle.validate',
           message: 'проверка формы и шага по правилам',
         })}
-        to="/docs/validation/overview"
+        to="/docs/forms/validation/overview"
       />
 
       <Box

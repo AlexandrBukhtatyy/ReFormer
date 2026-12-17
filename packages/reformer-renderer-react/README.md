@@ -62,7 +62,7 @@ field) and `resolveFieldAdapter` (binds a third-party control that does not decl
 ## Links
 
 - Documentation: [renderer-react](https://alexandrbukhtatyy.github.io/ReFormer/docs/packages/renderer-react),
-  [validation](https://alexandrbukhtatyy.github.io/ReFormer/docs/validation/overview)
+  [validation](https://alexandrbukhtatyy.github.io/ReFormer/docs/forms/validation/overview)
 - Recipes for AI assistants: [`docs/llms`](./docs/llms) — `render-schema`, `render-behavior`,
   `cookbook`, [`validation`](./docs/llms/06-validation.md),
   [`form-wizard`](./docs/llms/07-form-wizard.md), `form-bundle`, `troubleshooting`

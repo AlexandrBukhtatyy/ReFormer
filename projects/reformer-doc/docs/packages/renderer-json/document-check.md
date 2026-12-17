@@ -58,7 +58,7 @@ export function LoanFormPage({ document }: { document: unknown }) {
 Что **не** проверяется:
 
 - **Значения, которые вводит пользователь.** Это правила формы — см.
-  [Обзор валидации](/docs/validation/overview).
+  [Обзор валидации](/docs/forms/validation/overview).
 - **Пути `$model(...)`.** Проверяется только синтаксис. Пути проверяет типизация документа в коде
   (`defineJsonSchema<T>`) и проверка реестра форм перед сборкой.
 

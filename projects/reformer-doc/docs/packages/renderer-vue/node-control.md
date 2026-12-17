@@ -44,7 +44,7 @@ export const creditBehavior = defineFormBehavior<CreditForm>(({ model, schema })
 
 Поведение подключается к сборке полем `behavior`: `createForm({ schema, behavior })`. `onInit`
 рендерер не исполняет — он срабатывает при подключении поведения, до первого рендера, и одинаков для
-всех стеков. Как устроено поведение целиком — в [Обзоре поведения](/docs/behaviors/overview).
+всех стеков. Как устроено поведение целиком — в [Обзоре поведения](/docs/forms/behaviors/overview).
 
 Особенности `onComponentEvent` во Vue:
 
@@ -215,7 +215,7 @@ export const Tabs = Object.assign(
 
 - [Управление узлами в React](../renderer-react/node-control.md) — то же для
   `@reformer/renderer-react`.
-- [Обзор поведения](/docs/behaviors/overview) — `defineFormBehavior` и операторы.
+- [Обзор поведения](/docs/forms/behaviors/overview) — `defineFormBehavior` и операторы.
 - [Массивы и подформы](./arrays-and-parts.md) — области строк и подформ.
-- [Многошаговые формы](/docs/guides/multi-step-forms) — поток шагов сборки.
+- [Многошаговые формы](/docs/forms/multi-step-forms) — поток шагов сборки.
 - [@reformer/renderer-vue](../renderer-vue.md) — обзор пакета.

@@ -41,7 +41,7 @@ export function ModelLevels() {
           id: 'diagram.levels.formHint',
           message: 'ноды и прокси form.x,\nпроверка, шаги, рендер',
         })}
-        to="/docs/core-concepts/nodes"
+        to="/docs/forms/nodes"
       />
       <Box
         x={levels[1]}

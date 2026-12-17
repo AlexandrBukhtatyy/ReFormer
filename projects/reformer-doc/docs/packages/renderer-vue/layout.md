@@ -142,8 +142,8 @@ export const installmentSchema = (model: FormModel<Installment>): FormSchemaNode
 ## См. также
 
 - [Вёрстка в React](../renderer-react/layout.md) — то же для `@reformer/renderer-react`.
-- [Схема формы](/docs/core-concepts/schemas/form-schema) — виды узлов и `selector`.
-- [Вычисляемые поля](/docs/behaviors/computed) — когда значение должно жить в модели, а не
+- [Схема формы](/docs/forms/schemas/form-schema) — виды узлов и `selector`.
+- [Вычисляемые поля](/docs/forms/behaviors/computed) — когда значение должно жить в модели, а не
   только в тексте.
 - [HTML-узлы в JSON](../renderer-json/document-format.md#html-узлы-и-текст) — то же в
   JSON-документе.

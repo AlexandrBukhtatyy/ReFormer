@@ -54,7 +54,7 @@ export function ReactiveUpdatePath() {
         height={topH}
         title={translate({ id: 'diagram.reactive.node', message: 'Состояние ноды' })}
         subtitle={['form.email:', 'value, dirty, issues']}
-        to="/docs/core-concepts/nodes"
+        to="/docs/forms/nodes"
       />
       <Box
         x={c0}
@@ -63,7 +63,7 @@ export function ReactiveUpdatePath() {
         height={bottomH}
         title={translate({ id: 'diagram.reactive.hook', message: 'Хук React' })}
         subtitle="useFormControl"
-        to="/docs/react/hooks"
+        to="/docs/forms/react/hooks"
       />
       <Box
         x={c1}

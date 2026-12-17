@@ -268,7 +268,7 @@ const bundle = useFormBundle(() =>
 bundle.flow?.goTo('loan');
 ```
 
-Подробнее — [Многошаговые формы](/docs/guides/multi-step-forms).
+Подробнее — [Многошаговые формы](/docs/forms/multi-step-forms).
 
 ## Компоненты cdk и ui-kit
 

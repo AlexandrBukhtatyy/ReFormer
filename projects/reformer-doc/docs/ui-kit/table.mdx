@@ -11,7 +11,7 @@ import { tableDocConfig } from '@site/src/components/demo/examples/table';
 
 <ComponentDoc config={tableDocConfig}>
 Таблица в двух видах. Части `Table…` — стилизованные теги таблицы для разметки руками. `DataGrid`
-— вид над [уровнем таблицы](../core-concepts/levels.mdx#ui-levels) `@reformer/core/table`:
+— вид над [уровнем таблицы](../app/table.md) `@reformer/core/table`:
 сортировку, фильтры, страницы и выбор держит уровень, грид их рисует и показывает загрузку, ошибку
 и пустой результат. Это не поле формы.
 
@@ -298,7 +298,6 @@ const locale = extendLocale(ru, { messages: { 'kit.table.empty': 'Заявок �
 - [Pagination](./pagination.mdx) — навигация по страницам отдельно от таблицы.
 - [AsyncBoundary](./async-boundary.mdx) — блоки загрузки и ошибки, которые использует DataGrid.
 - [List](./list.mdx) и [Item](./item.mdx) — списки вместо таблицы.
-- [Уровни UI](../core-concepts/levels.mdx#ui-levels) — уровень таблицы, над которым построен
-  DataGrid.
+- [Таблица](../app/table.md) — уровень таблицы, над которым построен DataGrid.
 
 </ComponentDoc>

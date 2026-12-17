@@ -8,7 +8,7 @@ sidebar_label: 'Массивы и подформы'
 Узел массива рисует список одинаковых строк — созаёмщиков, телефонов, позиций заказа. Подформа
 ставит одну и ту же часть схемы на разные группы модели — например, адрес регистрации и адрес
 проживания. Здесь — как их описать в схеме и как рендерер их рисует. Сами массивы модели и операции
-над ними — в паттерне [Массивы](/docs/patterns/arrays).
+над ними — в паттерне [Массивы](/docs/forms/arrays).
 
 ## Когда это нужно
 
@@ -83,7 +83,7 @@ export const contactsSchema = (model: FormModel<Contacts>): RenderNode<Contacts>
 | `className`, `cardClassName`          | классы списка и карточки строки                                                        |
 
 `maxItems` только прячет кнопку. Ограничение для данных задаёт правило `maxLength(n)` на массив —
-см. [Обзор валидации](/docs/validation/overview).
+см. [Обзор валидации](/docs/forms/validation/overview).
 
 ### Свой компонент списка
 
@@ -167,7 +167,7 @@ export const applicantBehavior = defineFormBehavior<Applicant>(({ model }) => {
 });
 ```
 
-Подробнее о поведении — в [Обзоре поведения](/docs/behaviors/overview).
+Подробнее о поведении — в [Обзоре поведения](/docs/forms/behaviors/overview).
 
 ## Подводные камни
 
@@ -180,7 +180,7 @@ export const applicantBehavior = defineFormBehavior<Applicant>(({ model }) => {
 
 ## См. также
 
-- [Массивы](/docs/patterns/arrays) — модель массива, операции, агрегаты.
+- [Массивы](/docs/forms/arrays) — модель массива, операции, агрегаты.
 - [Массивы и части в JSON](../renderer-json/arrays-and-parts.md) — то же в JSON-документе.
 - [FieldArray (UI Kit)](/docs/ui-kit/field-array) — компонент списка.
 - [Управление узлами](./node-control.md) — правила узлов и управление снаружи.

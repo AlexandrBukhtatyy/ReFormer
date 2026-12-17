@@ -28218,8 +28218,10 @@ _Source: src/theme/inline-script.ts_
 
 - `'localStorage'`, `'sessionStorage'` — Web Storage, значение в JSON (как пишет `webStorage`).
 - `'cookie'` — cookie с именем ключа хранилища: значение в JSON или строкой, закодированное
-  `encodeURIComponent` или нет (`theme=dark`, `theme=%22dark%22`). Для SSR: сервер и клиент
-  читают выбор из одного места.
+  `encodeURIComponent` или нет (`theme=dark`, `theme=%22dark%22`). Имя — закодированное
+  `encodeURIComponent` (у приложения со `storageKey` двоеточие префикса в имени cookie
+  недопустимо: `shop%3Areformer.theme`), иначе — как есть. Для SSR: сервер и клиент читают выбор
+  из одного места.
 - `null` — ничего не читать: действует выбор уровня на момент вызова.
 
 **Signature:**

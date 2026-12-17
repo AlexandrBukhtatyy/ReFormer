@@ -39,7 +39,7 @@ export function SubmitOutcomes() {
         width={190}
         height={48}
         title={translate({ id: 'diagram.submit.check', message: 'проверка правил' })}
-        to="/docs/validation/overview"
+        to="/docs/forms/validation/overview"
       />
 
       <Box

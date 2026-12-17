@@ -16,7 +16,7 @@ import { WizardSteps } from '@site/src/components/diagrams/StepFlows';
 Шаги и их правила визард не хранит. Это [поток шагов](../reference/glossary.md#поведение-шаги-и-отправка)
 сборки формы: `createForm({ flow: { steps: [{ id, rules }] } })`. Визард рисует поток и зовёт его
 переходы. Как устроены многошаговые формы целиком — в руководстве
-[Многошаговые формы](/docs/guides/multi-step-forms).
+[Многошаговые формы](/docs/forms/multi-step-forms).
 
 ## Когда использовать
 
@@ -114,7 +114,7 @@ function CreditWizard() {
   отправки переводит поток на первый шаг с ошибкой — иначе визард остаётся на последнем шаге, а
   ошибка — на шаге, которого не видно. Визард отвечает на этот переход, как на любую смену шага:
   зовёт `onStepChange` и прокручивает страницу к началу. Подробно — в
-  [Многошаговых формах](/docs/guides/multi-step-forms#ошибка-на-раннем-шаге).
+  [Многошаговых формах](/docs/forms/multi-step-forms#ошибка-на-раннем-шаге).
 
 ### Управление снаружи
 
@@ -131,7 +131,7 @@ function CreditWizard() {
 
 По умолчанию правила шага проверяются на «Далее», а вся форма — при отправке. Проверку при вводе
 включает стратегия сборки — `createForm({ validation: { strategy: 'blur' } })`, см.
-[Стратегии валидации](../validation/validation-strategies.md).
+[Стратегии валидации](../forms/validation/validation-strategies.md).
 
 ## Доступность
 
@@ -159,8 +159,8 @@ function CreditWizard() {
 
 ## См. также
 
-- [Многошаговые формы](/docs/guides/multi-step-forms) — поток шагов, правила и отправка целиком.
+- [Многошаговые формы](/docs/forms/multi-step-forms) — поток шагов, правила и отправка целиком.
 - [FormWizard в ui-kit](../ui-kit/form-navigation.mdx) — готовый визард.
-- [Стратегии валидации](../validation/validation-strategies.md) — проверка при вводе.
+- [Стратегии валидации](../forms/validation/validation-strategies.md) — проверка при вводе.
 
 </ComponentDoc>

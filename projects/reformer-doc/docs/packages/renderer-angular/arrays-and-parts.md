@@ -8,7 +8,7 @@ sidebar_label: 'Массивы и подформы'
 Узел массива рисует список одинаковых строк — созаёмщиков, телефонов, позиций заказа. Подформа
 ставит одну и ту же часть схемы на разные группы модели — например, адрес регистрации и адрес
 проживания. Схема у них та же, что в React; здесь — чем отличается компонент списка в Angular.
-Сами массивы модели и операции над ними — в паттерне [Массивы](/docs/patterns/arrays).
+Сами массивы модели и операции над ними — в паттерне [Массивы](/docs/forms/arrays).
 
 ## Когда это нужно
 
@@ -77,7 +77,7 @@ export const contactsSchema = (model: FormModel<Contacts>): FormSchemaNode => ({
 | `className`, `cardClassName`          | классы списка и карточки строки                                                          |
 
 `minItems` и `maxItems` только прячут кнопки. Ограничение для данных задают правила `minLength(n)`
-и `maxLength(n)` на массив — см. [Обзор валидации](/docs/validation/overview).
+и `maxLength(n)` на массив — см. [Обзор валидации](/docs/forms/validation/overview).
 
 ### Свой компонент списка
 
@@ -190,7 +190,7 @@ export const applicantSchema = (model: FormModel<Applicant>): FormSchemaNode => 
 
 ## См. также
 
-- [Массивы](/docs/patterns/arrays) — модель массива, операции, агрегаты.
+- [Массивы](/docs/forms/arrays) — модель массива, операции, агрегаты.
 - [Массивы и подформы в React](../renderer-react/arrays-and-parts.md) — та же схема в рендерере на
   React.
 - [Массивы и части в JSON](../renderer-json/arrays-and-parts.md) — то же в JSON-документе.

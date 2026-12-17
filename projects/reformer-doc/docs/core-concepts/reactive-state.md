@@ -28,7 +28,7 @@ ReFormer хранит каждое значение формы в [сигнал�
 
 1. Значение записывается в сигнал поля [модели](./model.mdx) — из компонента, из поведения или
    вашим кодом.
-2. [Нода формы](./nodes.md) пересчитывает своё состояние: значение, признак «изменено», замечания.
+2. [Нода формы](../forms/nodes.md) пересчитывает своё состояние: значение, признак «изменено», замечания.
 3. Хук React, который читает эту ноду, сообщает React о новом снимке.
 4. React перерисовывает компонент, где вызван хук. Соседние поля не трогаются.
 
@@ -69,7 +69,7 @@ count.value = 5; // 5 10
 - **Значения** — сигналы модели. Сигнал поля — `model.$.email`; запись `model.email` читает и
   пишет тот же сигнал. См. [Модель данных](./model.mdx).
 - **Состояние поля** — сигналы ноды: `value`, `valid`, `invalid`, `issues`, `touched`, `dirty`,
-  `disabled`, `pending`. Форма вычисляет их поверх сигналов модели. См. [Ноды формы](./nodes.md).
+  `disabled`, `pending`. Форма вычисляет их поверх сигналов модели. См. [Ноды формы](../forms/nodes.md).
 
 ## В React
 
@@ -92,7 +92,7 @@ function Greeting({ control }: { control: FormControl<string> }) {
 }
 ```
 
-Все хуки — в разделе [React-хуки](/docs/react/hooks).
+Все хуки — в разделе [React-хуки](/docs/forms/react/hooks).
 
 ## Подводные камни
 
@@ -107,6 +107,6 @@ function Greeting({ control }: { control: FormControl<string> }) {
 ## См. также
 
 - [Модель данных](./model.mdx) — где живут значения и как их читать и писать.
-- [Ноды формы](./nodes.md) — состояние полей поверх модели.
-- [React-хуки](/docs/react/hooks) — `useFormControl`, `useFormControlValue`, `useArrayLength`.
+- [Ноды формы](../forms/nodes.md) — состояние полей поверх модели.
+- [React-хуки](/docs/forms/react/hooks) — `useFormControl`, `useFormControlValue`, `useArrayLength`.
 - [Глоссарий](/docs/reference/glossary) — модель, нода, сигнал поля.

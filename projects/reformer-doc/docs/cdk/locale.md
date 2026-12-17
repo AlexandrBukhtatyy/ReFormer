@@ -96,7 +96,7 @@ const loadLocale = createLocaleLoader([
 
 ## См. также
 
-- [Локализация](/docs/guides/localization) — языки, провайдер и словари ядра, cdk и кита.
+- [Локализация](/docs/forms/localization) — языки, провайдер и словари ядра, cdk и кита.
 - [Тексты замечаний](./validation-messages.mdx) — словарь формы поверх локали.
 - [FileUpload](./file-upload.mdx), [AsyncBoundary](./async-boundary.mdx), [FormWizard](./form-wizard.mdx) —
   компоненты со своими строками.

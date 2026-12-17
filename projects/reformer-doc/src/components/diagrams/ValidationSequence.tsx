@@ -22,17 +22,17 @@ export function ValidationSequence() {
         {
           id: 'strategy',
           title: translate({ id: 'diagram.validation.strategy', message: 'Стратегия' }),
-          to: '/docs/validation/validation-strategies',
+          to: '/docs/forms/validation/validation-strategies',
         },
         {
           id: 'rules',
           title: translate({ id: 'diagram.validation.rules', message: 'Правила' }),
-          to: '/docs/core-concepts/schemas/validation-schema',
+          to: '/docs/forms/schemas/validation-schema',
         },
         {
           id: 'node',
           title: translate({ id: 'diagram.validation.node', message: 'Нода поля' }),
-          to: '/docs/core-concepts/nodes',
+          to: '/docs/forms/nodes',
         },
         { id: 'field', title: 'FormField', to: '/docs/cdk/form-field' },
       ]}
