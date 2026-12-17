@@ -89,6 +89,12 @@ jobs:
         # на собранных бандлах проверяет e2e в ci.yml.
         run: npm run test -w mfe-demo
 
+      - name: Run ssr-demo tests
+        # Серверные входы демо SSR (projects/ssr-demo) на собранном ядре: приложение на запрос, 302
+        # защиты маршрута, 404, тема и язык из cookie, снимок и скрипт темы с nonce, снятие после
+        # ответа. Браузерная половина (гидратация, тема без мигания) — e2e проекта.
+        run: npm run test -w ssr-demo
+
       - name: Build @reformer/cdk
         run: npm run build -w @reformer/cdk
 

@@ -69,6 +69,8 @@ export default {
         'app-demo',
         // Демо микрофронтенда: хост на React и ремоуты на Vue и Angular на одном приложении.
         'mfe-demo',
+        // Демо SSR: React и Vue на Vite SSR поверх общего модуля app-demo.
+        'ssr-demo',
         'docs',
         'ci',
         'deps',

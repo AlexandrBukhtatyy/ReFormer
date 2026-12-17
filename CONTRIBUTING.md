@@ -106,6 +106,7 @@ Project scopes (не публикуются в npm):
 - `kit-fixtures` — формы на именах каталога компонентов для тестов китов (`projects/kit-fixtures`)
 - `app-demo` — демо приложения: одно состояние `createApp` для хостов на React, Vue и Angular (`projects/app-demo`)
 - `mfe-demo` — демо микрофронтенда: хост на React и ремоуты на Vue и Angular на одном приложении, рантайм ядра — общим модулем по import map (`projects/mfe-demo`)
+- `ssr-demo` — демо SSR: React и Vue на Vite SSR поверх общего модуля `app-demo` (`projects/ssr-demo`)
 - `cross-framework-e2e` — e2e одной формы и демо приложения на трёх фреймворках по DOM-контракту (`projects/cross-framework-e2e`)
 
 Other scopes:

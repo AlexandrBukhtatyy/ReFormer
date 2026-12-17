@@ -135,6 +135,46 @@ jobs:
             projects/mfe-demo/test-results
           retention-days: 7
 
+  ssr-demo-e2e:
+    # Демо SSR (projects/ssr-demo): React и Vue на сервере разработки Vite — гидратация без
+    # расхождений, тема без мигания, ответы 302 и 404, без повторных загрузок после гидратации.
+    # Серверы поднимает сам Playwright (playwright.config.ts проекта).
+    name: ssr-demo e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build @reformer/core
+        run: npm run build -w @reformer/core
+
+      - name: Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: e2e демо SSR
+        run: npm run e2e -w ssr-demo
+
+      - name: Отчёт e2e
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ssr-demo-e2e
+          path: |
+            projects/ssr-demo/playwright-report
+            projects/ssr-demo/test-results
+          retention-days: 7
+
   # e2e стенда react-playground из CI временно снят: прогон не укладывался в 90 минут и
   # отменялся, ничего не сообщая. Вернуть быстрым — техдолг ReFormer-f2cd (там же прежняя
   # конфигурация джоба). Локально: `npx playwright test` в projects/react-playground-e2e.
