@@ -87,6 +87,54 @@ jobs:
             projects/cross-framework-e2e/test-results
           retention-days: 7
 
+  mfe-demo-e2e:
+    # Демо микрофронтенда: хост на React, ремоуты на Vue и Angular, рантайм ядра — общим модулем
+    # по import map. Только на собранных бандлах: в сервере разработки копия рантайма всегда одна,
+    # и дубль ядра там не воспроизводится (projects/mfe-demo/README.md).
+    name: mfe-demo e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Сборка ядра и проверки рантайма
+        # dist ядра — общий каталог рантайма страницы; checkRuntime() хоста — из form-registry.
+        run: |
+          npm run build -w @reformer/core
+          npm run build -w @reformer/form-registry
+
+      - name: Сборка демо
+        env:
+          NG_CLI_ANALYTICS: 'false'
+        run: npm run build -w mfe-demo
+
+      - name: Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: e2e
+        working-directory: projects/mfe-demo
+        run: npx playwright test
+
+      - name: Отчёт e2e
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mfe-demo-e2e
+          path: |
+            projects/mfe-demo/playwright-report
+            projects/mfe-demo/test-results
+          retention-days: 7
+
   # e2e стенда react-playground из CI временно снят: прогон не укладывался в 90 минут и
   # отменялся, ничего не сообщая. Вернуть быстрым — техдолг ReFormer-f2cd (там же прежняя
   # конфигурация джоба). Локально: `npx playwright test` в projects/react-playground-e2e.

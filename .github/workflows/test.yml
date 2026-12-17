@@ -83,6 +83,12 @@ jobs:
         # по одному DOM-контракту.
         run: npm run test -w app-demo
 
+      - name: Run mfe-demo tests
+        # Демо микрофронтенда (projects/mfe-demo): уровни ремоутов в приложении хоста, своё
+        # приложение ремоута, список входов рантайма для import map — в Node. Сам хост и ремоуты
+        # на собранных бандлах проверяет e2e в ci.yml.
+        run: npm run test -w mfe-demo
+
       - name: Build @reformer/cdk
         run: npm run build -w @reformer/cdk
 
