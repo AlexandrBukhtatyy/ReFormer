@@ -24,23 +24,36 @@
 | `bindFieldProps`, `getFieldAdapter`, `FieldAdapter`, `FieldHandle`, `FieldControlState` (связка поля)  | `@reformer/core/react`                           |
 | `watchValueOf`, `FieldValueSource`, `FieldSeam` (неуправляемая привязка `uncontrolled: true`)          | `@reformer/core/react`                           |
 | `I18nProvider`, `useI18n`, `useMessages`, `useIssueMessage`                                            | `@reformer/core/react`                           |
+| `AppProvider`, `useApp`, `useLevel`, `useAppLevel`, `LevelValues` (приложение `createApp` в React)     | `@reformer/core/react`                           |
+| `provideApp`, `reformerPlugin`, `useApp`, `useLevel`, `useAppLevel`, `LevelRefs` (приложение во Vue)   | `@reformer/core/vue`                             |
+| `useSignalValue`, `useCoreComputed`, `provideLanguage`, `useI18n` (сигналы и язык во Vue)              | `@reformer/core/vue`                             |
+| `provideReformerApp`, `injectApp`, `injectLevel`, `injectAppLevel`, `LevelSignals` (приложение в Angular) | `@reformer/core/angular`                         |
+| `fromCoreSignal`, `injectCoreComputed`, `provideReformerLanguage`, `REFORMER_LANGUAGE` (сигналы и язык в Angular) | `@reformer/core/angular`                         |
+| `getFieldAdapter`, `bindControlledFieldProps`, `splitFieldProps`, `mergeNodeProps`, `stableKey` (поле для рендереров без React) | `@reformer/core/render`                          |
 | `defineIssueMessages`, `resolveIssueMessage`, `createI18n`, `extendLocale`, `createLocaleLoader`       | `@reformer/core/i18n`                            |
+| `loadCoreLocale`, `CORE_LOCALES` (встроенные локали `en`, `ru` по чанку на язык; синхронно — `/locale/en`, `/locale/ru`) | `@reformer/core/locale`                          |
 | `computeFrom`, `copyFrom`, `watchField`, `transformValue`, `resetWhen`, `syncFields`, `revalidateWhen` | `@reformer/core/model` (примитивы над сигналами) |
 | `deepEqual`, `deferredWritesSettled` (сравнение значений, ожидание отложенных записей поведения)       | `@reformer/core/model`                           |
 | `onDeferredWriteError` (сбои отложенных записей — обработчику, и в production)                        | `@reformer/core/model`                           |
 | `createStore`, `createScope`, `onScopeDispose`, `getCurrentScope`, `shallowEqual`, `Store`, `Scope`    | `@reformer/core/model` (стор приложения)         |
 | `signalFrom` (сигнал над событийным источником), `defineBehavior` (правило между уровнями)             | `@reformer/core/model`                           |
+| `signal`, `computed`, `effect`, `batch`, `untracked`, `isSignal` (единственная копия рантайма сигналов) | `@reformer/core/signals`                         |
 | `resource`, `resourceLevel`, `Resource`, `ResourceOptions`, `AsyncResourceState`, `AsyncStatus`        | `@reformer/core/resource`                        |
 | `createTheme`, `themeLevel`, `Theme`, `ThemePreference`, `documentTheme`, `mediaQuerySystemTheme`      | `@reformer/core/theme`                           |
-| `createLanguage`, `languageLevel`, `Language`, `browserLanguage`, `documentLang`, `textDirection`, `webStorage` | `@reformer/core/language`                        |
+| `createLanguage`, `languageLevel`, `LanguageToken`, `Language`, `browserLanguage`, `documentLang`, `textDirection`, `webStorage` | `@reformer/core/language`                        |
 | `createTable`, `tableLevel`, `Table`, `ColumnDef`, `TableOptions`, `TableQuery`, `TableRow`, `TableSelection` | `@reformer/core/table`                           |
 | `createNotifications`, `notificationsLevel`, `NotificationsToken`, `Notifications`, `Notice`, `NoticeOptions` | `@reformer/core/notifications`                   |
+| `createPermissions`, `permissionsLevel`, `PermissionsToken`, `PermissionRule`, `PermissionSet` (права) | `@reformer/core/permissions`                     |
+| `authLevel`, `createAuth`, `httpAuth`, `AuthToken`, `AuthState`, `AuthTransport` (вход и сессия)       | `@reformer/core/auth`                            |
+| `routerLevel`, `createRouter`, `RouterToken`, `RouterState`, `RouteDef`, `NavigateResult` (маршрутизатор) | `@reformer/core/router`                          |
+| `browserHistory`, `hashHistory`, `memoryHistory`, `HistoryAdapter`, `codecs`, `Codec` (история и параметры адреса) | `@reformer/core/router`                          |
 | `createApp`, `AppState`, `AppSnapshot`, `AppPlugin`, `AppEvent`, `Register` (приложение над моделью) | `@reformer/core/app`                             |
 | `defineLevel`, `createLevel`, `defineToken`, `optional`, `persistSignal`, `webStorage`, `LevelContext`, `AppEnv` | `@reformer/core/app`                             |
 | `serializeSnapshot`, `readSnapshot`, `encodeSnapshot`, `decodeSnapshot`, `AppSnapshot` (снимок SSR)   | `@reformer/core/app`                             |
+| `persist`, `Persistence`, `PersistOptions`, `webStorage`, `StorageAdapter` (сигнал или ручка модели в хранилище) | `@reformer/core/persist`                         |
 | `createUndo`, `Undo`, `UndoOptions`, `UndoCoalesce` (отмена правок поддерева модели)            | `@reformer/core/undo`                            |
 | `reduxDevtools` (плагин Redux DevTools: журнал, перемотка), `inspectApp` (обзор приложения)          | `@reformer/core/devtools`                        |
-| `formBundleLevel`, `FormBundleLevel` (форма как уровень приложения: `app.create(formBundleLevel(config))`) | `@reformer/core/app/form`                        |
+| `formBundleLevel`, `FormBundleLevel` (форма как уровень: `useAppLevel(formBundleLevel(config))`, вне рендера — `app.create`) | `@reformer/core/app/form`                        |
 | `required`, `min`, `max`, `minLength`, `maxLength`, `email`, `pattern`, `url`, `phone`                 | `@reformer/core/validators`                      |
 | `isNumber`, `integer`, `multipleOf`, `nonNegative`, `nonZero`                                          | `@reformer/core/validators`                      |
 | `isDate`, `minDate`, `maxDate`, `pastDate`, `futureDate`, `minAge`, `maxAge`                           | `@reformer/core/validators`                      |
@@ -49,8 +62,9 @@
 | `exclusiveFlag`, `onDispose`, `getScope`, `effect`, `defer`                                            | `@reformer/core/behaviors`                       |
 | `hideWhen`, `onComponentEvent`, `renderEffect`, `onInit`, `onMount`, `onUnmount` (узлы схемы)          | `@reformer/core/behaviors`                       |
 
-> **Корень `@reformer/core` без React.** Хуки, контекст сборки, связка поля с контролом и
-> провайдер локали — только из `@reformer/core/react`. Корень работает на сервере и с любым слоем
+> **Корень `@reformer/core` без фреймворков.** Хуки React, контекст сборки, связка поля с
+> контролом и провайдер локали — только из `@reformer/core/react`; привязки к Vue и Angular — из
+> `@reformer/core/vue` и `@reformer/core/angular`. Корень работает на сервере и с любым слоем
 > представления.
 
 > **Поведение формы — `@reformer/core/behaviors`.** Декларативный DSL (`defineFormBehavior` +
@@ -91,6 +105,8 @@
 | `useSignalSnapshot(signal)` | `T` (значение сигнала) | Один сигнал или `computed` | `bundle.validating`, `bundle.submission.submitting`, группа модели |
 | `useComputed(fn, deps?, isEqual?)` | `T` (результат селектора) | Прочитанные в `fn` сигналы; будит только при смене результата | Часть модели приложения; новый объект — с `shallowEqual` |
 | `useStore(factory)` | стор (`Store<T>`) | — (держит стор, снимает после размонтирования) | Стор экрана или виджета, `resource` в компоненте |
+| `useLevel(face)` | значения лица уровня: сигнал — значением, команда — как есть | Прочитанные в рендере сигналы лица | Тема, язык, таблица, свой уровень в компоненте |
+| `useAppLevel(spec, { key? })` | лицо уровня с `dispose()` | — (в рендере только `setup`; подключает после монтирования, снимает после размонтирования) | Состояние страницы, форма-уровень над моделью приложения |
 | `useFormFlow(bundle.flow)` | `{ current, index, completed, isFirst, isLast, validating }` | Сигналы потока шагов | Свои кнопки и индикатор шагов |
 | `useNodeHidden(node)` | `boolean` (скрыт ли узел схемы) | `hideWhen` и `setHidden` узла; будит только смена итога; `null` — без подписки | Разметка в JSX следует видимости узла: `bundle.render.node(sel)` |
 | `useIssueMessage(messages?)` | `(issue) => string` | Локаль | Текст замечания в своём компоненте |

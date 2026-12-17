@@ -31,6 +31,10 @@ import {
   useFormValidation, // стратегия без сборки: submit() — попытка отправки, validate() — проверка
   useIssueMessage, // текст замечания: словарь формы → локаль → английский → код
   I18nProvider,
+  AppProvider, // приложение createApp в контексте; старт — после монтирования
+  useApp, // приложение ближайшего AppProvider
+  useLevel, // значения лица уровня: сигнал — значением, команда — как есть
+  useAppLevel, // локальный уровень компонента: в рендере setup, подключение после монтирования
 } from '@reformer/core/react';
 import type { FieldControlState } from '@reformer/core/react';
 
@@ -132,7 +136,19 @@ import { createTheme, themeLevel } from '@reformer/core/theme';
 import { createLanguage, languageLevel } from '@reformer/core/language';
 import { createTable, tableLevel } from '@reformer/core/table';
 import { createNotifications, notificationsLevel } from '@reformer/core/notifications';
-// xxxLevel — определение того же уровня для createLevel и приложения
+import { createPermissions, permissionsLevel, PermissionsToken } from '@reformer/core/permissions';
+import { authLevel, createAuth, httpAuth, AuthToken } from '@reformer/core/auth';
+import {
+  routerLevel,
+  createRouter,
+  browserHistory, // история браузера; окно — опцией window или окно страницы
+  hashHistory, // адрес в якоре: /#/users
+  memoryHistory, // сервер (адрес запроса) и тесты
+  codecs, // кодеки параметров адреса для bindQuery
+  RouterToken,
+} from '@reformer/core/router';
+// xxxLevel — определение того же уровня для createLevel и приложения; xxxToken — зависимость по
+// токену без кода уровня
 
 // Приложение и свой уровень: контейнер, определение, уровень вне приложения, токены — из /app
 import {
@@ -151,6 +167,9 @@ import {
   type AppSnapshot, // { v: 1, model?, levels?, local? }
 } from '@reformer/core/app';
 
+// Сигнал или ручка модели в хранилище: версия, миграция, другие вкладки — из /persist
+import { persist, webStorage } from '@reformer/core/persist';
+
 // Отмена правок поддерева модели — из /undo
 import { createUndo, type Undo } from '@reformer/core/undo';
 
@@ -160,8 +179,39 @@ import {
   inspectApp, // обзор: жизненный цикл, уровни с зависимостями и значениями, дети
 } from '@reformer/core/devtools';
 
-// Форма как уровень приложения: та же сборка, что createForm, — чистый setup и живая часть в onStart
+// Форма как уровень приложения: та же сборка, что createForm, — чистый setup и живая часть в onStart.
+// В компоненте — useAppLevel(formBundleLevel(config)) (React, Vue), injectAppLevel (Angular)
 import { formBundleLevel } from '@reformer/core/app/form';
+
+// Привязки к Vue и Angular — свои входы; корень и /react их не тянут
+import {
+  provideApp, // в setup корня: provide и старт в onMounted; reformerPlugin — для всего приложения
+  reformerPlugin,
+  useApp as useVueApp,
+  useLevel as useVueLevel, // лицо уровня ссылками shallowRef
+  useAppLevel as useVueAppLevel,
+  useSignalValue, // значение из сигналов ядра как shallowRef
+  useCoreComputed,
+  provideLanguage,
+} from '@reformer/core/vue';
+import {
+  provideReformerApp, // провайдер приложения; старт — после первой отрисовки
+  injectApp,
+  injectLevel, // лицо уровня сигналами Angular
+  injectAppLevel, // локальный уровень компонента
+  fromCoreSignal, // сигнал ядра → сигнал Angular
+  injectCoreComputed,
+  provideReformerLanguage,
+} from '@reformer/core/angular';
+
+// Привязка поля для рендереров без React (Vue, Angular, свой рендерер)
+import { getFieldAdapter, bindControlledFieldProps, splitFieldProps } from '@reformer/core/render';
+
+// Реактивный рантайм — одна копия на страницу
+import { signal, computed, effect, batch, untracked, isSignal } from '@reformer/core/signals';
+
+// Встроенные локали ядра: по чанку на язык; синхронно — '@reformer/core/locale/en'
+import { loadCoreLocale } from '@reformer/core/locale';
 ```
 
 ### Форма данных — `interface` или `type`
