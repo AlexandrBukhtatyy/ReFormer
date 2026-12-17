@@ -446,6 +446,7 @@ protected readonly theme = injectLevel(injectApp().theme); // `{{ theme.resolved
 ## See also
 
 - `48-app.md` — приложение `createApp`, привязка React, SSR и микрофронтенды.
+- `58-ssr.md` — SSR целиком для React, Vue и Angular: ответ 302 и 404, cookie, тема без мигания.
 - `47-custom-level.md` — свой уровень: `defineLevel`, `onLoad`, `onStart`, `ctx.command`, снимок.
 - `44-ui-language.md` — уровень языка.
 - `40-app-state-store.md` — модель и стор.

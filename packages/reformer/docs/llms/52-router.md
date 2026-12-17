@@ -386,6 +386,7 @@ router.dispose();
 
 - `47-custom-level.md` — набор уровня: `defineLevel`, `onLoad`, `onStart`, токены.
 - `48-app.md` — приложение, SSR, микрофронтенды.
+- `58-ssr.md` — SSR целиком: `memoryHistory` запроса, 302 по `redirect`, 404 по `notFound`.
 - `51-auth.md` — вход: `ready`, статус, `httpAuth`.
 - `50-permissions.md` — права: `can`, правила по роли.
 - `45-data-table.md` — таблица: сброс страницы при смене фильтра, привязка страницы к полю модели.

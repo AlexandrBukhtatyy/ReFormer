@@ -482,6 +482,8 @@ createApp({ levels, plugins: [commandLog] });
 ## See also
 
 - `57-vue-angular-bindings.md` — привязки Vue и Angular: провайдеры, лица уровней, SSR.
+- `58-ssr.md` — SSR целиком: сервер на запрос, 302 и 404, хранилище на cookie, тема без мигания,
+  потоковый рендер, RSC и Next.js App Router.
 - `47-custom-level.md` — свой уровень: `defineLevel`, контекст `setup`, токены, хранилище.
 - `43-ui-theme.md`, `44-ui-language.md`, `45-data-table.md`, `41-resource.md`,
   `49-notifications.md` — готовые уровни.
