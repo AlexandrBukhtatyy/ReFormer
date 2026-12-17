@@ -152,26 +152,29 @@ function UsersPage(): ReactNode {
           value={query}
           onChange={(event) => setSearch(app, event.target.value)}
         />
-        <div className="ml-auto flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            data-testid="btn-undo"
-            disabled={!edits.canUndo}
-            onClick={() => edits.undo()}
-          >
-            {t('users.undo')}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            data-testid="btn-redo"
-            disabled={!edits.canRedo}
-            onClick={() => edits.redo()}
-          >
-            {t('users.redo')}
-          </Button>
-        </div>
+        {/* Отмена правит справочник: без права правки её нет, как и удаления. */}
+        {canEdit ? (
+          <div className="ml-auto flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid="btn-undo"
+              disabled={!edits.canUndo}
+              onClick={() => edits.undo()}
+            >
+              {t('users.undo')}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid="btn-redo"
+              disabled={!edits.canRedo}
+              onClick={() => edits.redo()}
+            >
+              {t('users.redo')}
+            </Button>
+          </div>
+        ) : null}
       </div>
       {canEdit ? null : (
         <p data-testid="users-readonly" className="text-sm text-muted-foreground">
