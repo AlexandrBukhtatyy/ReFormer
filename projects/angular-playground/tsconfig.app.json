@@ -5,5 +5,7 @@
     "types": []
   },
   "files": ["src/main.ts"],
-  "include": ["src/**/*.ts"]
+  // Демо приложения — исходники воркспейса app-demo: пакет из node_modules компилятор Angular
+  // считал бы внешней библиотекой и не проверял бы его типы.
+  "include": ["src/**/*.ts", "../app-demo/src/**/*.ts"]
 }
