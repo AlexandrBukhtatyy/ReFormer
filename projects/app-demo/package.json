@@ -1,0 +1,25 @@
+{
+  "name": "app-demo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Демо приложения ReFormer: одно состояние createApp для хостов на React, Vue и Angular",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "test": "node ../../scripts/run-vitest.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "@reformer/core": "*"
+  },
+  "devDependencies": {
+    "@reformer/core": "*",
+    "@types/node": "^24.10.1",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.8"
+  }
+}

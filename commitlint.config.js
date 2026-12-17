@@ -65,6 +65,8 @@ export default {
         'cross-framework-e2e',
         // Формы на именах каталога для тестов китов (projects/kit-fixtures).
         'kit-fixtures',
+        // Демо приложения: одно состояние createApp для хостов на React, Vue и Angular.
+        'app-demo',
         'docs',
         'ci',
         'deps',

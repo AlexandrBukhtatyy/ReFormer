@@ -77,6 +77,12 @@ jobs:
         # не замечает; исключение из минимума — только с причиной и задачей beads.
         run: npm run coverage -w @reformer/core
 
+      - name: Run app-demo tests
+        # Общее приложение демо (projects/app-demo) на собранном ядре: вход, права, переводы,
+        # отмена, страница в адресе — в Node. Его же страницу хосты React, Vue и Angular рисуют
+        # по одному DOM-контракту.
+        run: npm run test -w app-demo
+
       - name: Build @reformer/cdk
         run: npm run build -w @reformer/cdk
 
