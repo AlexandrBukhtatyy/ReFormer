@@ -81,9 +81,11 @@ export async function preparePage(
   });
   // settled ждёт и ready (первые загрузки уровней) и не отклоняется: ошибки — в уровнях.
   await app.settled({ timeout });
-  // Защита маршрута на сервере не переходит, а выставляет redirect: ответ — 302 на него.
-  const location = app.router.redirect.value;
-  if (location !== null) {
+  // Защита маршрута на сервере не переходит, а выставляет redirect: ответ — 302 на него. Адрес
+  // ответа — ссылка истории (`href`): под memoryHistory(url, { base }) она идёт с базой сайта.
+  const redirect = app.router.redirect.value;
+  if (redirect !== null) {
+    const location = app.router.href(redirect);
     app.dispose();
     return { kind: 'redirect', location };
   }
@@ -94,7 +96,7 @@ export async function preparePage(
  * Ответ защиты маршрута: 302 на вход с `next` или на страницу, куда защита увела.
  *
  * @param response - Ответ.
- * @param location - Адрес от корня сайта (`router.redirect`).
+ * @param location - Адрес от корня сайта (`router.href(router.redirect.value)`).
  */
 export function sendRedirect(response: ServerResponse, location: string): void {
   response.statusCode = 302;

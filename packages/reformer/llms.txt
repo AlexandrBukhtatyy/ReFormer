@@ -9207,6 +9207,8 @@ export function Head({ nonce }: { nonce: string }) {
 
 - Скрипт читает сохранённый выбор там же, где его пишет уровень: по умолчанию `localStorage` (если
   уровень помнит выбор), без хранилища — выбор уровня на момент вызова (`initial` или поле модели).
+  В приложении со `storageKey` ключ — с префиксом приложения (`shop:reformer.theme`), как его
+  пишет уровень.
 - **SSR с хранилищем на cookie** — `theme.inlineScript({ storage: 'cookie' })`: скрипт читает cookie
   с именем `storageKey`, значение в JSON или строкой (`theme=dark`, `theme=%22dark%22`). Cookie
   приходит и серверу с запросом, а `localStorage` ему не виден.
@@ -11768,8 +11770,9 @@ auth.dispose();
   ничего не пишет: адрес есть у обоих.
 - **История.** `browserHistory({ base?, window? })` — `history.pushState`, номер записи — в её
   состоянии (для «назад» с блокировкой); `base` — путь приложения на сайте (`/app`).
-  `hashHistory({ window? })` — адрес в якоре (`/#/users`). `memoryHistory(url)` — записи в
-  памяти; `url` — путь или полный адрес запроса. Создание адаптера платформу не трогает.
+  `hashHistory({ window? })` — адрес в якоре (`/#/users`). `memoryHistory(url, { base? })` — записи
+  в памяти; `url` — путь или полный адрес запроса, `base` — как у `browserHistory`: из адреса
+  запроса снимается, ссылки (`href`) — с ней. Создание адаптера платформу не трогает.
 - **Окно истории браузера.** Голых глобалов `history`, `location` и `addEventListener` адаптеры
   не читают: окно — из опции `window` (окно `iframe`, тестовой среды), иначе
   `globalThis.window` на момент вызова. Без окна вызов адаптера — ошибка с кодом `NO_WINDOW`.
@@ -11920,8 +11923,10 @@ await app.ready; // вход восстановлен, права пришли �
 await app.settled({ timeout: 2000 });
 const location = app.router.redirect.value;
 if (location) {
+  // href — ссылка с базой истории: под memoryHistory(url, { base }) адрес идёт с базой сайта.
+  const href = app.router.href(location);
   app.dispose();
-  return Response.redirect(new URL(location, request.url), 302);
+  return Response.redirect(new URL(href, request.url), 302);
 }
 const status = app.router.notFound.value ? 404 : 200;
 const html = render(app);
@@ -13584,7 +13589,7 @@ encodeSnapshot(snapshot): unknown;                          // свой тран
 decodeSnapshot(encoded): AppSnapshot | undefined;
 
 // @reformer/core/router
-memoryHistory(url): HistoryAdapter;                         // сервер
+memoryHistory(url, { base? }): HistoryAdapter;              // сервер; base — как у browserHistory
 app.router.redirect: ReadonlySignal<string | null>;         // 302
 app.router.notFound: ReadonlySignal<boolean>;               // 404
 
@@ -13665,8 +13670,9 @@ async function prepare(request: IncomingMessage, response: ServerResponse) {
   await app.settled({ timeout: 2000 }); // вход по cookie, словарь; висящая загрузка не держит
   const location = app.router.redirect.value;
   if (location !== null) {
+    const href = app.router.href(location); // с базой истории
     app.dispose();
-    response.writeHead(302, { Location: location }).end();
+    response.writeHead(302, { Location: href }).end();
     return null;
   }
   return { app, status: app.router.notFound.value ? 404 : 200 };
@@ -22493,20 +22499,23 @@ _Source: src/theme/adapters.ts_
 
 **Signature:**
 ```typescript
-export function memoryHistory(url = '/'): HistoryAdapter
+export function memoryHistory(url = '/', options: { readonly base?: string } = {}): HistoryAdapter
 ```
 
 **Parameters:**
 - `url` — - Начальный адрес: путь (`/users?page=2`) или полный адрес запроса
 (`https://example.com/users`). По умолчанию `/`.
+- `options` — - `base` — путь, под которым приложение лежит на сайте (`/app`), как у
+{@link browserHistory} на клиенте: из адреса запроса база снимается, ссылки (`href`) — с ней.
+Ответ сервера на защиту маршрута — `Location: router.href(router.redirect.value)`.
 
 **Returns:** Адаптер истории.
 
 **Examples:**
 
 ```typescript
-// Сервер: адрес запроса.
-routerLevel({ routes, history: memoryHistory(request.url) });
+// Сервер: адрес запроса; приложение лежит под /app — как browserHistory({ base: '/app' }).
+routerLevel({ routes, history: memoryHistory(request.url, { base: '/app' }) });
 ```
 
 _Source: src/router/history.ts_
@@ -28062,7 +28071,8 @@ export interface Theme {
    * Код скрипта против мигания для `<head>` (без тега `<script>`): до первой отрисовки ставит на
    * `<html>` маркер действующей темы — сохранённый выбор, а без него выбор уровня на момент
    * вызова; «как в системе» — по `prefers-color-scheme`. Ключ хранилища, маркер и `color-scheme` —
-   * из опций уровня. Безопасен для вставки в `<script>`: `</script>` в ключе экранирован.
+   * из опций уровня; в приложении со `storageKey` ключ — с его префиксом (`shop:reformer.theme`),
+   * как его пишет уровень. Безопасен для вставки в `<script>`: `</script>` в ключе экранирован.
    *
    * @param options - Где скрипт читает сохранённый выбор.
    * @returns Код скрипта.

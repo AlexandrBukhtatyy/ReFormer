@@ -129,6 +129,18 @@ describe('memoryHistory', () => {
     expect(events).toHaveLength(2);
     expect(history.createHref('/x')).toBe('/x');
   });
+
+  it('base: адрес запроса — без базы, ссылки — с ней, как у browserHistory', () => {
+    const history = memoryHistory('https://example.com/app/users?page=2#top', { base: '/app/' });
+    expect(history.location()).toEqual({ pathname: '/users', search: '?page=2', hash: '#top' });
+    expect(history.createHref('/login?next=%2Fusers')).toBe('/app/login?next=%2Fusers');
+    expect(memoryHistory('/app', { base: '/app' }).location().pathname).toBe('/');
+    // Адрес вне базы и база-префикс другого сегмента (`/application`) остаются как есть.
+    expect(memoryHistory('/other', { base: '/app' }).location().pathname).toBe('/other');
+    expect(memoryHistory('/application', { base: '/app' }).location().pathname).toBe(
+      '/application'
+    );
+  });
 });
 
 describe('browserHistory', () => {

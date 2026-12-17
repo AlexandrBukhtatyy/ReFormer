@@ -133,12 +133,13 @@ export function findRoute(routes: readonly CompiledRoute[], pathname: string): R
   return null;
 }
 
-/** Ошибка цели навигации: в production — код и имя, в разработке — подсказка. */
-function targetError(code: string, detail: string): Error {
-  let message = code;
-  if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
-    message += `: ${detail}`;
-  }
+/**
+ * Ошибка цели навигации: в production — код и имя, в разработке — с подсказкой.
+ *
+ * Подсказку дописывает место вызова в своей ветке разработки, а не передаёт аргументом: строка
+ * аргумента осталась бы в production-бандле, даже если функция её не читает.
+ */
+function targetError(message: string): Error {
   return new Error(`[@reformer/core/router] ${message}`);
 }
 
@@ -155,20 +156,23 @@ export function routeLocation(
 ): RouterLocation {
   const found = routes.find((route) => route.def.name === target.name);
   if (!found) {
-    throw targetError(
-      `UNKNOWN_ROUTE ${target.name}`,
-      'маршрута с таким именем нет среди маршрутов маршрутизатора (у вида scope — среди его маршрутов).'
-    );
+    let message = `UNKNOWN_ROUTE ${target.name}`;
+    if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+      message +=
+        ': маршрута с таким именем нет среди маршрутов маршрутизатора (у вида scope — среди его маршрутов).';
+    }
+    throw targetError(message);
   }
   const pathname = join(
     ...found.segments.map((segment) => {
       if (segment !== '*' && segment[0] !== ':') return segment;
       const value = target.params?.[segment === '*' ? '*' : segment.slice(1)];
       if (value === undefined) {
-        throw targetError(
-          `MISSING_PARAM ${target.name} ${segment}`,
-          `маршрут «${target.name}» ждёт параметр «${segment}» в params.`
-        );
+        let message = `MISSING_PARAM ${target.name} ${segment}`;
+        if (/* @__PURE__ */ canReadNodeEnvironment() && process.env.NODE_ENV !== 'production') {
+          message += `: маршрут «${target.name}» ждёт параметр «${segment}» в params.`;
+        }
+        throw targetError(message);
       }
       // Остаток пути — несколько сегментов: косые черты в нём остаются.
       return segment === '*' ? String(value) : encodeURIComponent(value);

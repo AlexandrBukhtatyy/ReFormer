@@ -105,15 +105,21 @@ function domHistory(
 export function browserHistory(
   options: { readonly base?: string; readonly window?: Window } = {}
 ): HistoryAdapter {
-  const base = (options.base ?? '').replace(/\/+$/, '');
+  const base = trimBase(options.base);
   return domHistory(
     options.window,
-    ({ pathname, search, hash }) => {
-      const inside = pathname === base || pathname.startsWith(`${base}/`);
-      return (inside ? pathname.slice(base.length) || '/' : pathname) + search + hash;
-    },
+    ({ pathname, search, hash }) => underBase(base, pathname) + search + hash,
     (path) => base + path
   );
+}
+
+/** База без косой черты в конце: `/app/` и `/app` — одно. */
+const trimBase = (base = ''): string => base.replace(/\/+$/, '');
+
+/** Путь страницы → адрес приложения: база снимается; путь вне базы остаётся как есть. */
+function underBase(base: string, pathname: string): string {
+  const inside = pathname === base || pathname.startsWith(`${base}/`);
+  return inside ? pathname.slice(base.length) || '/' : pathname;
 }
 
 /**
@@ -145,19 +151,23 @@ export function hashHistory(options: { readonly window?: Window } = {}): History
  *
  * @param url - Начальный адрес: путь (`/users?page=2`) или полный адрес запроса
  *   (`https://example.com/users`). По умолчанию `/`.
+ * @param options - `base` — путь, под которым приложение лежит на сайте (`/app`), как у
+ *   {@link browserHistory} на клиенте: из адреса запроса база снимается, ссылки (`href`) — с ней.
+ *   Ответ сервера на защиту маршрута — `Location: router.href(router.redirect.value)`.
  * @returns Адаптер истории.
  *
  * @example
  * ```typescript
- * // Сервер: адрес запроса.
- * routerLevel({ routes, history: memoryHistory(request.url) });
+ * // Сервер: адрес запроса; приложение лежит под /app — как browserHistory({ base: '/app' }).
+ * routerLevel({ routes, history: memoryHistory(request.url, { base: '/app' }) });
  * ```
  *
  * @group Router
  */
-export function memoryHistory(url = '/'): HistoryAdapter {
+export function memoryHistory(url = '/', options: { readonly base?: string } = {}): HistoryAdapter {
+  const base = trimBase(options.base);
   const { pathname, search, hash } = new URL(url, 'http://localhost');
-  const entries: RouterLocation[] = [{ pathname, search, hash }];
+  const entries: RouterLocation[] = [{ pathname: underBase(base, pathname), search, hash }];
   let index = 0;
   const listeners = new Set<(location: RouterLocation, delta: number) => void>();
   return {
@@ -178,6 +188,6 @@ export function memoryHistory(url = '/'): HistoryAdapter {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    createHref: (path) => path,
+    createHref: (path) => base + path,
   };
 }

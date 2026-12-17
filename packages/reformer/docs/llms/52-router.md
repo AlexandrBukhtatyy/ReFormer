@@ -118,8 +118,9 @@
   ничего не пишет: адрес есть у обоих.
 - **История.** `browserHistory({ base?, window? })` — `history.pushState`, номер записи — в её
   состоянии (для «назад» с блокировкой); `base` — путь приложения на сайте (`/app`).
-  `hashHistory({ window? })` — адрес в якоре (`/#/users`). `memoryHistory(url)` — записи в
-  памяти; `url` — путь или полный адрес запроса. Создание адаптера платформу не трогает.
+  `hashHistory({ window? })` — адрес в якоре (`/#/users`). `memoryHistory(url, { base? })` — записи
+  в памяти; `url` — путь или полный адрес запроса, `base` — как у `browserHistory`: из адреса
+  запроса снимается, ссылки (`href`) — с ней. Создание адаптера платформу не трогает.
 - **Окно истории браузера.** Голых глобалов `history`, `location` и `addEventListener` адаптеры
   не читают: окно — из опции `window` (окно `iframe`, тестовой среды), иначе
   `globalThis.window` на момент вызова. Без окна вызов адаптера — ошибка с кодом `NO_WINDOW`.
@@ -270,8 +271,10 @@ await app.ready; // вход восстановлен, права пришли �
 await app.settled({ timeout: 2000 });
 const location = app.router.redirect.value;
 if (location) {
+  // href — ссылка с базой истории: под memoryHistory(url, { base }) адрес идёт с базой сайта.
+  const href = app.router.href(location);
   app.dispose();
-  return Response.redirect(new URL(location, request.url), 302);
+  return Response.redirect(new URL(href, request.url), 302);
 }
 const status = app.router.notFound.value ? 404 : 200;
 const html = render(app);

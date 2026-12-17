@@ -79,6 +79,30 @@ describe('защита маршрута с уровнями входа и пра
     app.dispose();
   });
 
+  it('сервер под базовым путём: адрес — без базы, Location ответа — router.href(redirect)', async () => {
+    const transport: AuthTransport<User, User> = {
+      restore: async () => null,
+      login: async (user) => ({ session: { accessToken: `token-${user.id}` }, user }),
+    };
+    const app = createApp({
+      env: { ssr: true },
+      levels: () => ({
+        auth: authLevel<User, User>({ transport, channel: null }),
+        router: routerLevel({
+          routes: ROUTES,
+          history: memoryHistory('https://shop.example/app/admin?tab=1', { base: '/app' }),
+        }),
+      }),
+    });
+    await app.settled();
+    expect(app.router.pathname.value).toBe('/admin');
+    expect(app.router.notFound.value).toBe(false);
+    expect(app.router.redirect.value).toBe('/login?next=%2Fadmin%3Ftab%3D1');
+    expect(app.router.href(app.router.redirect.value!)).toBe('/app/login?next=%2Fadmin%3Ftab%3D1');
+    expect(app.router.href({ name: 'users' })).toBe('/app/users');
+    app.dispose();
+  });
+
   it('meta.can: права по роли пользователя; навигация ждёт восстановления сессии', async () => {
     const { app, restored } = authApp('/');
     const pending = app.router.navigate('/settings');

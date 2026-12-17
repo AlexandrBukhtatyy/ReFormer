@@ -41,8 +41,9 @@ export async function render(request: Request, nonce: string): Promise<Response>
 
   const redirectTo = app.router.redirect.value; // защита маршрута на сервере
   if (redirectTo) {
+    const href = app.router.href(redirectTo); // с базой истории (memoryHistory(url, { base }))
     app.dispose();
-    return Response.redirect(new URL(redirectTo, request.url), 302);
+    return Response.redirect(new URL(href, request.url), 302);
   }
   const status = app.router.notFound.value ? 404 : 200;
 

@@ -73,7 +73,7 @@ encodeSnapshot(snapshot): unknown;                          // свой тран
 decodeSnapshot(encoded): AppSnapshot | undefined;
 
 // @reformer/core/router
-memoryHistory(url): HistoryAdapter;                         // сервер
+memoryHistory(url, { base? }): HistoryAdapter;              // сервер; base — как у browserHistory
 app.router.redirect: ReadonlySignal<string | null>;         // 302
 app.router.notFound: ReadonlySignal<boolean>;               // 404
 
@@ -154,8 +154,9 @@ async function prepare(request: IncomingMessage, response: ServerResponse) {
   await app.settled({ timeout: 2000 }); // вход по cookie, словарь; висящая загрузка не держит
   const location = app.router.redirect.value;
   if (location !== null) {
+    const href = app.router.href(location); // с базой истории
     app.dispose();
-    response.writeHead(302, { Location: location }).end();
+    response.writeHead(302, { Location: href }).end();
     return null;
   }
   return { app, status: app.router.notFound.value ? 404 : 200 };
