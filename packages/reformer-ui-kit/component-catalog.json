@@ -8535,7 +8535,7 @@
             "description": "Таблица уровня (`createTable` из `@reformer/core/table`) — её создаёт стор приложения.",
             "x-doc": {
               "group": "Behavior",
-              "type": "Table<Row, string>"
+              "type": "Omit<Table<Row, string>, \"dispose\">"
             }
           }
         }

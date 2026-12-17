@@ -165,8 +165,11 @@ export type DataGridProps<Row> =
       className?: string;
     }
   | {
-      /** Таблица уровня (`createTable` из `@reformer/core/table`) — её создаёт стор приложения. */
-      table: TableLevel<Row, string>;
+      /**
+       * Таблица уровня: `createTable` из `@reformer/core/table` или лицо `tableLevel` приложения
+       * `createApp` (без `dispose`). Таблицей владеет стор или приложение, грид её не снимает.
+       */
+      table: Omit<TableLevel<Row, string>, 'dispose'>;
       /** Отрисовка колонок по id. Колонка без пары в таблице рисуется как есть (действия). */
       columns: TableColumn<Row>[];
       /** Изменение выделения. Режим выделения задаёт таблица. */
@@ -396,7 +399,7 @@ function DataGridView<Row>({
   onSelectionChange,
   className,
 }: {
-  table: TableLevel<Row, string>;
+  table: Omit<TableLevel<Row, string>, 'dispose'>;
   columns: TableColumn<Row>[];
   onSelectionChange?: (selection: TableSelection<Row>) => void;
   className?: string;

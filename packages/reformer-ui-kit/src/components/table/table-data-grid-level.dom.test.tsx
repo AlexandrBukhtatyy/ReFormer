@@ -14,8 +14,9 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createApp } from '@reformer/core/app';
 import { arrayOf, createModel, createStore } from '@reformer/core/model';
-import { createTable } from '@reformer/core/table';
+import { createTable, tableLevel } from '@reformer/core/table';
 import { DataGrid, type TableColumn, type TableQuery } from './index';
 
 afterEach(cleanup);
@@ -122,6 +123,30 @@ describe('DataGrid — режим table (клиентская таблица н�
     expect(screen.getByRole('columnheader', { name: 'Роль' })).toBeTruthy();
     act(() => app.table.columns.role.setVisible(false));
     expect(screen.queryByRole('columnheader', { name: 'Роль' })).toBeNull();
+    app.dispose();
+  });
+
+  it('таблица уровня приложения createApp — лицо без dispose, им владеет приложение', () => {
+    const app = createApp({
+      model: { users: arrayOf((): User => ({ id: 0, name: '', role: 'user' }), USERS) },
+      levels: (model) => ({
+        users: tableLevel({
+          data: model.$.users,
+          columns: [{ id: 'name', sortable: true }, { id: 'role' }],
+          getRowKey: (u: User) => u.id,
+          selection: 'multiple',
+        }),
+      }),
+    });
+    const view = render(<DataGrid table={app.users} columns={COLUMNS} />);
+    expect(bodyNames()).toEqual(['Иван', 'анна', 'Борис']);
+    act(() => {
+      app.model.users.at(1).name = 'Анна';
+    });
+    expect(bodyNames()).toEqual(['Иван', 'Анна', 'Борис']);
+    // Грид таблицу не снимает: после размонтирования она жива.
+    view.unmount();
+    expect(app.users.rows.value).toHaveLength(3);
     app.dispose();
   });
 });
