@@ -21,7 +21,7 @@
 | `notifications` | `notificationsLevel`                         | уведомления по ключам словаря: переводятся заново при смене языка                       |
 | `router`        | `routerLevel`                                | `/`, `/login`, `/users`, `/users/:id`, `/settings`; защита `meta.auth` и `meta.can`     |
 | `users`         | `tableLevel`                                 | клиентская таблица справочника: сортировка коллацией языка, страница и поиск — в адресе |
-| `edits`         | свой уровень над `createUndo(model.$.users)` | отмена и возврат правок справочника                                                     |
+| `edits`         | свой уровень над `createUndo(model.$.users)` | отмена и возврат правок справочника; шаги — у вошедшего, смена пользователя их забывает |
 
 Модель: `settings` (`theme`, `lang`), `filters` (`page`, `q`, `sorting`), `users` (`arrayOf` с ключом
 `id`), `profile` (`nullable`: вошедший). Правила: `persist(model.$.settings)` и `bindQuery` для

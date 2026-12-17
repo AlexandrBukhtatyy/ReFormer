@@ -50,13 +50,13 @@ export async function login(app: DemoApp, credentials: DemoCredentials): Promise
 }
 
 /**
- * Выйти. Шаги отмены прежнего пользователя забываются; с защищённой страницы защита маршрута
- * уводит на вход сама, другие вкладки выходят через канал уровня входа.
+ * Выйти. Шаги отмены прежнего пользователя забывает уровень отмены (смена вошедшего); с
+ * защищённой страницы защита маршрута уводит на вход сама, другие вкладки выходят через канал
+ * уровня входа.
  *
  * @param app - Приложение демо.
  */
 export async function logout(app: DemoApp): Promise<void> {
-  app.edits.clear();
   await app.auth.logout();
   app.notifications.info({ key: 'notice.bye' });
 }

@@ -3,13 +3,16 @@
  * ролей и публикация приложения для e2e.
  */
 import { describe, expect, it } from 'vitest';
-import type { Clock } from '@reformer/core/app';
+import { createApp, type Clock } from '@reformer/core/app';
+import { authLevel } from '@reformer/core/auth';
+import { arrayOf } from '@reformer/core/model';
 import {
   DEMO_ACCOUNTS,
   DEMO_MESSAGES,
   DemoAuthError,
   demoAuthTransport,
   demoRules,
+  editsLevel,
   exposeApp,
   memoryStorage,
   pageCodec,
@@ -152,6 +155,37 @@ describe('маршруты и права', () => {
 
   it('словари языков с одним набором ключей', () => {
     expect(Object.keys(DEMO_MESSAGES.en).sort()).toEqual(Object.keys(DEMO_MESSAGES.ru).sort());
+  });
+});
+
+describe('уровень отмены', () => {
+  it('по умолчанию шаги — у пользователя уровня входа', async () => {
+    const app = createApp({
+      model: { items: arrayOf(() => ({ id: 0 }), [{ id: 1 }], { key: 'id' }) },
+      levels: (model) => ({
+        auth: authLevel({ transport: demoAuthTransport({ storage: null, key: 's', latency: 0 }) }),
+        edits: editsLevel({ target: model.$.items, limit: 2 }),
+      }),
+    });
+    await app.ready;
+    await app.auth.login({ login: 'admin', password: 'admin' });
+    app.model.items.push({ id: 2 });
+    expect(app.edits.depth.value).toBe(1);
+    await app.auth.logout();
+    expect(app.edits.depth.value).toBe(0);
+    app.dispose();
+  });
+
+  it('без уровня входа шаги общие; clear забывает их', () => {
+    const app = createApp({
+      model: { items: arrayOf(() => ({ id: 0 }), [], { key: 'id' }) },
+      levels: (model) => ({ edits: editsLevel({ target: model.$.items }) }),
+    });
+    app.model.items.push({ id: 1 });
+    expect(app.edits.canUndo.value).toBe(true);
+    app.edits.clear();
+    expect(app.edits.canUndo.value).toBe(false);
+    app.dispose();
   });
 });
 

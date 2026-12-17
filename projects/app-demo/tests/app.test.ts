@@ -226,6 +226,47 @@ describe('отмена правок', () => {
     expect(findUser(app, 4)?.email).toBe('alice@example.com');
     expect(app.edits.undo()).toBe(false);
   });
+
+  it('выход в другой вкладке, затем вход наблюдателем: шагов администратора нет', async () => {
+    const channel = `app-demo.test.${Math.random()}`;
+    const one = makeApp('/users', { storage: signedIn(), authChannel: channel }).app;
+    const two = makeApp('/users', { storage: signedIn(), authChannel: channel }).app;
+    await Promise.all([one.settled(), two.settled()]);
+    expect(deleteUser(two, 2)).toBe(true);
+    expect(two.edits.depth.value).toBe(1);
+
+    await logout(one);
+    await vi.waitFor(() => expect(two.auth.status.value).toBe('anonymous'));
+    expect(two.edits.canUndo.value).toBe(false);
+
+    await two.settled();
+    expect(await login(two, viewer)).toBe(true);
+    expect(two.permissions.can('delete', 'User')).toBe(false);
+    expect(two.edits.canUndo.value).toBe(false);
+    expect(two.edits.undo()).toBe(false);
+    expect(findUser(two, 2)).toBeUndefined();
+  });
+
+  it('шаги забывает любой выход и вход другого, но не новый объект того же пользователя', async () => {
+    const { app } = makeApp('/users', { storage: signedIn() });
+    await app.settled();
+    editUser(app, 1, { city: 'Тула' });
+    // Обновление сессии пишет новый объект того же пользователя: ключ владельца — имя для входа.
+    app.model.profile = { login: 'admin', name: 'Ada', role: 'admin' };
+    expect(app.edits.depth.value).toBe(1);
+
+    await app.auth.logout();
+    expect(app.edits.depth.value).toBe(0);
+
+    await login(app, admin);
+    editUser(app, 1, { city: 'Омск' });
+    app.edits.undo();
+    expect(app.edits.canRedo.value).toBe(true);
+    await login(app, viewer);
+    expect(app.edits.canRedo.value).toBe(false);
+    expect(app.edits.redo()).toBe(false);
+    expect(findUser(app, 1)?.city).toBe('Тула');
+  });
 });
 
 describe('страница и поиск в адресе', () => {

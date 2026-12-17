@@ -173,7 +173,12 @@ export function createDemoApp(options: DemoAppOptions = {}) {
         state: { pageIndex: model.$.filters.page, sorting: model.$.filters.sorting },
         locale: () => language.code.value,
       })),
-      edits: editsLevel({ target: model.$.users }),
+      // Шаги отмены — у вошедшего: профиль пишет уровень входа, смена имени для входа (выход,
+      // в том числе в другой вкладке, вход другого) забывает шаги прежнего.
+      edits: editsLevel({
+        target: model.$.users,
+        owner: () => model.$.profile.value?.login ?? null,
+      }),
     }),
     rules: (app) => {
       // Ключ — `${storageKey}:settings`; восстановление — при старте на клиенте.
