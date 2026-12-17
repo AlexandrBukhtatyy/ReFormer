@@ -32,6 +32,8 @@ export {
   findUser,
   login,
   logout,
+  setSearch,
+  setSettings,
   userTarget,
   usersTarget,
 } from './scenarios';

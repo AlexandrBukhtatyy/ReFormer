@@ -13,6 +13,8 @@ import {
   logout,
   memoryStorage,
   readStoredSettings,
+  setSearch,
+  setSettings,
   userTarget,
   usersTarget,
 } from '../src';
@@ -252,7 +254,7 @@ describe('страница и поиск в адресе', () => {
   it('поиск — в адресе и в фильтре таблицы, сбрасывает страницу', async () => {
     const { app, history } = makeApp('/users?page=3', { storage: signedIn() });
     await app.settled();
-    app.model.filters.q = 'ор';
+    setSearch(app, 'ор');
     await app.settled();
     expect(app.users.pageIndex.value).toBe(0);
     expect(history.location().search).toBe('?q=%D0%BE%D1%80');
@@ -279,9 +281,9 @@ describe('настройки', () => {
     const storage = memoryStorage();
     const first = makeApp('/', { storage }).app;
     await first.settled();
-    first.theme.set('dark');
-    await first.language.set('en');
+    setSettings(first, { theme: 'dark', lang: 'en' });
     await first.settled();
+    expect(first.language.code.value).toBe('en');
     expect(readStoredSettings(storage)).toEqual({ theme: 'dark', lang: 'en' });
     first.dispose();
 

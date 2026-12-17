@@ -5,7 +5,7 @@
 import { modelOf } from '@reformer/core/model';
 import type { RouteTarget } from '@reformer/core/router';
 import type { DemoApp } from './app';
-import type { DemoCredentials, DemoUser } from './data';
+import type { DemoCredentials, DemoSettings, DemoUser } from './data';
 import { USER_SUBJECT, type DemoRouteName } from './routes';
 
 /** Что можно поменять в пользователе формой правки. */
@@ -99,6 +99,28 @@ export function editUser(app: DemoApp, id: number | string, patch: DemoUserPatch
   modelOf(users[index]!).patch(patch);
   app.notifications.success({ key: 'notice.saved', values: { name: patch.name ?? user.name } });
   return true;
+}
+
+/**
+ * Поиск по имени: пишет поле модели `filters.q`. Таблица фильтрует строки и возвращается на
+ * первую страницу, адрес получает `?q=` заменой записи истории.
+ *
+ * @param app - Приложение демо.
+ * @param query - Строка поиска; пустая — без фильтра.
+ */
+export function setSearch(app: DemoApp, query: string): void {
+  app.model.filters.q = query;
+}
+
+/**
+ * Настройки формой: пишет поля модели `settings` — тема и язык следуют за ними сами, а
+ * хранилище запоминает их.
+ *
+ * @param app - Приложение демо.
+ * @param patch - Тема и (или) язык.
+ */
+export function setSettings(app: DemoApp, patch: Partial<DemoSettings>): void {
+  modelOf(app.model.$.settings).patch(patch);
 }
 
 /** Строка запроса списка — страница и поиск, чтобы вернуться на ту же страницу. */
