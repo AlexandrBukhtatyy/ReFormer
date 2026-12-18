@@ -30,8 +30,8 @@ function apiSections(base: string) {
 }
 
 // Входы ядра, которые typedoc выводит отдельными модулями (см. `entryPoints` в
-// docusaurus.config.ts): корень и мосты `react`, `vue`, `angular` слиты в плоский справочник,
-// остальные — здесь, по слоям: форма, модель и приложение, уровни, инструменты.
+// docusaurus.config.ts): корень слит в плоский справочник, мосты к фреймворкам — в
+// `API_PLATFORMS`, остальные — здесь, по слоям: форма, модель и приложение, уровни, инструменты.
 const API_MODULES = [
   ['@reformer/core/validation', 'form/validation'],
   ['@reformer/core/validators', 'form/validators'],
@@ -63,6 +63,26 @@ const apiModules = API_MODULES.filter(([, dir]) =>
   ...(existsSync(join(__dirname, 'docs', 'api', dir, 'index.md'))
     ? { link: { type: 'doc' as const, id: `api/${dir}/index` } }
     : {}),
+  items: apiSections(dir),
+}));
+
+// Мосты ядра к фреймворкам — свои разделы справочника рядом с Core: у каждого свой модуль
+// typedoc (api/react, api/vue, api/angular), поэтому одноимённые хуки (`useApp` у React и у Vue)
+// не спорят за одно имя страницы.
+const API_PLATFORMS = [
+  ['React', 'react'],
+  ['Vue', 'vue'],
+  ['Angular', 'angular'],
+] as const;
+
+const apiPlatforms = API_PLATFORMS.filter(([, dir]) =>
+  existsSync(join(__dirname, 'docs', 'api', dir, 'index.md'))
+).map(([label, dir]) => ({
+  type: 'category' as const,
+  label,
+  key: `api-section-${dir}`,
+  collapsed: true,
+  link: { type: 'doc' as const, id: `api/${dir}/index` },
   items: apiSections(dir),
 }));
 
@@ -205,11 +225,23 @@ const sidebars: SidebarsConfig = {
       items: ['reference/glossary', 'reference/faq', 'reference/typescript', 'reference/migration'],
     },
     {
+      // Четыре раздела: Core — корень и подпути ядра без фреймворка, затем мосты React, Vue и
+      // Angular. Сама категория — группа без страницы: у каждого раздела своя, и клик по разделу
+      // открывает её. Страница Core — индекс typedoc (`api/index`, на него ведёт и футер).
       type: 'category',
       label: 'Core API Reference',
       collapsed: true,
-      link: { type: 'doc', id: 'api/index' },
-      items: [...apiSections(''), ...apiModules],
+      items: [
+        {
+          type: 'category',
+          label: 'Core',
+          key: 'api-section-core',
+          collapsed: true,
+          link: { type: 'doc', id: 'api/index' },
+          items: [...apiSections(''), ...apiModules],
+        },
+        ...apiPlatforms,
+      ],
     },
   ],
 

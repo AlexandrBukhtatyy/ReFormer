@@ -8,6 +8,13 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 
+/** Заголовки страниц мостов ядра в справочнике API — как подписи их разделов в sidebars.ts. */
+const API_PLATFORM_TITLES: Record<string, string> = {
+  react: 'React',
+  vue: 'Vue',
+  angular: 'Angular',
+};
+
 /**
  * Инлайн-плагин для ЖИВЫХ демо @reformer/ui-kit:
  * 1. `configurePostCss` — подключает Tailwind v4 (@tailwindcss/postcss) в
@@ -210,14 +217,15 @@ const config: Config = {
     [
       'docusaurus-plugin-typedoc',
       {
-        // Корень и мосты (`react`, `vue`, `angular`) помечены `@mergeModuleWith` — их символы лежат
-        // плоско (api/functions, api/interfaces…). Остальные входы пакета — отдельными модулями
-        // (имена — из тегов `@module`): форма (api/form/validation, api/form/validators,
+        // Корень помечен `@mergeModuleWith` — его символы лежат плоско (api/functions,
+        // api/interfaces…). Остальные входы пакета — отдельными модулями (имена — из тегов
+        // `@module`): мосты к фреймворкам (api/react, api/vue, api/angular — разделы React, Vue и
+        // Angular справочника), форма (api/form/validation, api/form/validators,
         // api/form/behaviors), api/i18n, api/model, приложение (api/app, api/app/form), уровни
         // (api/theme, api/language, api/table, api/resource, api/auth, api/permissions,
         // api/notifications, api/router) и инструменты (api/persist, api/undo, api/devtools).
         // Корень их не реэкспортирует: без своих модулей их не было бы в справочнике. Новый вход
-        // ядра — сюда и в `API_MODULES` в sidebars.ts.
+        // ядра — сюда и в `API_MODULES` (мост к фреймворку — в `API_PLATFORMS`) в sidebars.ts.
         entryPoints: [
           '../../packages/reformer/src/index.ts',
           '../../packages/reformer/src/react.ts',
@@ -250,11 +258,15 @@ const config: Config = {
         sort: ['kind', 'alphabetical'],
         // Убрать префиксы "Class:", "Interface:" и дженерики из заголовков
         pageTitleTemplates: {
-          index: 'Core API Reference',
+          // Индекс — страница раздела Core справочника (sidebars.ts): заголовок как у пункта меню.
+          index: 'Core',
           // Функция удаляет дженерики: FormNode<T> -> FormNode
           member: (args: { name: string }) =>
             args.name.replace(/\\<[^>]*\\>/g, '').replace(/<[^>]*>/g, ''),
-          module: '{name}',
+          // Мосты — разделы React, Vue и Angular рядом с Core: заголовок как у пункта меню.
+          // Остальные модули — по имени входа (auth, form/validation…).
+          module: (args: { name: string; rawName: string }) =>
+            API_PLATFORM_TITLES[args.rawName] ?? args.name,
         },
         useCodeBlocks: true,
         excludeInternal: true,

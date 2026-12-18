@@ -29,15 +29,16 @@
   --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
 }
 
-/* API Reference page - 3 columns layout for all lists */
-html[class*='docs-doc-id-api/index'] [class*='docItemContainer'] ul {
+/* API Reference page - 3 columns layout for the lists of the page text. Only inside the markdown
+   body: a plain `ul` would also catch the breadcrumbs and split them into columns. */
+html[class*='docs-doc-id-api/index'] [class*='docItemContainer'] .theme-doc-markdown ul {
   column-count: 3;
   column-gap: 2rem;
   list-style: none;
   padding-left: 0;
 }
 
-html[class*='docs-doc-id-api/index'] [class*='docItemContainer'] ul li {
+html[class*='docs-doc-id-api/index'] [class*='docItemContainer'] .theme-doc-markdown ul li {
   break-inside: avoid;
   padding: 0.25rem 0;
 }
@@ -112,13 +113,13 @@ html[class*='docs-doc-id-api'] ul li a {
 
 /* Responsive: reduce columns on smaller screens */
 @media (max-width: 1200px) {
-  html[class*='docs-doc-id-api/index'] [class*='docItemContainer'] ul {
+  html[class*='docs-doc-id-api/index'] [class*='docItemContainer'] .theme-doc-markdown ul {
     column-count: 2;
   }
 }
 
 @media (max-width: 768px) {
-  html[class*='docs-doc-id-api/index'] [class*='docItemContainer'] ul {
+  html[class*='docs-doc-id-api/index'] [class*='docItemContainer'] .theme-doc-markdown ul {
     column-count: 1;
   }
 }

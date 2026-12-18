@@ -10,7 +10,6 @@
  *
  * @group Platforms
  * @module vue
- * @mergeModuleWith <project>
  */
 
 export * from './platforms/vue/index';

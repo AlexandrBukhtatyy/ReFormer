@@ -12,7 +12,6 @@
  *
  * @group Platforms
  * @module angular
- * @mergeModuleWith <project>
  */
 
 export * from './platforms/angular/index';

@@ -12,7 +12,6 @@
  *
  * @group Platforms
  * @module react
- * @mergeModuleWith <project>
  */
 
 // Хуки нод формы, контекст сборки, связка поля с контролом.
