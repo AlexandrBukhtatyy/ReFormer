@@ -1,6 +1,9 @@
 ---
 title: Форма как уровень
 description: Форма уровнем приложения @reformer/core/app/form — formBundleLevel собирает форму в две фазы, чистая сборка и живая часть после монтирования; useAppLevel в React и Vue, injectAppLevel в Angular, app.create вне рендера.
+# Приложение (createApp) не опубликовано до утверждения контракта: страница собирается, но
+# в продакшене её нет в меню, sitemap и поиске. Публикация — убрать пометку.
+unlisted: true
 ---
 
 # Форма как уровень: formBundleLevel

@@ -172,8 +172,7 @@ if (outcome.status === 'submitted') bundle.form.reset();
 
 **Решение.** Добейтесь одной копии: проверьте `npm ls @reformer/core @preact/signals-core`, в сборщике
 включите дедупликацию (`resolve.dedupe` у Vite). Для микрофронтендов в `@reformer/form-registry` есть
-проверка `stampRuntime` / `reportRuntime` (вход `@reformer/form-registry/guard`), а как вынести
-рантайм общим модулем — на странице [Микрофронтенды](../app/microfrontends.mdx#одна-копия-рантайма).
+проверка `stampRuntime` / `reportRuntime` (вход `@reformer/form-registry/guard`).
 
 ## React и рендер
 

@@ -53,8 +53,27 @@ const API_MODULES = [
   ['@reformer/core/devtools', 'devtools'],
 ] as const;
 
-const apiModules = API_MODULES.filter(([, dir]) =>
-  existsSync(join(__dirname, 'docs', 'api', dir))
+// Приложение (createApp и уровни вокруг него) не опубликовано до утверждения контракта: его
+// страницы помечены `unlisted`, а модули справочника убраны из меню продакшен-сборки — по тому же
+// правилу, по которому Docusaurus прячет `unlisted` (в `npm start` видно всё). Страницы модулей
+// собираются: на них ведут скрытые страницы. Публикация — удалить этот список.
+const UNPUBLISHED_API_MODULES: ReadonlySet<string> =
+  process.env.NODE_ENV === 'production'
+    ? new Set([
+        'app',
+        'app/form',
+        'auth',
+        'permissions',
+        'notifications',
+        'router',
+        'persist',
+        'undo',
+        'devtools',
+      ])
+    : new Set();
+
+const apiModules = API_MODULES.filter(
+  ([, dir]) => existsSync(join(__dirname, 'docs', 'api', dir)) && !UNPUBLISHED_API_MODULES.has(dir)
 ).map(([label, dir]) => ({
   type: 'category' as const,
   label,
@@ -105,7 +124,14 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Основы',
       collapsed: true,
-      items: ['core-concepts/reactive-state', 'core-concepts/model', 'core-concepts/levels'],
+      items: [
+        'core-concepts/reactive-state',
+        'core-concepts/model',
+        'core-concepts/levels',
+        // Пока раздел «Приложение» не опубликован (его страницы — `unlisted`), стор — здесь, где
+        // он и был до раздела. Публикация — вернуть в «Приложение» первым пунктом.
+        'app/store',
+      ],
     },
     {
       type: 'category',
@@ -187,7 +213,6 @@ const sidebars: SidebarsConfig = {
       collapsed: true,
       link: { type: 'doc', id: 'app' },
       items: [
-        'app/store',
         {
           type: 'category',
           label: 'Уровни интерфейса',

@@ -203,8 +203,7 @@ page.model.userId = 7; // запрос /api/users/7
 page.model.userId = 8; // запрос за 7 отменён, уходит /api/users/8
 ```
 
-Подробно — состояние, команды, SSR и уровень `resourceLevel` для `createApp` — на странице
-[Загрузка данных](./resource.md). В компоненте состояние читают одним сигналом `state`:
+В компоненте состояние читают одним сигналом `state`:
 
 ```tsx
 import { useSignalSnapshot } from '@reformer/core/react';
@@ -216,6 +215,24 @@ function UserCard() {
   return <p aria-busy={refreshing}>{data?.name}</p>;
 }
 ```
+
+Что важно знать:
+
+- **Состояние** — сигналы `status` (`idle`, `loading`, `ready`, `error`), `data`, `error`,
+  `refreshing` и `isFetching`, а также `state` — всё сразу.
+- **Несколько смен ключа в одном тике дают один запрос** — с последним ключом. Фильтр и сброс
+  страницы не отправят два запроса.
+- **Прежние данные остаются на экране**, пока грузятся данные нового ключа: статус `ready`,
+  `refreshing` — `true`. Чтобы новый ключ сбрасывал данные и показывал `loading`, передайте
+  `keepPrevious: false`.
+- **Команды** — `reload()`, `abort()`, `mutate(next)` для оптимистичного обновления и
+  `settled()`, чтобы дождаться всех запросов (в тестах).
+- **Ресурс принадлежит текущей области** и снимается вместе со стором. Вне `createStore` его
+  снимает `user.dispose()`.
+
+Остальные опции — `enabled`, `initialData`, `equals`, `toError`, `onSuccess`, `onError` — в
+[справочнике API](/docs/api/resource). На `resource` стоит серверный режим
+[таблицы](../core-concepts/levels.mdx#ui-levels).
 
 ## Внешний источник — signalFrom {#signal-from}
 
@@ -286,8 +303,8 @@ await profile.submission.submit(async (values) => {
 
 Несколько форм над одной моделью, сброс и точка отсчёта — в разделе
 [Модель приложения и формы](../core-concepts/levels.mdx#модель-приложения-и-формы). Готовые уровни над моделью —
-[тема](./theme.md), [язык](./language.md), [таблица](./table.md) — и общая привязка уровня к полю
-модели — в разделе [Уровни UI](../core-concepts/levels.mdx#ui-levels).
+тема, язык, таблица — и правила между ними — в разделе
+[Уровни UI](../core-concepts/levels.mdx#ui-levels).
 
 ## Подводные камни
 
@@ -316,5 +333,4 @@ await profile.submission.submit(async (values) => {
 - [Модель данных](../core-concepts/model.mdx) — прокси значений и сигналов, методы, сброс.
 - [Сигналы, прокси и уровни](../core-concepts/levels.mdx) — уровни над моделью: форма, тема, язык, таблица.
 - [React-хуки](../forms/react/hooks.md) — `useComputed`, `useSignalSnapshot`, `useStore`.
-- [Приложение](../app.mdx) — `createApp`: уровни с зависимостями, жизненный цикл, снимок для SSR.
 - [Справочник API: model](/docs/api/model), [resource](/docs/api/resource).
