@@ -1,6 +1,7 @@
 import type { SidebarsConfig } from '@docusaurus/plugin-content-docs';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { UNPUBLISHED_API_MODULES } from './unpublished-api';
 
 // Разделы Core API Reference — только непустые каталоги typedoc: их состав следует за
 // публичными экспортами ядра (классов нод в нём нет), а пустая категория роняет сборку.
@@ -54,26 +55,15 @@ const API_MODULES = [
 ] as const;
 
 // Приложение (createApp и уровни вокруг него) не опубликовано до утверждения контракта: его
-// страницы помечены `unlisted`, а модули справочника убраны из меню продакшен-сборки — по тому же
-// правилу, по которому Docusaurus прячет `unlisted` (в `npm start` видно всё). Страницы модулей
-// собираются: на них ведут скрытые страницы. Публикация — удалить этот список.
-const UNPUBLISHED_API_MODULES: ReadonlySet<string> =
-  process.env.NODE_ENV === 'production'
-    ? new Set([
-        'app',
-        'app/form',
-        'auth',
-        'permissions',
-        'notifications',
-        'router',
-        'persist',
-        'undo',
-        'devtools',
-      ])
-    : new Set();
+// страницы помечены `unlisted`, а модули справочника (unpublished-api.ts) убраны из меню
+// продакшен-сборки — по тому же правилу, по которому Docusaurus прячет `unlisted` (в `npm start`
+// видно всё). Страницы модулей собираются: на них ведут скрытые страницы.
+const hiddenApiModules: ReadonlySet<string> = new Set(
+  process.env.NODE_ENV === 'production' ? UNPUBLISHED_API_MODULES : []
+);
 
 const apiModules = API_MODULES.filter(
-  ([, dir]) => existsSync(join(__dirname, 'docs', 'api', dir)) && !UNPUBLISHED_API_MODULES.has(dir)
+  ([, dir]) => existsSync(join(__dirname, 'docs', 'api', dir)) && !hiddenApiModules.has(dir)
 ).map(([label, dir]) => ({
   type: 'category' as const,
   label,

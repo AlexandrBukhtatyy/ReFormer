@@ -4,6 +4,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 import path from 'path';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { createRequire } from 'module';
+import { apiPage, isUnpublishedApiPage, remarkUnpublishedApiIndex } from './unpublished-api';
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
 const require = createRequire(import.meta.url);
@@ -301,6 +302,16 @@ const config: Config = {
     hooks: {
       onBrokenMarkdownLinks: 'throw',
     },
+    // Скрытые страницы справочника API (unpublished-api.ts) — `unlisted`. Файлы справочника typedoc
+    // пишет заново при каждой сборке, поэтому пометка ставится при чтении, а не в самих файлах.
+    parseFrontMatter: async (params) => {
+      const result = await params.defaultParseFrontMatter(params);
+      const page = apiPage(params.filePath);
+      if (page !== undefined && isUnpublishedApiPage(page)) {
+        result.frontMatter.unlisted = true;
+      }
+      return result;
+    },
   },
   themes: ['@docusaurus/theme-mermaid'],
   presets: [
@@ -309,6 +320,10 @@ const config: Config = {
       {
         docs: {
           sidebarPath: './sidebars.ts',
+          // Индексы справочника API без ссылок на скрытые страницы (unpublished-api.ts) — только в
+          // продакшен-сборке, как и само скрытие.
+          beforeDefaultRemarkPlugins:
+            process.env.NODE_ENV === 'production' ? [remarkUnpublishedApiIndex] : [],
           editUrl: 'https://github.com/AlexandrBukhtatyy/ReFormer/tree/main/projects/reformer-doc/',
         },
         blog: false,
