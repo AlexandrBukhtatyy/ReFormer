@@ -12,6 +12,7 @@
  */
 import { useMemo, useState } from 'react';
 import opus from '@site/src/data/mcp-benchmark-opus.json';
+import qwen36 from '@site/src/data/mcp-benchmark-qwen3.6-35b-a3b.json';
 import sonnet from '@site/src/data/mcp-benchmark.json';
 import type {
   ArmId,
@@ -67,15 +68,27 @@ export const MODELS: ModelInfo[] = [
     color: 'var(--mcp-model-2)',
     data: opus as unknown as McpBenchData,
   },
+  {
+    id: 'qwen3.6-35b-a3b',
+    label: 'Qwen3.6-35B-A3B',
+    note: { ru: 'локально, Strata', en: 'local, Strata' },
+    color: 'var(--mcp-model-3)',
+    data: qwen36 as unknown as McpBenchData,
+  },
 ];
 
 /**
  * Готовые сравнения нескольких моделей, кроме «всех». «Все» берут только ячейки, которые есть у
- * каждой модели. Пока на странице только Sonnet и Opus — обе с полной матрицей, — сравнение «Sonnet
- * и Opus» совпадало бы со «всеми», и его нет. Локальные модели (Qwen2.5-Coder 14B, Gemma 4 26B)
- * мерились прежним подходом сервера и вернутся после перезамера — тогда вернётся и группа.
+ * каждой модели; у всех трёх моделей страницы матрица полная — 33 запроса на трёх стеках. «Sonnet и
+ * Opus» — модели Claude без локальной: у них есть стоимость, и они сняты на одной сборке сервера.
  */
-export const GROUPS: Array<{ id: string; label: Record<Lang, string>; models: string[] }> = [];
+export const GROUPS: Array<{ id: string; label: Record<Lang, string>; models: string[] }> = [
+  {
+    id: 'claude',
+    label: { ru: 'Sonnet и Opus', en: 'Sonnet and Opus' },
+    models: ['sonnet', 'opus'],
+  },
+];
 
 /** Все модели или оба плеча. */
 export const ALL = 'all';

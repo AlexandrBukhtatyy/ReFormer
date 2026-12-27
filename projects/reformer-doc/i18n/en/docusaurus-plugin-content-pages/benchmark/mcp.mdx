@@ -46,9 +46,11 @@ browser. When a request fails the checks, the next one starts from the reference
 failure does not drag the whole journey down. The conditions are in
 [How it was measured](#how-it-was-measured).
 
-Every chart has its own switches: the **model** (one or both together) and the **arm** (no MCP,
-with MCP or both) — they change only that chart. The text describes the measurement on Claude
-Sonnet 5.5; Claude Opus 5.5 walked the same journey on the same three stacks. When several models
+Every chart has its own switches: the **model** (one, Sonnet and Opus together, or all three) and
+the **arm** (no MCP, with MCP or both) — they change only that chart. The text describes the
+measurement on Claude Sonnet 5.5; Claude Opus 5.5 walked the same journey on the same three stacks.
+The local model Qwen3.6-35B-A3B walked the whole journey on the three stacks too — run locally in
+Strata, December 24–27, 2026, on a newer server build; its cost is not counted. When several models
 are shown, hover over a model to dim the others.
 
 <McpRunInfo />
@@ -69,6 +71,11 @@ are shown, hover over a model to dim the others.
 - **A strong model does not replace the server.** Claude Opus without MCP passed 91 requests of 99
   for $34.20 — five times the cost of Sonnet with MCP ($6.78, 96 requests). Opus with MCP passed 98
   of 99 for $7.55 and almost twice as fast as without it: 36 minutes against 65.
+- **The local model needs the server most.** Qwen3.6-35B-A3B passed 78 requests of 99 with MCP and
+  41 without it: 69 edits of 84 against 37, and the chain broke 21 times against 54. The whole
+  journey on three stacks took 9.2 hours with MCP against 32.9 — 3.6 times faster. It is far from
+  the Claude models: with MCP it passed fewer requests than Sonnet without MCP, and it never passed
+  creating the form from the spec in either arm.
 
 ## Approaches side by side
 
@@ -79,13 +86,19 @@ of all the approach's requests.
 
 <McpApproaches />
 
-- **No MCP** — Sonnet passed 84 requests of 99, Opus 91; not one journey without a failure for
-  either model. Creating the form costs the most: for Opus without the server the three creations
-  cost $8.23 — more than its whole journey with MCP.
-- **With MCP** — 96 requests for Sonnet and 98 for Opus; two of Opus's three journeys passed without
-  a single failure. The cost is $6.78 against $14.44 for Sonnet and $7.55 against $34.20 for Opus;
-  the journey time for Sonnet is almost the same (45 minutes against 47), for Opus 36 minutes
-  against 65.
+- **No MCP** — Sonnet passed 84 requests of 99, Opus 91, Qwen3.6 41; not one journey without a
+  failure for any model. Creating the form costs the most: for Opus without the server the three
+  creations cost $8.23 — more than its whole journey with MCP.
+- **With MCP** — 96 requests for Sonnet, 98 for Opus and 78 for Qwen3.6; two of Opus's three
+  journeys passed without a single failure. The cost is $6.78 against $14.44 for Sonnet and $7.55
+  against $34.20 for Opus; the journey time for Sonnet is almost the same (45 minutes against 47),
+  for Opus 36 minutes against 65.
+- **Qwen3.6** passes more with the server in almost every kind of request: edits 69 of 84 against
+  37, removal 5 of 6 against one, the wizard 1 of 3 against none; it answered the question in both
+  arms. Creation never passed. Without the server all three creations ran into the time limit —
+  100 minutes — or into a loop of edits. With the server the form was built in 10 minutes on
+  `react` and `json`, but without some of the reactions and rules (score 0.94 and 0.91), and on
+  core the model went into a loop.
 
 ## The journey by request
 
@@ -108,6 +121,14 @@ the order of the choices, which the request did not set. The check was fixed and
 re-evaluated — by the fixed check request 14 passes, but the next one had already started from the
 reference.
 
+For Qwen3.6 the chain broke 54 times without the server and 21 times with MCP, and with MCP the
+places repeat from stack to stack: creation (01), the new dictionary value and the label and the
+computed field after it (14–16), opening and saving the order (26–28), turning into a wizard (29).
+The gray marks of Qwen3.6 on requests 15 and 27 (`json`, no MCP) are a bench reason too: the
+measurement was paused twice, and after resuming the bench started these requests from the
+reference form. Request 14 had failed anyway, but request 26 had passed — the twenty-seventh did
+not start from the agent's form.
+
 ## Run spread
 
 Medians hide the tails. Here every request of the journey is its own mark: filled — the request
@@ -122,6 +143,10 @@ creations of 3.3–4.3 minutes and $1.16–1.61, for Opus 3.6–4.2 minutes and 
 Sonnet's longest request is also a creation: 4.5 minutes and $1.07 on `react`, the other two 1.1
 and 2.6 minutes.
 
+Qwen3.6's requests take minutes: the median is 1.8 minutes with MCP and 14.9 without it. Without
+the server 19 requests ran into the time limit, with it 3; the three creations without MCP took
+the longest — 92–100 minutes against a limit of 100.
+
 Time and cost of a request grow together, so on one chart the arms spread along the diagonal. The
 switch above the chart leaves one kind of request: creation, edits, question, turning into a wizard
 or removal. On edits the clouds are close in time but not in cost: Sonnet's median edit takes 0.24
@@ -131,7 +156,10 @@ minutes without MCP and 0.34 with it, while all 84 edits with MCP cost $3.92 aga
 
 Where MCP lost: a short edit with the server takes Sonnet a little longer — every call builds the
 form and checks the types, by the median 9–15 seconds a call in this measurement. And removing a
-step with the server failed for Sonnet on two stacks of three — more on that below.
+step with the server failed for Sonnet on two stacks of three — more on that below. For Qwen3.6
+three requests passed without the server but not with it: conditional required (10) on `react`,
+the computed field (16) on `json` and saving the order (27) on core; the other way round — passed
+with the server, failed without it — 40.
 
 ## Why requests fail
 
@@ -151,6 +179,15 @@ this measurement found: a `?` in the code of the agent's answer (`?id=…`) was 
 a question, it answered "Do as you think is right", and the agent made changes nobody asked for. The
 defect was fixed after the measurement; it was in both arms. The third failure is the new wizard
 step on core: the agent added a reset to the gift wrap that the request did not ask for.
+
+For Qwen3.6 without the server more than half of the failures are type errors: 32 of 58. In 11
+failures the module does not load at all, in 14 the form does not render in the browser. With MCP
+there are three type errors in 21 failures; the other failures are the form's behavior. The new
+dictionary value (14) — a pickup point among the delivery methods — failed on all three stacks
+with the same checks: the choice options, the pickup point's rule and probes of rules that passed
+on the previous request. In the wizard (29) on `react` and `json` the steps are not the ones the
+request asked for. And on `json` in request 25 the model, after calling the server, wrote the form
+files itself, bypassing it — and the form stopped passing almost every check (score 0.35).
 
 ## Forms from the measurement
 
@@ -206,6 +243,15 @@ person.
   `Edit`, `Glob`, `Grep`) inside the working directory, no shell. The MCP server is connected only
   in the with-MCP arm — in the default surface and mode; the bench checks this at the start of each
   run.
+- **Local model** — Qwen3.6-35B-A3B (GGUF, UD-Q6_K_XL quantization, 30 GB) in Strata, an
+  OpenAI-compatible server on a local machine with a 16 GB graphics card and 32 GB of RAM: a 128K
+  token window, one request at a time, the model's reasoning off. The agent is the bench's loop: the
+  file tools `read_file`, `write_file`, `list_files` inside the working directory, plus the server's
+  tools in the with-MCP arm. The model made every call as a real tool call: parsing a call written
+  as answer text was on but was never needed. One answer without MCP was cut at the output limit —
+  16,384 tokens — and the bench told the model the call was dropped. The request limits are the
+  same as for Claude, only the time is scaled ×2.5 for a slow model: 37.5 minutes, 100 minutes for
+  creating the form.
 - **Journey** — 33 requests in a row over one order form, each a separate agent run with a new
   session. A request starts from the form the previous one left; if the previous one failed the
   required checks — from the reference form of this point of the journey, built by the server from
@@ -239,19 +285,26 @@ person.
   order are checked. A request **passes** when all required checks pass; the **score** is the share
   of passed checks. The check of the order of choices on request 14 was fixed after the measurement
   (the request does not set the place of the new choice), and all runs of both arms were
-  re-evaluated.
-- **Order** — one run at a time, no parallelism: the no-MCP arm on December 6, 2026, the with-MCP
-  arm on December 10, on one server build; the requests, contracts and project are the same. A run
-  interrupted by an agent channel failure is invalid: it would be rerun and is not in the data —
-  there were none in this measurement.
+  re-evaluated. For Qwen3.6 the browser part of the check of requests 02–17 on `json` without MCP
+  was run after the measurement with the same verifier: a pause cut the batch before the check at
+  its end.
+- **Order** — one run at a time, no parallelism; the requests, contracts and project are the same.
+  The Claude models: the no-MCP arm on December 6, 2026, the with-MCP arm on December 10, on one
+  server build. Qwen3.6: December 24–27, on the server build of December 24; on every stack first
+  the journey without MCP, then with MCP; the measurement on `json` was paused twice and resumed. A
+  run interrupted by a failure of the agent channel or of the bench is invalid: it is rerun and is
+  not in the data. The Claude models had none, Qwen3.6 had two, both when stopping for a pause, both
+  rerun.
 - **Cost and tokens** — from Claude Code's run report. The measurement ran on a Claude
   subscription, so the cost is Claude Code's estimate at API prices, not a bill. Input tokens
-  include cache reads and writes.
+  include cache reads and writes. Qwen3.6 has no cost — the model is local; its tokens come from its
+  server's report.
 
-Limitations: only Claude Sonnet and Claude Opus are on the page. The local model Qwen2.5-Coder 14B
-was measured on one stack (`react`): with MCP it passed 10 requests of 33, without MCP none. Each
-journey was walked once, so a single request is noise, and the conclusions are by the sum of all
-requests of an arm. The reference form after a failure is built by the server — this helps the
-no-MCP arm: the layout is right in front of it. The arms were measured on different days; the bench
-defect with the extra reply was in both arms, but the no-MCP arm's failures were not analyzed for
-it.
+Limitations: Qwen3.6 was measured on a server build two weeks newer than the Claude models, so its
+figures compare with theirs in order of magnitude, not request by request; its time is the time of
+one machine and will differ on another. The earlier local model, Qwen2.5-Coder 14B, was measured on
+one stack (`react`): with MCP it passed 10 requests of 33, without MCP none. Each journey was walked
+once, so a single request is noise, and the conclusions are by the sum of all requests of an arm.
+The reference form after a failure is built by the server — this helps the no-MCP arm: the layout
+is right in front of it. The Claude models' arms were measured on different days; the bench defect
+with the extra reply was in both arms, but the no-MCP arm's failures were not analyzed for it.

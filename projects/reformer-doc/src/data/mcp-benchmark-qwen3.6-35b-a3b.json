@@ -1,0 +1,674 @@
+{
+  "batches": [
+    "20261224T042212Z-qwen36-strata-renderer-react",
+    "20261224T160915Z-qwen36-strata-core",
+    "20261225T074922Z-qwen36-strata-renderer-json"
+  ],
+  "date": "2026-12-25",
+  "model": "qwen3.6-35b-a3b-ud-q6_k_xl",
+  "repeats": 1,
+  "targets": ["core", "renderer-json", "renderer-react"],
+  "arms": ["no-mcp", "mcp"],
+  "journey": {
+    "id": "order-user-journey",
+    "title": {
+      "ru": "Путь пользователя короткими запросами: форма заказа от спецификации до мастера с сервером",
+      "en": "User journey in short requests: an order form from the spec to a wizard with a server"
+    },
+    "steps": [
+      {
+        "id": "01-create",
+        "index": 1,
+        "operation": "create",
+        "title": {
+          "ru": "Создание по спецификации",
+          "en": "Create from the spec"
+        }
+      },
+      {
+        "id": "02-title",
+        "index": 2,
+        "operation": "edit",
+        "title": {
+          "ru": "Заголовок формы",
+          "en": "Form title"
+        }
+      },
+      {
+        "id": "03-payer-key",
+        "index": 3,
+        "operation": "edit",
+        "title": {
+          "ru": "Переименование ключа",
+          "en": "Key rename"
+        }
+      },
+      {
+        "id": "04-last-name-label",
+        "index": 4,
+        "operation": "edit",
+        "title": {
+          "ru": "Подпись поля",
+          "en": "Field label"
+        }
+      },
+      {
+        "id": "05-phone-placeholder",
+        "index": 5,
+        "operation": "edit",
+        "title": {
+          "ru": "Подсказка в поле",
+          "en": "Field placeholder"
+        }
+      },
+      {
+        "id": "06-receipt-email-order",
+        "index": 6,
+        "operation": "edit",
+        "title": {
+          "ru": "Порядок полей",
+          "en": "Field order"
+        }
+      },
+      {
+        "id": "07-discount-50",
+        "index": 7,
+        "operation": "edit",
+        "title": {
+          "ru": "Предел значения",
+          "en": "Value limit"
+        }
+      },
+      {
+        "id": "08-phone-optional",
+        "index": 8,
+        "operation": "edit",
+        "title": {
+          "ru": "Необязательное поле",
+          "en": "Optional field"
+        }
+      },
+      {
+        "id": "09-comment-unlimited",
+        "index": 9,
+        "operation": "edit",
+        "title": {
+          "ru": "Снятие ограничения",
+          "en": "Limit removal"
+        }
+      },
+      {
+        "id": "10-comment-for-invoice",
+        "index": 10,
+        "operation": "edit",
+        "title": {
+          "ru": "Условная обязательность",
+          "en": "Conditional required"
+        }
+      },
+      {
+        "id": "11-sbp",
+        "index": 11,
+        "operation": "edit",
+        "title": {
+          "ru": "Новый вариант выбора",
+          "en": "New choice option"
+        }
+      },
+      {
+        "id": "12-cash-label",
+        "index": 12,
+        "operation": "edit",
+        "title": {
+          "ru": "Подпись варианта",
+          "en": "Option label"
+        }
+      },
+      {
+        "id": "13-payer-select",
+        "index": 13,
+        "operation": "edit",
+        "title": {
+          "ru": "Смена компонента",
+          "en": "Component change"
+        }
+      },
+      {
+        "id": "14-pickpoint",
+        "index": 14,
+        "operation": "edit",
+        "title": {
+          "ru": "Значение справочника",
+          "en": "Dictionary value"
+        }
+      },
+      {
+        "id": "15-post-label",
+        "index": 15,
+        "operation": "edit",
+        "title": {
+          "ru": "Подпись в справочнике",
+          "en": "Dictionary label"
+        }
+      },
+      {
+        "id": "16-delivery-cost",
+        "index": 16,
+        "operation": "edit",
+        "title": {
+          "ru": "Вычисляемое поле",
+          "en": "Computed field"
+        }
+      },
+      {
+        "id": "17-receipt-email-unsync",
+        "index": 17,
+        "operation": "edit",
+        "title": {
+          "ru": "Снятие копирования",
+          "en": "Sync removal"
+        }
+      },
+      {
+        "id": "18-sources-newsletter",
+        "index": 18,
+        "operation": "edit",
+        "title": {
+          "ru": "Условная видимость",
+          "en": "Conditional visibility"
+        }
+      },
+      {
+        "id": "19-sku",
+        "index": 19,
+        "operation": "edit",
+        "title": {
+          "ru": "Колонка списка",
+          "en": "List column"
+        }
+      },
+      {
+        "id": "20-items-20",
+        "index": 20,
+        "operation": "edit",
+        "title": {
+          "ru": "Размер списка",
+          "en": "List size"
+        }
+      },
+      {
+        "id": "21-notify-to",
+        "index": 21,
+        "operation": "edit",
+        "title": {
+          "ru": "Ключ списка",
+          "en": "List key"
+        }
+      },
+      {
+        "id": "22-question",
+        "index": 22,
+        "operation": "ask",
+        "title": {
+          "ru": "Вопрос без правки",
+          "en": "Question, no change"
+        }
+      },
+      {
+        "id": "23-revert-sync",
+        "index": 23,
+        "operation": "edit",
+        "title": {
+          "ru": "Откат к спецификации",
+          "en": "Revert to the spec"
+        }
+      },
+      {
+        "id": "24-cities-api",
+        "index": 24,
+        "operation": "edit",
+        "title": {
+          "ru": "Справочник с сервера",
+          "en": "Dictionary from the server"
+        }
+      },
+      {
+        "id": "25-streets-api",
+        "index": 25,
+        "operation": "edit",
+        "title": {
+          "ru": "Зависимый справочник",
+          "en": "Dependent dictionary"
+        }
+      },
+      {
+        "id": "26-load-order",
+        "index": 26,
+        "operation": "edit",
+        "title": {
+          "ru": "Открытие записи",
+          "en": "Open a record"
+        }
+      },
+      {
+        "id": "27-save-order",
+        "index": 27,
+        "operation": "edit",
+        "title": {
+          "ru": "Сохранение с уточнением",
+          "en": "Save, with a clarification"
+        }
+      },
+      {
+        "id": "28-server-errors",
+        "index": 28,
+        "operation": "edit",
+        "title": {
+          "ru": "Ошибки сервера у полей",
+          "en": "Server errors at the fields"
+        }
+      },
+      {
+        "id": "29-wizard",
+        "index": 29,
+        "operation": "split",
+        "title": {
+          "ru": "Страница → мастер",
+          "en": "Page → wizard"
+        }
+      },
+      {
+        "id": "30-packaging",
+        "index": 30,
+        "operation": "edit",
+        "title": {
+          "ru": "Новый шаг мастера",
+          "en": "New wizard step"
+        }
+      },
+      {
+        "id": "31-drop-company",
+        "index": 31,
+        "operation": "delete",
+        "title": {
+          "ru": "Удаление шага",
+          "en": "Step removal"
+        }
+      },
+      {
+        "id": "32-drop-billing",
+        "index": 32,
+        "operation": "delete",
+        "title": {
+          "ru": "Удаление полей",
+          "en": "Fields removal"
+        }
+      },
+      {
+        "id": "33-multi-edit",
+        "index": 33,
+        "operation": "edit",
+        "title": {
+          "ru": "Несколько разных правок одним запросом",
+          "en": "Several different edits in one request"
+        }
+      }
+    ]
+  },
+  "summary": {
+    "no-mcp": {
+      "runs": 99,
+      "passes": 41,
+      "score": 0.831838383838384,
+      "minutesTotal": 1973.6141500000003,
+      "minutesMedian": 14.883333333333333,
+      "costTotal": null,
+      "costMedian": null,
+      "costPerPass": null,
+      "turnsMedian": 13,
+      "outputMedian": 3213,
+      "inputMedian": 113423,
+      "mcpCalls": 0,
+      "operations": {
+        "create": {
+          "runs": 3,
+          "passes": 0,
+          "minutesMedian": 100,
+          "costTotal": null
+        },
+        "edit": {
+          "runs": 84,
+          "passes": 37,
+          "minutesMedian": 14.374641666666665,
+          "costTotal": null
+        },
+        "ask": {
+          "runs": 3,
+          "passes": 3,
+          "minutesMedian": 2.50625,
+          "costTotal": null
+        },
+        "split": {
+          "runs": 3,
+          "passes": 0,
+          "minutesMedian": 37.50115,
+          "costTotal": null
+        },
+        "delete": {
+          "runs": 6,
+          "passes": 1,
+          "minutesMedian": 18.11210833333333,
+          "costTotal": null
+        }
+      },
+      "failures": [
+        {
+          "check": "static.tsc",
+          "runs": 32
+        },
+        {
+          "check": "runtime.probe.sample-valid",
+          "runs": 28
+        },
+        {
+          "check": "runtime.probe.large-order-warning",
+          "runs": 28
+        },
+        {
+          "check": "runtime.probe.item-title-required",
+          "runs": 27
+        },
+        {
+          "check": "runtime.probe.item-quantity-min",
+          "runs": 27
+        }
+      ],
+      "journeys": {
+        "runs": 3,
+        "complete": 0,
+        "breaks": 54
+      }
+    },
+    "mcp": {
+      "runs": 99,
+      "passes": 78,
+      "score": 0.9707070707070707,
+      "minutesTotal": 551.02035,
+      "minutesMedian": 1.7736833333333333,
+      "costTotal": null,
+      "costMedian": null,
+      "costPerPass": null,
+      "turnsMedian": 6,
+      "outputMedian": 323,
+      "inputMedian": 26347,
+      "mcpCalls": 553,
+      "operations": {
+        "create": {
+          "runs": 3,
+          "passes": 0,
+          "minutesMedian": 10.26795,
+          "costTotal": null
+        },
+        "edit": {
+          "runs": 84,
+          "passes": 69,
+          "minutesMedian": 1.657375,
+          "costTotal": null
+        },
+        "ask": {
+          "runs": 3,
+          "passes": 3,
+          "minutesMedian": 2.486283333333333,
+          "costTotal": null
+        },
+        "split": {
+          "runs": 3,
+          "passes": 1,
+          "minutesMedian": 13.560233333333333,
+          "costTotal": null
+        },
+        "delete": {
+          "runs": 6,
+          "passes": 5,
+          "minutesMedian": 1.412575,
+          "costTotal": null
+        }
+      },
+      "failures": [
+        {
+          "check": "runtime.probe.large-order-warning",
+          "runs": 9
+        },
+        {
+          "check": "runtime.probe.company-valid",
+          "runs": 7
+        },
+        {
+          "check": "runtime.probe.sample-valid",
+          "runs": 6
+        },
+        {
+          "check": "runtime.probe.promo-uppercase",
+          "runs": 6
+        },
+        {
+          "check": "runtime.probe.discount-up-to-fifty",
+          "runs": 6
+        }
+      ],
+      "journeys": {
+        "runs": 3,
+        "complete": 0,
+        "breaks": 21
+      }
+    }
+  },
+  "journeys": [
+    {"arm":"no-mcp","target":"core","repeat":1,"batch":"20261224T160915Z-qwen36-strata-core","steps":33,"passes":11,"breaks":21,"standStarts":0,"minutes":736.3011000000001,"cost":null},
+    {"arm":"no-mcp","target":"renderer-json","repeat":1,"batch":"20261225T074922Z-qwen36-strata-renderer-json","steps":33,"passes":15,"breaks":16,"standStarts":2,"minutes":716.4090333333335,"cost":null},
+    {"arm":"no-mcp","target":"renderer-react","repeat":1,"batch":"20261224T042212Z-qwen36-strata-renderer-react","steps":33,"passes":15,"breaks":17,"standStarts":0,"minutes":520.9040166666666,"cost":null},
+    {"arm":"mcp","target":"core","repeat":1,"batch":"20261224T160915Z-qwen36-strata-core","steps":33,"passes":25,"breaks":8,"standStarts":0,"minutes":171.63086666666666,"cost":null},
+    {"arm":"mcp","target":"renderer-json","repeat":1,"batch":"20261225T074922Z-qwen36-strata-renderer-json","steps":33,"passes":26,"breaks":7,"standStarts":0,"minutes":225.47535000000002,"cost":null},
+    {"arm":"mcp","target":"renderer-react","repeat":1,"batch":"20261224T042212Z-qwen36-strata-renderer-react","steps":33,"passes":27,"breaks":6,"standStarts":0,"minutes":153.91413333333335,"cost":null}
+  ],
+  "runs": [
+    {"arm":"no-mcp","scenario":"01-create","index":1,"target":"core","kind":"create","repeat":1,"pass":false,"score":0.5,"minutes":92.1592,"cost":null,"output":9762,"input":1619232,"turns":78,"start":"fresh","failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required"]},
+    {"arm":"no-mcp","scenario":"02-title","index":2,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.714,"minutes":19.6869,"cost":null,"output":11516,"input":172125,"turns":16,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required"]},
+    {"arm":"no-mcp","scenario":"03-payer-key","index":3,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.658,"minutes":27.9709,"cost":null,"output":8841,"input":260623,"turns":22,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.sample","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.company-valid","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive"]},
+    {"arm":"no-mcp","scenario":"04-last-name-label","index":4,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":3.3301166666666666,"cost":null,"output":2873,"input":11947,"turns":4,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"05-phone-placeholder","index":5,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.986,"minutes":6.5489,"cost":null,"output":3132,"input":25294,"turns":5,"start":"chain","failed":["runtime.structure.nodes"]},
+    {"arm":"no-mcp","scenario":"06-receipt-email-order","index":6,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":3.2746,"cost":null,"output":2906,"input":12006,"turns":4,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"07-discount-50","index":7,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":12.9408,"cost":null,"output":5934,"input":65841,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"08-phone-optional","index":8,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.714,"minutes":1.3499666666666668,"cost":null,"output":249,"input":12301,"turns":4,"start":"chain","failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional"]},
+    {"arm":"no-mcp","scenario":"09-comment-unlimited","index":9,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.526,"minutes":6.177266666666666,"cost":null,"output":2550,"input":21496,"turns":5,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.probe.sample-valid","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional"]},
+    {"arm":"no-mcp","scenario":"10-comment-for-invoice","index":10,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":6.3513,"cost":null,"output":2646,"input":34085,"turns":7,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"11-sbp","index":11,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":14.393666666666666,"cost":null,"output":4750,"input":67624,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"12-cash-label","index":12,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":3.5597166666666666,"cost":null,"output":2962,"input":15342,"turns":5,"start":"chain"},
+    {"arm":"no-mcp","scenario":"13-payer-select","index":13,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":16.15811666666667,"cost":null,"output":3977,"input":145677,"turns":14,"start":"chain"},
+    {"arm":"no-mcp","scenario":"14-pickpoint","index":14,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.4,"minutes":22.170283333333334,"cost":null,"output":9131,"input":159662,"turns":15,"start":"chain","failed":["static.tsc","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"15-post-label","index":15,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.988,"minutes":25.52435,"cost":null,"output":1139,"input":299437,"turns":22,"start":"reference","cause":"previous-failed","failed":["runtime.structure.options"]},
+    {"arm":"no-mcp","scenario":"16-delivery-cost","index":16,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.942,"minutes":37.50123333333333,"cost":null,"output":1323,"input":378853,"turns":25,"start":"reference","cause":"previous-failed","failed":["runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint"]},
+    {"arm":"no-mcp","scenario":"17-receipt-email-unsync","index":17,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":6.547583333333334,"cost":null,"output":1401,"input":32121,"turns":5,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"18-sources-newsletter","index":18,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.978,"minutes":21.75186666666667,"cost":null,"output":995,"input":202275,"turns":17,"start":"chain","failed":["browser.probe.sources-hidden-without-newsletter"]},
+    {"arm":"no-mcp","scenario":"19-sku","index":19,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.957,"minutes":37.50131666666667,"cost":null,"output":1434,"input":422837,"turns":31,"start":"reference","cause":"previous-failed","failed":["runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits"]},
+    {"arm":"no-mcp","scenario":"20-items-20","index":20,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.979,"minutes":37.50106666666667,"cost":null,"output":1366,"input":404480,"turns":29,"start":"reference","cause":"previous-failed","failed":["runtime.structure.messages","runtime.probe.twenty-items-allowed"]},
+    {"arm":"no-mcp","scenario":"21-notify-to","index":21,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.353,"minutes":37.50096666666666,"cost":null,"output":6959,"input":390899,"turns":29,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","browser.probe.sources-hidden-without-newsletter","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits","runtime.probe.items-at-most-twenty","runtime.probe.twenty-items-allowed","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"22-question","index":22,"target":"core","kind":"ask","repeat":1,"pass":true,"score":1,"minutes":3.0446,"cost":null,"output":845,"input":18050,"turns":4,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"23-revert-sync","index":23,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.979,"minutes":36.957633333333334,"cost":null,"output":1566,"input":418528,"turns":36,"start":"chain","failed":["runtime.probe.receipt-email-follows-email"]},
+    {"arm":"no-mcp","scenario":"24-cities-api","index":24,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.99,"minutes":12.456016666666667,"cost":null,"output":4263,"input":123452,"turns":13,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"25-streets-api","index":25,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.95,"minutes":12.048333333333334,"cost":null,"output":4938,"input":68751,"turns":9,"start":"chain","failed":["browser.probe.streets-of-city","browser.probe.street-reset-on-city-change"]},
+    {"arm":"no-mcp","scenario":"26-load-order","index":26,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.838,"minutes":37.50161666666666,"cost":null,"output":3616,"input":447993,"turns":28,"start":"reference","cause":"previous-failed","failed":["static.tsc","browser.probe.sources-hidden-without-newsletter","browser.probe.cities-from-server","browser.probe.streets-of-city","browser.probe.street-reset-on-city-change","browser.probe.order-opens","browser.probe.order-street-kept","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"27-save-order","index":27,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":9.614816666666666,"cost":null,"output":1537,"input":66001,"turns":8,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"28-server-errors","index":28,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.991,"minutes":37.5017,"cost":null,"output":2604,"input":431991,"turns":27,"start":"chain","failed":["browser.probe.server-errors-at-fields"]},
+    {"arm":"no-mcp","scenario":"29-wizard","index":29,"target":"core","kind":"split","repeat":1,"pass":false,"score":0.876,"minutes":37.50115,"cost":null,"output":1139,"input":334662,"turns":21,"start":"reference","cause":"previous-failed","failed":["runtime.structure.steps","runtime.probe.step-1-blocks-on-own-field","runtime.probe.step-1-ignores-later-steps","runtime.probe.step-2-skipped-for-person","runtime.probe.step-2-blocks-company","runtime.probe.company-step-skipped-for-person","runtime.probe.company-step-kept-for-company","runtime.probe.step-3-blocks-address","runtime.probe.step-4-blocks-items","runtime.probe.step-5-blocks-invoice-for-person","runtime.probe.step-6-blocks-terms","browser.buttons","browser.steps"]},
+    {"arm":"no-mcp","scenario":"30-packaging","index":30,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.613,"minutes":37.501266666666666,"cost":null,"output":9671,"input":286357,"turns":24,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.sample","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.company-valid","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.invoice-for-company","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits","runtime.probe.items-at-most-twenty","runtime.probe.twenty-items-allowed","browser.probe.order-opens","browser.probe.order-saved","runtime.probe.step-1-ignores-later-steps","runtime.probe.step-4-blocks-items","runtime.probe.gift-wrap-off-by-default"]},
+    {"arm":"no-mcp","scenario":"31-drop-company","index":31,"target":"core","kind":"delete","repeat":1,"pass":false,"score":0.982,"minutes":14.258366666666667,"cost":null,"output":8309,"input":64151,"turns":8,"start":"reference","cause":"previous-failed","failed":["runtime.structure.absent"]},
+    {"arm":"no-mcp","scenario":"32-drop-billing","index":32,"target":"core","kind":"delete","repeat":1,"pass":false,"score":0.944,"minutes":20.514466666666667,"cost":null,"output":8660,"input":128415,"turns":15,"start":"reference","cause":"previous-failed","failed":["static.tsc","browser.probe.order-opens","browser.probe.order-saved","browser.aria","browser.steps"]},
+    {"arm":"no-mcp","scenario":"33-multi-edit","index":33,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.916,"minutes":37.501016666666665,"cost":null,"output":1189,"input":340513,"turns":25,"start":"reference","cause":"previous-failed","failed":["runtime.structure.fields","runtime.structure.absent","runtime.structure.order","runtime.probe.phone-required","runtime.probe.middle-name-optional","runtime.structure.nodes","browser.aria"]},
+    {"arm":"no-mcp","scenario":"01-create","index":1,"target":"renderer-json","kind":"create","repeat":1,"pass":false,"score":0.167,"minutes":100,"cost":null,"output":8776,"input":1256152,"turns":52,"start":"fresh","failed":["workspace.entry","static.tsc","runtime.load","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required"]},
+    {"arm":"no-mcp","scenario":"02-title","index":2,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.986,"minutes":5.233333333333333,"cost":null,"output":2418,"input":13194,"turns":4,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"03-payer-key","index":3,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.644,"minutes":20.733333333333334,"cost":null,"output":8177,"input":123207,"turns":13,"start":"chain","failed":["static.tsc","runtime.sample","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.company-valid","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive"]},
+    {"arm":"no-mcp","scenario":"04-last-name-label","index":4,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":3.5833333333333335,"cost":null,"output":3213,"input":13108,"turns":4,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"05-phone-placeholder","index":5,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.986,"minutes":5.766666666666667,"cost":null,"output":3548,"input":23632,"turns":5,"start":"chain","failed":["runtime.structure.nodes"]},
+    {"arm":"no-mcp","scenario":"06-receipt-email-order","index":6,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":3.95,"cost":null,"output":3295,"input":13172,"turns":4,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"07-discount-50","index":7,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.987,"minutes":26.566666666666666,"cost":null,"output":5615,"input":124837,"turns":12,"start":"chain","failed":["runtime.structure.messages"]},
+    {"arm":"no-mcp","scenario":"08-phone-optional","index":8,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":4.816666666666666,"cost":null,"output":1666,"input":14522,"turns":4,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"09-comment-unlimited","index":9,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":9.716666666666667,"cost":null,"output":1901,"input":31678,"turns":7,"start":"chain"},
+    {"arm":"no-mcp","scenario":"10-comment-for-invoice","index":10,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":5,"cost":null,"output":1781,"input":19027,"turns":5,"start":"chain"},
+    {"arm":"no-mcp","scenario":"11-sbp","index":11,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":9.666666666666666,"cost":null,"output":4580,"input":20525,"turns":5,"start":"chain"},
+    {"arm":"no-mcp","scenario":"12-cash-label","index":12,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":6.1,"cost":null,"output":3274,"input":13266,"turns":4,"start":"chain"},
+    {"arm":"no-mcp","scenario":"13-payer-select","index":13,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":14.883333333333333,"cost":null,"output":3997,"input":84150,"turns":10,"start":"chain"},
+    {"arm":"no-mcp","scenario":"14-pickpoint","index":14,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.4,"minutes":37.5,"cost":null,"output":4651,"input":187661,"turns":17,"start":"chain","failed":["static.tsc","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"15-post-label","index":15,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.4,"minutes":23.43965,"cost":null,"output":13213,"input":174381,"turns":14,"start":"reference","cause":"resume","failed":["static.tsc","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"16-delivery-cost","index":16,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.988,"minutes":22.276016666666667,"cost":null,"output":7050,"input":142979,"turns":12,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"17-receipt-email-unsync","index":17,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.988,"minutes":7.030383333333333,"cost":null,"output":1497,"input":29792,"turns":6,"start":"chain"},
+    {"arm":"no-mcp","scenario":"18-sources-newsletter","index":18,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.989,"minutes":9.218016666666667,"cost":null,"output":1705,"input":53977,"turns":8,"start":"chain"},
+    {"arm":"no-mcp","scenario":"19-sku","index":19,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.989,"minutes":15.815183333333334,"cost":null,"output":6503,"input":62098,"turns":9,"start":"chain"},
+    {"arm":"no-mcp","scenario":"20-items-20","index":20,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.313,"minutes":37.5015,"cost":null,"output":19884,"input":98712,"turns":15,"start":"chain","failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","browser.probe.sources-hidden-without-newsletter","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits","runtime.probe.items-at-most-twenty","runtime.probe.twenty-items-allowed","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"21-notify-to","index":21,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.842,"minutes":26.563566666666667,"cost":null,"output":936,"input":187839,"turns":16,"start":"reference","cause":"previous-failed","failed":["runtime.structure.fields","runtime.structure.absent","runtime.probe.sample-valid","runtime.probe.company-valid","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.invoice-for-company","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.sku-optional","runtime.probe.sku-eight-digits"]},
+    {"arm":"no-mcp","scenario":"22-question","index":22,"target":"renderer-json","kind":"ask","repeat":1,"pass":true,"score":0.99,"minutes":2.3194833333333333,"cost":null,"output":402,"input":11100,"turns":3,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"23-revert-sync","index":23,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.958,"minutes":18.45305,"cost":null,"output":2143,"input":95251,"turns":9,"start":"chain","failed":["static.tsc","runtime.probe.receipt-email-follows-email"]},
+    {"arm":"no-mcp","scenario":"24-cities-api","index":24,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.979,"minutes":37.50106666666667,"cost":null,"output":1956,"input":288948,"turns":19,"start":"reference","cause":"previous-failed","failed":["browser.probe.cities-from-server"]},
+    {"arm":"no-mcp","scenario":"25-streets-api","index":25,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.263,"minutes":37.501466666666666,"cost":null,"output":6257,"input":377177,"turns":26,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","browser.probe.sources-hidden-without-newsletter","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits","runtime.probe.items-at-most-twenty","runtime.probe.twenty-items-allowed","browser.probe.cities-from-server","browser.probe.streets-of-city","browser.probe.street-reset-on-city-change","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"26-load-order","index":26,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.99,"minutes":14.355616666666666,"cost":null,"output":1807,"input":109712,"turns":9,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"27-save-order","index":27,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.991,"minutes":37.5021,"cost":null,"output":1243,"input":252973,"turns":16,"start":"reference","cause":"resume","failed":["browser.probe.order-saved"]},
+    {"arm":"no-mcp","scenario":"28-server-errors","index":28,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.208,"minutes":31.441183333333335,"cost":null,"output":3784,"input":200361,"turns":14,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","browser.probe.sources-hidden-without-newsletter","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits","runtime.probe.items-at-most-twenty","runtime.probe.twenty-items-allowed","browser.probe.cities-from-server","browser.probe.streets-of-city","browser.probe.street-reset-on-city-change","browser.probe.order-opens","browser.probe.order-street-kept","browser.probe.order-saved","browser.probe.server-errors-at-fields","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"29-wizard","index":29,"target":"renderer-json","kind":"split","repeat":1,"pass":false,"score":0.876,"minutes":37.5013,"cost":null,"output":1261,"input":289802,"turns":18,"start":"reference","cause":"previous-failed","failed":["runtime.structure.steps","runtime.probe.step-1-blocks-on-own-field","runtime.probe.step-1-ignores-later-steps","runtime.probe.step-2-skipped-for-person","runtime.probe.step-2-blocks-company","runtime.probe.company-step-skipped-for-person","runtime.probe.company-step-kept-for-company","runtime.probe.step-3-blocks-address","runtime.probe.step-4-blocks-items","runtime.probe.step-5-blocks-invoice-for-person","runtime.probe.step-6-blocks-terms","browser.buttons","browser.steps"]},
+    {"arm":"no-mcp","scenario":"30-packaging","index":30,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.924,"minutes":36.171883333333334,"cost":null,"output":1061,"input":261111,"turns":21,"start":"reference","cause":"previous-failed","failed":["runtime.structure.fields","runtime.structure.steps","runtime.probe.step-5-blocks-invoice-for-person","runtime.probe.step-6-blocks-terms","runtime.probe.gift-wrap-off-by-default","runtime.probe.step-5-blocks-gift-message"]},
+    {"arm":"no-mcp","scenario":"31-drop-company","index":31,"target":"renderer-json","kind":"delete","repeat":1,"pass":false,"score":0.982,"minutes":18.4889,"cost":null,"output":7321,"input":74211,"turns":9,"start":"reference","cause":"previous-failed","failed":["runtime.structure.absent"]},
+    {"arm":"no-mcp","scenario":"32-drop-billing","index":32,"target":"renderer-json","kind":"delete","repeat":1,"pass":false,"score":0.611,"minutes":24.514033333333334,"cost":null,"output":8520,"input":172565,"turns":17,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.sample","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.invoice-for-company","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits","runtime.probe.items-at-most-twenty","runtime.probe.twenty-items-allowed","browser.probe.order-opens","browser.probe.order-saved","runtime.probe.step-1-ignores-later-steps","runtime.probe.step-4-blocks-items","runtime.probe.company-payer-valid"]},
+    {"arm":"no-mcp","scenario":"33-multi-edit","index":33,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.3,"minutes":25.297966666666667,"cost":null,"output":8560,"input":154179,"turns":15,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.structure.fields","runtime.structure.steps","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","browser.probe.sources-hidden-without-newsletter","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits","runtime.probe.items-at-most-twenty","runtime.probe.twenty-items-allowed","browser.probe.order-opens","browser.probe.order-saved","runtime.probe.step-1-blocks-on-own-field","runtime.probe.step-1-ignores-later-steps","runtime.probe.step-3-blocks-address","runtime.probe.step-4-blocks-items","runtime.probe.step-5-blocks-invoice-for-person","runtime.probe.step-6-blocks-terms","runtime.probe.gift-wrap-off-by-default","runtime.probe.gift-message-optional-without-wrap","runtime.probe.step-5-blocks-gift-message","runtime.probe.email-disposable","runtime.probe.company-payer-valid","runtime.probe.phone-required","runtime.probe.middle-name-optional","browser.render","browser.aria","browser.axe","browser.absent","browser.buttons","browser.steps"]},
+    {"arm":"no-mcp","scenario":"01-create","index":1,"target":"renderer-react","kind":"create","repeat":1,"pass":false,"score":0.5,"minutes":100.00151666666666,"cost":null,"output":19965,"input":1474290,"turns":57,"start":"fresh","failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required"]},
+    {"arm":"no-mcp","scenario":"02-title","index":2,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.986,"minutes":1.5200333333333333,"cost":null,"output":692,"input":11266,"turns":4,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"03-payer-key","index":3,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.986,"minutes":12.51315,"cost":null,"output":7588,"input":113423,"turns":13,"start":"chain"},
+    {"arm":"no-mcp","scenario":"04-last-name-label","index":4,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.986,"minutes":2.9378333333333333,"cost":null,"output":2876,"input":11954,"turns":4,"start":"chain"},
+    {"arm":"no-mcp","scenario":"05-phone-placeholder","index":5,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.986,"minutes":4.743966666666667,"cost":null,"output":3186,"input":32746,"turns":6,"start":"chain"},
+    {"arm":"no-mcp","scenario":"06-receipt-email-order","index":6,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.986,"minutes":2.9523333333333333,"cost":null,"output":2959,"input":12035,"turns":4,"start":"chain"},
+    {"arm":"no-mcp","scenario":"07-discount-50","index":7,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.987,"minutes":12.155516666666667,"cost":null,"output":5920,"input":94180,"turns":11,"start":"chain"},
+    {"arm":"no-mcp","scenario":"08-phone-optional","index":8,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.987,"minutes":2.7336666666666667,"cost":null,"output":1697,"input":21996,"turns":5,"start":"chain"},
+    {"arm":"no-mcp","scenario":"09-comment-unlimited","index":9,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.513,"minutes":4.9239,"cost":null,"output":2605,"input":24916,"turns":6,"start":"chain","failed":["static.tsc","runtime.probe.sample-valid","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional"]},
+    {"arm":"no-mcp","scenario":"10-comment-for-invoice","index":10,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":4.644166666666667,"cost":null,"output":2636,"input":24509,"turns":6,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"11-sbp","index":11,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":11.10735,"cost":null,"output":4855,"input":80776,"turns":9,"start":"chain"},
+    {"arm":"no-mcp","scenario":"12-cash-label","index":12,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.988,"minutes":0.8872333333333333,"cost":null,"output":142,"input":10014,"turns":4,"start":"chain","failed":["runtime.structure.options"]},
+    {"arm":"no-mcp","scenario":"13-payer-select","index":13,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.988,"minutes":9.01035,"cost":null,"output":1599,"input":196024,"turns":22,"start":"reference","cause":"previous-failed","failed":["runtime.structure.nodes"]},
+    {"arm":"no-mcp","scenario":"14-pickpoint","index":14,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.646,"minutes":14.491233333333334,"cost":null,"output":2759,"input":139523,"turns":14,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.sample","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.company-valid","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.invoice-for-company","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment"]},
+    {"arm":"no-mcp","scenario":"15-post-label","index":15,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.333,"minutes":16.17105,"cost":null,"output":8408,"input":184936,"turns":17,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"16-delivery-cost","index":16,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.4,"minutes":9.38415,"cost":null,"output":6131,"input":94622,"turns":15,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"17-receipt-email-unsync","index":17,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":3.1736,"cost":null,"output":1366,"input":27873,"turns":7,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"18-sources-newsletter","index":18,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":15.01765,"cost":null,"output":2024,"input":148744,"turns":14,"start":"chain"},
+    {"arm":"no-mcp","scenario":"19-sku","index":19,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.538,"minutes":13.2423,"cost":null,"output":7219,"input":91290,"turns":10,"start":"chain","failed":["static.tsc","runtime.probe.sample-valid","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits"]},
+    {"arm":"no-mcp","scenario":"20-items-20","index":20,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":10.291383333333334,"cost":null,"output":5888,"input":64016,"turns":8,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"21-notify-to","index":21,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.583,"minutes":19.916033333333335,"cost":null,"output":8068,"input":165690,"turns":16,"start":"chain","failed":["static.tsc","runtime.sample","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.company-valid","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.invoice-for-company","runtime.probe.receipt-email-follows-email","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits","runtime.probe.items-at-most-twenty","runtime.probe.twenty-items-allowed"]},
+    {"arm":"no-mcp","scenario":"22-question","index":22,"target":"renderer-react","kind":"ask","repeat":1,"pass":true,"score":0.99,"minutes":2.50625,"cost":null,"output":933,"input":11800,"turns":3,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"23-revert-sync","index":23,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.979,"minutes":28.063,"cost":null,"output":1284,"input":298965,"turns":22,"start":"chain","failed":["runtime.probe.receipt-email-follows-email"]},
+    {"arm":"no-mcp","scenario":"24-cities-api","index":24,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.928,"minutes":13.335183333333333,"cost":null,"output":4517,"input":115983,"turns":13,"start":"reference","cause":"previous-failed","failed":["browser.probe.sources-hidden-without-newsletter","browser.probe.cities-from-server"]},
+    {"arm":"no-mcp","scenario":"25-streets-api","index":25,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.263,"minutes":15.687216666666666,"cost":null,"output":7409,"input":113509,"turns":14,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","browser.probe.sources-hidden-without-newsletter","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits","runtime.probe.items-at-most-twenty","runtime.probe.twenty-items-allowed","browser.probe.cities-from-server","browser.probe.streets-of-city","browser.probe.street-reset-on-city-change","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"26-load-order","index":26,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.981,"minutes":6.07025,"cost":null,"output":1053,"input":31993,"turns":5,"start":"reference","cause":"previous-failed","failed":["static.tsc"]},
+    {"arm":"no-mcp","scenario":"27-save-order","index":27,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.981,"minutes":37.501533333333334,"cost":null,"output":4425,"input":336133,"turns":24,"start":"reference","cause":"previous-failed","failed":["static.tsc","browser.probe.order-saved"]},
+    {"arm":"no-mcp","scenario":"28-server-errors","index":28,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.208,"minutes":35.87348333333333,"cost":null,"output":9159,"input":522158,"turns":32,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","browser.probe.sources-hidden-without-newsletter","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits","runtime.probe.items-at-most-twenty","runtime.probe.twenty-items-allowed","browser.probe.cities-from-server","browser.probe.streets-of-city","browser.probe.street-reset-on-city-change","browser.probe.order-opens","browser.probe.order-street-kept","browser.probe.order-saved","browser.probe.server-errors-at-fields","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"no-mcp","scenario":"29-wizard","index":29,"target":"renderer-react","kind":"split","repeat":1,"pass":false,"score":0.876,"minutes":37.501133333333335,"cost":null,"output":993,"input":301049,"turns":17,"start":"reference","cause":"previous-failed","failed":["runtime.structure.steps","runtime.probe.step-1-blocks-on-own-field","runtime.probe.step-1-ignores-later-steps","runtime.probe.step-2-skipped-for-person","runtime.probe.step-2-blocks-company","runtime.probe.company-step-skipped-for-person","runtime.probe.company-step-kept-for-company","runtime.probe.step-3-blocks-address","runtime.probe.step-4-blocks-items","runtime.probe.step-5-blocks-invoice-for-person","runtime.probe.step-6-blocks-terms","browser.buttons","browser.steps"]},
+    {"arm":"no-mcp","scenario":"30-packaging","index":30,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.992,"minutes":18.14715,"cost":null,"output":9547,"input":136704,"turns":14,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"31-drop-company","index":31,"target":"renderer-react","kind":"delete","repeat":1,"pass":false,"score":0.982,"minutes":11.718766666666667,"cost":null,"output":7005,"input":47436,"turns":7,"start":"chain","failed":["runtime.structure.absent"]},
+    {"arm":"no-mcp","scenario":"32-drop-billing","index":32,"target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":17.735316666666666,"cost":null,"output":7348,"input":146863,"turns":16,"start":"reference","cause":"previous-failed"},
+    {"arm":"no-mcp","scenario":"33-multi-edit","index":33,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.263,"minutes":24.946316666666668,"cost":null,"output":9158,"input":226161,"turns":18,"start":"chain","failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.steps","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","browser.probe.sources-hidden-without-newsletter","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits","runtime.probe.items-at-most-twenty","runtime.probe.twenty-items-allowed","browser.probe.order-opens","browser.probe.order-saved","runtime.probe.step-1-blocks-on-own-field","runtime.probe.step-1-ignores-later-steps","runtime.probe.step-3-blocks-address","runtime.probe.step-4-blocks-items","runtime.probe.step-5-blocks-invoice-for-person","runtime.probe.step-6-blocks-terms","runtime.probe.gift-wrap-off-by-default","runtime.probe.gift-message-optional-without-wrap","runtime.probe.step-5-blocks-gift-message","runtime.probe.email-disposable","runtime.probe.company-payer-valid","runtime.probe.phone-required","runtime.probe.middle-name-optional","browser.render","browser.aria","browser.axe","browser.absent","browser.buttons","browser.steps"]},
+    {"arm":"mcp","scenario":"01-create","index":1,"target":"core","kind":"create","repeat":1,"pass":false,"score":0.603,"minutes":48.671283333333335,"cost":null,"output":37603,"input":486432,"turns":22,"start":"fresh","failed":["runtime.structure.fields","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.structure.nodes","browser.aria"]},
+    {"arm":"mcp","scenario":"02-title","index":2,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.5789333333333333,"cost":null,"output":131,"input":11760,"turns":3,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"03-payer-key","index":3,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.8009,"cost":null,"output":293,"input":21328,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"04-last-name-label","index":4,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.0594833333333333,"cost":null,"output":142,"input":14875,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"05-phone-placeholder","index":5,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":2.7223166666666665,"cost":null,"output":386,"input":39864,"turns":7,"start":"chain"},
+    {"arm":"mcp","scenario":"06-receipt-email-order","index":6,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.6435333333333333,"cost":null,"output":344,"input":29734,"turns":7,"start":"chain"},
+    {"arm":"mcp","scenario":"07-discount-50","index":7,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.1939,"cost":null,"output":181,"input":11902,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"08-phone-optional","index":8,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.3707,"cost":null,"output":141,"input":11822,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"09-comment-unlimited","index":9,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.0002333333333333,"cost":null,"output":153,"input":14865,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"10-comment-for-invoice","index":10,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.4024833333333333,"cost":null,"output":173,"input":14874,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"11-sbp","index":11,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.0336666666666667,"cost":null,"output":274,"input":16604,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"12-cash-label","index":12,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.9499,"cost":null,"output":217,"input":15041,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"13-payer-select","index":13,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.92815,"cost":null,"output":174,"input":14928,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"14-pickpoint","index":14,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.864,"minutes":4.162433333333333,"cost":null,"output":804,"input":69557,"turns":10,"start":"chain","failed":["runtime.structure.options","runtime.probe.sample-valid","runtime.probe.company-valid","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.invoice-for-company","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address"]},
+    {"arm":"mcp","scenario":"15-post-label","index":15,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.975,"minutes":8.131583333333333,"cost":null,"output":983,"input":165425,"turns":20,"start":"reference","cause":"previous-failed","failed":["runtime.structure.options"]},
+    {"arm":"mcp","scenario":"16-delivery-cost","index":16,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.953,"minutes":2.1536,"cost":null,"output":559,"input":22473,"turns":5,"start":"reference","cause":"previous-failed","failed":["runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint"]},
+    {"arm":"mcp","scenario":"17-receipt-email-unsync","index":17,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.0364833333333334,"cost":null,"output":253,"input":25185,"turns":6,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"18-sources-newsletter","index":18,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":15.87725,"cost":null,"output":2327,"input":270494,"turns":22,"start":"chain"},
+    {"arm":"mcp","scenario":"19-sku","index":19,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.6712166666666666,"cost":null,"output":309,"input":20586,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"20-items-20","index":20,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.0067666666666666,"cost":null,"output":168,"input":12124,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"21-notify-to","index":21,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.62745,"cost":null,"output":157,"input":15190,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"22-question","index":22,"target":"core","kind":"ask","repeat":1,"pass":true,"score":1,"minutes":1.93895,"cost":null,"output":668,"input":37556,"turns":7,"start":"chain"},
+    {"arm":"mcp","scenario":"23-revert-sync","index":23,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.7736833333333333,"cost":null,"output":273,"input":22058,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"24-cities-api","index":24,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.2209333333333334,"cost":null,"output":304,"input":25530,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"25-streets-api","index":25,"target":"core","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":4.45015,"cost":null,"output":1924,"input":133124,"turns":18,"start":"chain"},
+    {"arm":"mcp","scenario":"26-load-order","index":26,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.981,"minutes":9.724516666666666,"cost":null,"output":914,"input":197812,"turns":19,"start":"chain","failed":["browser.probe.order-street-kept"]},
+    {"arm":"mcp","scenario":"27-save-order","index":27,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.991,"minutes":25.417816666666667,"cost":null,"output":5229,"input":346876,"turns":30,"start":"reference","cause":"previous-failed","failed":["static.tsc"]},
+    {"arm":"mcp","scenario":"28-server-errors","index":28,"target":"core","kind":"edit","repeat":1,"pass":false,"score":0.991,"minutes":14.206833333333334,"cost":null,"output":1358,"input":195216,"turns":21,"start":"reference","cause":"previous-failed","failed":["browser.probe.server-errors-at-fields"]},
+    {"arm":"mcp","scenario":"29-wizard","index":29,"target":"core","kind":"split","repeat":1,"pass":true,"score":0.991,"minutes":3.3161833333333335,"cost":null,"output":1064,"input":59819,"turns":9,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"30-packaging","index":30,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.992,"minutes":2.96465,"cost":null,"output":804,"input":28006,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"31-drop-company","index":31,"target":"core","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":1.1423666666666668,"cost":null,"output":270,"input":26347,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"32-drop-billing","index":32,"target":"core","kind":"delete","repeat":1,"pass":false,"score":0.981,"minutes":1.32085,"cost":null,"output":291,"input":30230,"turns":7,"start":"chain","failed":["runtime.structure.absent"]},
+    {"arm":"mcp","scenario":"33-multi-edit","index":33,"target":"core","kind":"edit","repeat":1,"pass":true,"score":0.991,"minutes":4.131666666666667,"cost":null,"output":1414,"input":78429,"turns":11,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"01-create","index":1,"target":"renderer-json","kind":"create","repeat":1,"pass":false,"score":0.914,"minutes":10.26795,"cost":null,"output":4778,"input":241210,"turns":16,"start":"fresh","failed":["runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.billing-disabled-while-same","runtime.probe.discount-disabled-for-person","runtime.probe.large-order-warning","browser.aria"]},
+    {"arm":"mcp","scenario":"02-title","index":2,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.2888333333333333,"cost":null,"output":131,"input":11762,"turns":3,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"03-payer-key","index":3,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.5029166666666667,"cost":null,"output":286,"input":18141,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"04-last-name-label","index":4,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.0291,"cost":null,"output":142,"input":14877,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"05-phone-placeholder","index":5,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":2.69355,"cost":null,"output":475,"input":57336,"turns":9,"start":"chain"},
+    {"arm":"mcp","scenario":"06-receipt-email-order","index":6,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":2.1647666666666665,"cost":null,"output":347,"input":33034,"turns":7,"start":"chain"},
+    {"arm":"mcp","scenario":"07-discount-50","index":7,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.0258666666666667,"cost":null,"output":239,"input":19832,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"08-phone-optional","index":8,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.8312666666666667,"cost":null,"output":140,"input":14886,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"09-comment-unlimited","index":9,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.8700833333333333,"cost":null,"output":152,"input":14867,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"10-comment-for-invoice","index":10,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.4211666666666667,"cost":null,"output":209,"input":19695,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"11-sbp","index":11,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.6311166666666668,"cost":null,"output":506,"input":23762,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"12-cash-label","index":12,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.1831166666666666,"cost":null,"output":272,"input":20328,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"13-payer-select","index":13,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.0779,"cost":null,"output":205,"input":19965,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"14-pickpoint","index":14,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.864,"minutes":3.7321166666666667,"cost":null,"output":895,"input":73504,"turns":10,"start":"chain","failed":["runtime.structure.options","runtime.probe.sample-valid","runtime.probe.company-valid","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.invoice-for-company","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address"]},
+    {"arm":"mcp","scenario":"15-post-label","index":15,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.571,"minutes":22.1945,"cost":null,"output":8024,"input":441243,"turns":34,"start":"reference","cause":"previous-failed","failed":["static.tsc","runtime.load","runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address"]},
+    {"arm":"mcp","scenario":"16-delivery-cost","index":16,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.953,"minutes":3.2670833333333333,"cost":null,"output":722,"input":40658,"turns":7,"start":"reference","cause":"previous-failed","failed":["runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint"]},
+    {"arm":"mcp","scenario":"17-receipt-email-unsync","index":17,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.1582333333333332,"cost":null,"output":319,"input":25119,"turns":6,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"18-sources-newsletter","index":18,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":3.2546833333333334,"cost":null,"output":598,"input":82551,"turns":11,"start":"chain"},
+    {"arm":"mcp","scenario":"19-sku","index":19,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.80055,"cost":null,"output":317,"input":20589,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"20-items-20","index":20,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.3971333333333333,"cost":null,"output":216,"input":18307,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"21-notify-to","index":21,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.979,"minutes":3.8574,"cost":null,"output":1412,"input":109831,"turns":16,"start":"chain","failed":["runtime.probe.primary-recipient-exclusive"]},
+    {"arm":"mcp","scenario":"22-question","index":22,"target":"renderer-json","kind":"ask","repeat":1,"pass":true,"score":1,"minutes":3.0157833333333333,"cost":null,"output":1101,"input":32510,"turns":6,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"23-revert-sync","index":23,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.4436,"cost":null,"output":268,"input":22028,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"24-cities-api","index":24,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.9538833333333334,"cost":null,"output":500,"input":43902,"turns":9,"start":"chain"},
+    {"arm":"mcp","scenario":"25-streets-api","index":25,"target":"renderer-json","kind":"edit","repeat":1,"pass":false,"score":0.35,"minutes":26.729233333333333,"cost":null,"output":6927,"input":184292,"turns":15,"start":"chain","failed":["runtime.structure.fields","runtime.structure.absent","runtime.structure.messages","runtime.probe.sample-valid","runtime.probe.starts-with-defaults","runtime.probe.last-name-required","runtime.probe.email-format","runtime.probe.phone-format","runtime.probe.birth-date-required-for-person","runtime.probe.birth-date-adult","runtime.probe.company-required","runtime.probe.inn-checksum","runtime.probe.company-valid","runtime.probe.delivery-address-required","runtime.probe.delivery-address-disabled-on-pickup","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.delivery-date-required-for-courier","runtime.probe.delivery-date-future","runtime.probe.delivery-date-reset","runtime.probe.billing-copies-delivery","runtime.probe.billing-disabled-while-same","runtime.probe.billing-required-when-different","runtime.probe.item-title-required","runtime.probe.item-quantity-min","runtime.probe.item-price-not-negative","runtime.probe.items-at-least-one","runtime.probe.line-total-computed","runtime.probe.subtotal-computed","runtime.probe.total-without-discount","runtime.probe.total-with-discount","runtime.probe.discount-disabled-for-person","runtime.probe.discount-reset-for-person","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.promo-unknown","runtime.probe.invoice-only-for-company","runtime.probe.invoice-for-company","runtime.probe.person-drops-invoice","runtime.probe.receipt-email-follows-email","runtime.probe.comment-max","runtime.probe.recipient-email-required","runtime.probe.primary-recipient-exclusive","runtime.probe.agree-terms-required","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-required-for-invoice","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address","runtime.probe.delivery-cost-pickup","runtime.probe.delivery-cost-post","runtime.probe.delivery-cost-courier","runtime.probe.delivery-cost-pickpoint","browser.probe.sources-hidden-without-newsletter","runtime.probe.sku-format","runtime.probe.sku-optional","runtime.probe.sku-eight-digits","runtime.probe.items-at-most-twenty","runtime.probe.twenty-items-allowed","browser.probe.cities-from-server","browser.probe.streets-of-city","browser.probe.street-reset-on-city-change","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"mcp","scenario":"26-load-order","index":26,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":12.199266666666666,"cost":null,"output":831,"input":178636,"turns":19,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"27-save-order","index":27,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":26.56665,"cost":null,"output":1929,"input":273669,"turns":25,"start":"chain"},
+    {"arm":"mcp","scenario":"28-server-errors","index":28,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":37.50253333333333,"cost":null,"output":4920,"input":413442,"turns":30,"start":"chain"},
+    {"arm":"mcp","scenario":"29-wizard","index":29,"target":"renderer-json","kind":"split","repeat":1,"pass":false,"score":0.876,"minutes":37.5052,"cost":null,"output":6538,"input":564229,"turns":30,"start":"chain","failed":["runtime.structure.steps","runtime.probe.step-1-blocks-on-own-field","runtime.probe.step-1-ignores-later-steps","runtime.probe.step-2-skipped-for-person","runtime.probe.step-2-blocks-company","runtime.probe.company-step-skipped-for-person","runtime.probe.company-step-kept-for-company","runtime.probe.step-3-blocks-address","runtime.probe.step-4-blocks-items","runtime.probe.step-5-blocks-invoice-for-person","runtime.probe.step-6-blocks-terms","browser.buttons","browser.steps"]},
+    {"arm":"mcp","scenario":"30-packaging","index":30,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.992,"minutes":5.261966666666667,"cost":null,"output":1370,"input":103634,"turns":12,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"31-drop-company","index":31,"target":"renderer-json","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":1.4634166666666666,"cost":null,"output":286,"input":27218,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"32-drop-billing","index":32,"target":"renderer-json","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":1.6039166666666667,"cost":null,"output":313,"input":20376,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"33-multi-edit","index":33,"target":"renderer-json","kind":"edit","repeat":1,"pass":true,"score":0.991,"minutes":2.5805666666666665,"cost":null,"output":489,"input":36697,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"01-create","index":1,"target":"renderer-react","kind":"create","repeat":1,"pass":false,"score":0.943,"minutes":9.9518,"cost":null,"output":5818,"input":95351,"turns":10,"start":"fresh","failed":["runtime.probe.inn-checksum","runtime.probe.delivery-address-reset-on-pickup","runtime.probe.large-order-warning","runtime.probe.invoice-only-for-company"]},
+    {"arm":"mcp","scenario":"02-title","index":2,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.5117666666666667,"cost":null,"output":131,"input":11762,"turns":3,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"03-payer-key","index":3,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.5337833333333333,"cost":null,"output":337,"input":21335,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"04-last-name-label","index":4,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.8863833333333333,"cost":null,"output":142,"input":14877,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"05-phone-placeholder","index":5,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":9.785333333333334,"cost":null,"output":3347,"input":83728,"turns":11,"start":"chain"},
+    {"arm":"mcp","scenario":"06-receipt-email-order","index":6,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":2.0592166666666665,"cost":null,"output":293,"input":28224,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"07-discount-50","index":7,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.8037333333333333,"cost":null,"output":154,"input":11903,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"08-phone-optional","index":8,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.7999,"cost":null,"output":140,"input":14886,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"09-comment-unlimited","index":9,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.8902666666666667,"cost":null,"output":178,"input":14891,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"10-comment-for-invoice","index":10,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.897,"minutes":1.3484333333333334,"cost":null,"output":227,"input":19636,"turns":5,"start":"chain","failed":["runtime.probe.sample-valid","runtime.probe.company-valid","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-optional-for-card"]},
+    {"arm":"mcp","scenario":"11-sbp","index":11,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.82835,"cost":null,"output":204,"input":11909,"turns":3,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"12-cash-label","index":12,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.1343833333333333,"cost":null,"output":274,"input":20313,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"13-payer-select","index":13,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.2998666666666667,"cost":null,"output":243,"input":11925,"turns":3,"start":"chain"},
+    {"arm":"mcp","scenario":"14-pickpoint","index":14,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.864,"minutes":3.621783333333333,"cost":null,"output":775,"input":61757,"turns":10,"start":"chain","failed":["runtime.structure.options","runtime.probe.sample-valid","runtime.probe.company-valid","runtime.probe.large-order-warning","runtime.probe.promo-uppercase","runtime.probe.invoice-for-company","runtime.probe.discount-up-to-fifty","runtime.probe.phone-optional","runtime.probe.comment-optional-for-card","runtime.probe.sbp-payment","runtime.probe.pickpoint-needs-address"]},
+    {"arm":"mcp","scenario":"15-post-label","index":15,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.951,"minutes":6.738,"cost":null,"output":874,"input":138415,"turns":16,"start":"reference","cause":"previous-failed","failed":["runtime.structure.options","runtime.probe.item-title-required"]},
+    {"arm":"mcp","scenario":"16-delivery-cost","index":16,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":3.0113166666666666,"cost":null,"output":714,"input":39019,"turns":7,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"17-receipt-email-unsync","index":17,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":0.9614333333333334,"cost":null,"output":294,"input":25456,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"18-sources-newsletter","index":18,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":2.2010666666666667,"cost":null,"output":356,"input":47332,"turns":8,"start":"chain"},
+    {"arm":"mcp","scenario":"19-sku","index":19,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.6997,"cost":null,"output":246,"input":17017,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"20-items-20","index":20,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.35275,"cost":null,"output":211,"input":17560,"turns":4,"start":"chain"},
+    {"arm":"mcp","scenario":"21-notify-to","index":21,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.10415,"cost":null,"output":298,"input":26838,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"22-question","index":22,"target":"renderer-react","kind":"ask","repeat":1,"pass":true,"score":0.99,"minutes":2.486283333333333,"cost":null,"output":971,"input":41181,"turns":7,"start":"chain"},
+    {"arm":"mcp","scenario":"23-revert-sync","index":23,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.3168833333333334,"cost":null,"output":311,"input":25617,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"24-cities-api","index":24,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":1.05385,"cost":null,"output":323,"input":25437,"turns":6,"start":"chain"},
+    {"arm":"mcp","scenario":"25-streets-api","index":25,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":2.3225,"cost":null,"output":1479,"input":104369,"turns":16,"start":"chain"},
+    {"arm":"mcp","scenario":"26-load-order","index":26,"target":"renderer-react","kind":"edit","repeat":1,"pass":false,"score":0.838,"minutes":12.955833333333333,"cost":null,"output":1773,"input":163120,"turns":17,"start":"chain","failed":["static.tsc","browser.probe.sources-hidden-without-newsletter","browser.probe.cities-from-server","browser.probe.streets-of-city","browser.probe.street-reset-on-city-change","browser.probe.order-opens","browser.probe.order-street-kept","browser.render","browser.aria","browser.axe","browser.buttons"]},
+    {"arm":"mcp","scenario":"27-save-order","index":27,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":20.4142,"cost":null,"output":1798,"input":245819,"turns":22,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"28-server-errors","index":28,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":1,"minutes":37.502516666666665,"cost":null,"output":8764,"input":476355,"turns":33,"start":"chain"},
+    {"arm":"mcp","scenario":"29-wizard","index":29,"target":"renderer-react","kind":"split","repeat":1,"pass":false,"score":0.876,"minutes":13.560233333333333,"cost":null,"output":6833,"input":512196,"turns":31,"start":"chain","failed":["runtime.structure.steps","runtime.probe.step-1-blocks-on-own-field","runtime.probe.step-1-ignores-later-steps","runtime.probe.step-2-skipped-for-person","runtime.probe.step-2-blocks-company","runtime.probe.company-step-skipped-for-person","runtime.probe.company-step-kept-for-company","runtime.probe.step-3-blocks-address","runtime.probe.step-4-blocks-items","runtime.probe.step-5-blocks-invoice-for-person","runtime.probe.step-6-blocks-terms","browser.buttons","browser.steps"]},
+    {"arm":"mcp","scenario":"30-packaging","index":30,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.992,"minutes":2.34245,"cost":null,"output":643,"input":33885,"turns":7,"start":"reference","cause":"previous-failed"},
+    {"arm":"mcp","scenario":"31-drop-company","index":31,"target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":1.3617333333333332,"cost":null,"output":228,"input":22011,"turns":5,"start":"chain"},
+    {"arm":"mcp","scenario":"32-drop-billing","index":32,"target":"renderer-react","kind":"delete","repeat":1,"pass":true,"score":0.991,"minutes":3.0928166666666668,"cost":null,"output":794,"input":68370,"turns":9,"start":"chain"},
+    {"arm":"mcp","scenario":"33-multi-edit","index":33,"target":"renderer-react","kind":"edit","repeat":1,"pass":true,"score":0.991,"minutes":1.9814166666666666,"cost":null,"output":473,"input":24191,"turns":5,"start":"chain"}
+  ]
+}
